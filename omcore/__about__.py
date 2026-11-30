@@ -56,7 +56,7 @@ class Project(ProjectBase):
         'diag': [
             'psutil ~= 7.2',
 
-            'memray ~= 1.20',
+            'memray ~= 1.21',
         ],
 
         'formats': [
