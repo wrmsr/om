@@ -2155,7 +2155,13 @@ class ResourceType(_base.Enum):
     CAPACITY_RESERVATION_CANCELLATION_QUOTE = 'capacity-reservation-cancellation-quote'
     APPLICATION_STATUS_CHECK = 'application-status-check'
     CAPACITY_RESERVATION_MODIFICATION_QUOTE = 'capacity-reservation-modification-quote'
+    SECONDARY_NETWORK_ACL = 'secondary-network-acl'
+    SECONDARY_NETWORK_ACL_ASSOCIATION = 'secondary-network-acl-association'
     METRIC_CATEGORY = 'metric-category'
+    VIRTUAL_EDGE_NETWORK_GATEWAY = 'virtual-edge-network-gateway'
+    VIRTUAL_EDGE_NETWORK_GATEWAY_ROUTE_TABLE = 'virtual-edge-network-gateway-route-table'
+    VIRTUAL_EDGE_NETWORK_GATEWAY_ROUTE_TABLE_ASSOCIATION = 'virtual-edge-network-gateway-route-table-association'
+    VIRTUAL_EDGE_NETWORK_ROUTE_SERVER_PEER = 'virtual-edge-network-route-server-peer'
 
 
 class RootDeviceType(_base.Enum):
@@ -2201,6 +2207,10 @@ class SecondaryInterfaceStatus(_base.Enum):
 
 class SecondaryInterfaceType(_base.Enum):
     SECONDARY = 'secondary'
+
+
+class SecondaryInterfaceVlanMode(_base.Enum):
+    ACCESS = 'access'
 
 
 SecondaryNetworkId = _ta.NewType('SecondaryNetworkId', str)
@@ -3713,6 +3723,35 @@ class InstanceSecondaryInterfaceAttachment(
         shape_name='Integer',
     ))
 
+    ena_queue_count: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EnaQueueCount',
+        serialization_name='enaQueueCount',
+        shape_name='Integer',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
+class InstanceSecondaryInterfaceIpv6Address(
+    _base.Shape,
+    shape_name='InstanceSecondaryInterfaceIpv6Address',
+):
+    ipv6_address: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ipv6Address',
+        serialization_name='ipv6Address',
+        shape_name='String',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
+class InstanceSecondaryInterfaceIpv6AddressRequest(
+    _base.Shape,
+    shape_name='InstanceSecondaryInterfaceIpv6AddressRequest',
+):
+    ipv6_address: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ipv6Address',
+        shape_name='String',
+    ))
+
 
 @_dc.dataclass(frozen=True, kw_only=True)
 class InstanceSecondaryInterfacePrivateIpAddress(
@@ -5047,6 +5086,10 @@ class InstancePrivateIpAddress(
     ))
 
 
+InstanceSecondaryInterfaceIpv6AddressList: _ta.TypeAlias = _ta.Sequence[InstanceSecondaryInterfaceIpv6Address]
+
+InstanceSecondaryInterfaceIpv6AddressListRequest: _ta.TypeAlias = _ta.Sequence[InstanceSecondaryInterfaceIpv6AddressRequest]
+
 InstanceSecondaryInterfacePrivateIpAddressList: _ta.TypeAlias = _ta.Sequence[InstanceSecondaryInterfacePrivateIpAddress]
 
 InstanceSecondaryInterfacePrivateIpAddressListRequest: _ta.TypeAlias = _ta.Sequence[InstanceSecondaryInterfacePrivateIpAddressRequest]
@@ -6328,6 +6371,20 @@ class InstanceSecondaryInterface(
         shape_name='SecondaryInterfaceType',
     ))
 
+    ipv6_addresses: InstanceSecondaryInterfaceIpv6AddressList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ipv6Addresses',
+        serialization_name='ipv6AddressSet',
+        list_member_name='item',
+        value_type=_base.ListValueType(InstanceSecondaryInterfaceIpv6Address),
+        shape_name='InstanceSecondaryInterfaceIpv6AddressList',
+    ))
+
+    vlan_mode: SecondaryInterfaceVlanMode | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VlanMode',
+        serialization_name='vlanMode',
+        shape_name='SecondaryInterfaceVlanMode',
+    ))
+
 
 @_dc.dataclass(frozen=True, kw_only=True)
 class InstanceSecondaryInterfaceSpecificationRequest(
@@ -6357,6 +6414,19 @@ class InstanceSecondaryInterfaceSpecificationRequest(
         shape_name='Integer',
     ))
 
+    ipv6_addresses: InstanceSecondaryInterfaceIpv6AddressListRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ipv6Addresses',
+        serialization_name='Ipv6Address',
+        list_member_name='item',
+        value_type=_base.ListValueType(InstanceSecondaryInterfaceIpv6AddressRequest),
+        shape_name='InstanceSecondaryInterfaceIpv6AddressListRequest',
+    ))
+
+    ipv6_address_count: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ipv6AddressCount',
+        shape_name='Integer',
+    ))
+
     secondary_subnet_id: SecondarySubnetId | None = _dc.field(default=None, metadata=_base.field_metadata(
         member_name='SecondarySubnetId',
         shape_name='SecondarySubnetId',
@@ -6370,6 +6440,16 @@ class InstanceSecondaryInterfaceSpecificationRequest(
     network_card_index: int | None = _dc.field(default=None, metadata=_base.field_metadata(
         member_name='NetworkCardIndex',
         shape_name='Integer',
+    ))
+
+    ena_queue_count: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EnaQueueCount',
+        shape_name='Integer',
+    ))
+
+    vlan_mode: SecondaryInterfaceVlanMode | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VlanMode',
+        shape_name='SecondaryInterfaceVlanMode',
     ))
 
 
@@ -9606,6 +9686,8 @@ ALL_SHAPES: frozenset[type[_base.Shape]] = frozenset([
     InstancePrivateIpAddress,
     InstanceSecondaryInterface,
     InstanceSecondaryInterfaceAttachment,
+    InstanceSecondaryInterfaceIpv6Address,
+    InstanceSecondaryInterfaceIpv6AddressRequest,
     InstanceSecondaryInterfacePrivateIpAddress,
     InstanceSecondaryInterfacePrivateIpAddressRequest,
     InstanceSecondaryInterfaceSpecificationRequest,

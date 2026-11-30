@@ -28,7 +28,7 @@ sqlalchemy[asyncio]==2.1.9
 
 ## sql
 
-pg8000==1.31.6
+pg8000==1.31.7
 #> psycopg2
 #> psycopg
 
@@ -67,7 +67,7 @@ cbor2==6.3.0
 h2==4.4.1
 priority==2.0.0
 
-httpx[http2]==0.28.1
+httpx[http2]==0.29.0
 
 
 ### async

@@ -59,7 +59,7 @@ def _try_madvise_hugepage(t: torch.Tensor) -> None:
     global _LIBC
     if sys.platform != 'linux' or t.numel() < (2 << 20):
         return
-    try:
+    try:  # type: ignore[unreachable,unused-ignore]
         if _LIBC is None:
             _LIBC = ctypes.CDLL('libc.so.6')
         ptr = int(t.data_ptr())

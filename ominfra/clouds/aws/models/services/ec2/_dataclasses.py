@@ -12859,7 +12859,7 @@ def _process_dataclass__de3d92fd48a70666505b7f666798ea055a43e677():
 
 
 @_register(
-    installer_sha1='b69431f352eabc9ef2f9d247a1b52a4818fbad5d',
+    installer_sha1='2ff7a82d65659ee27b5d2a6bedc33c23750633c8',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -12875,14 +12875,16 @@ def _process_dataclass__de3d92fd48a70666505b7f666798ea055a43e677():
             " True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('secondary_netwo"
             "rk_id', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('in"
             "terface_type', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False)"
-            "), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
+            ", (('ipv6_addresses', True, True, None, True, True, False, None), 'instance', 'value', None, False, False,"
+            " False), (('vlan_mode', True, True, None, True, True, False, None), 'instance', 'value', None, False, Fals"
+            "e, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'InstanceSecondaryInterface'),
     ),
 )
-def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
+def _process_dataclass__2ff7a82d65659ee27b5d2a6bedc33c23750633c8():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -12910,6 +12912,10 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
         __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
         __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
         __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
+        __dataclass__init__fields__11__annotation = __dataclass__spec.fields[11].annotation
+        __dataclass__init__fields__11__default = __dataclass__spec.fields[11].default.must()
+        __dataclass__init__fields__12__annotation = __dataclass__spec.fields[12].annotation
+        __dataclass__init__fields__12__default = __dataclass__spec.fields[12].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -12930,6 +12936,8 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
                 secondary_subnet_id=self.secondary_subnet_id,
                 secondary_network_id=self.secondary_network_id,
                 interface_type=self.interface_type,
+                ipv6_addresses=self.ipv6_addresses,
+                vlan_mode=self.vlan_mode,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -12949,7 +12957,9 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
                 self.status == other.status and
                 self.secondary_subnet_id == other.secondary_subnet_id and
                 self.secondary_network_id == other.secondary_network_id and
-                self.interface_type == other.interface_type
+                self.interface_type == other.interface_type and
+                self.ipv6_addresses == other.ipv6_addresses and
+                self.vlan_mode == other.vlan_mode
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -12966,6 +12976,8 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
             'secondary_subnet_id',
             'secondary_network_id',
             'interface_type',
+            'ipv6_addresses',
+            'vlan_mode',
         }
 
         def __setattr__(self, name, value):
@@ -13000,6 +13012,8 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
                 self.secondary_subnet_id,
                 self.secondary_network_id,
                 self.interface_type,
+                self.ipv6_addresses,
+                self.vlan_mode,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -13017,6 +13031,8 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
             secondary_subnet_id: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
             secondary_network_id: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
             interface_type: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            ipv6_addresses: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
+            vlan_mode: __dataclass__init__fields__12__annotation = __dataclass__init__fields__12__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'attachment', attachment)
             __dataclass__object_setattr(self, 'mac_address', mac_address)
@@ -13028,6 +13044,8 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
             __dataclass__object_setattr(self, 'secondary_subnet_id', secondary_subnet_id)
             __dataclass__object_setattr(self, 'secondary_network_id', secondary_network_id)
             __dataclass__object_setattr(self, 'interface_type', interface_type)
+            __dataclass__object_setattr(self, 'ipv6_addresses', ipv6_addresses)
+            __dataclass__object_setattr(self, 'vlan_mode', vlan_mode)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -13044,6 +13062,8 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
             parts.append(f"secondary_subnet_id={self.secondary_subnet_id!r}")
             parts.append(f"secondary_network_id={self.secondary_network_id!r}")
             parts.append(f"interface_type={self.interface_type!r}")
+            parts.append(f"ipv6_addresses={self.ipv6_addresses!r}")
+            parts.append(f"vlan_mode={self.vlan_mode!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -13056,7 +13076,7 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
 
 
 @_register(
-    installer_sha1='e0df062b50e07c4710b5f59c00bbf605817df11f',
+    installer_sha1='4e4c9c2bc8f90b82b75fda7f71bcd0c55e95a575',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -13067,15 +13087,16 @@ def _process_dataclass__b69431f352eabc9ef2f9d247a1b52a4818fbad5d():
             "one), 'instance', 'value', None, False, False, False), (('device_index', True, True, None, True, True, Fal"
             "se, None), 'instance', 'value', None, False, False, False), (('status', True, True, None, True, True, Fals"
             "e, None), 'instance', 'value', None, False, False, False), (('network_card_index', True, True, None, True,"
-            " True, False, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,),"
-            " (), (False,), (False, False, ()), ((),), (), (False,)))"
+            " True, False, None), 'instance', 'value', None, False, False, False), (('ena_queue_count', True, True, Non"
+            "e, True, True, False, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), ("
+            "False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'InstanceSecondaryInterfaceAttachment'),
     ),
 )
-def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
+def _process_dataclass__4e4c9c2bc8f90b82b75fda7f71bcd0c55e95a575():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -13095,6 +13116,8 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
         __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
         __dataclass__init__fields__6__annotation = __dataclass__spec.fields[6].annotation
         __dataclass__init__fields__6__default = __dataclass__spec.fields[6].default.must()
+        __dataclass__init__fields__7__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__7__default = __dataclass__spec.fields[7].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -13111,6 +13134,7 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
                 device_index=self.device_index,
                 status=self.status,
                 network_card_index=self.network_card_index,
+                ena_queue_count=self.ena_queue_count,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -13126,7 +13150,8 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
                 self.delete_on_termination == other.delete_on_termination and
                 self.device_index == other.device_index and
                 self.status == other.status and
-                self.network_card_index == other.network_card_index
+                self.network_card_index == other.network_card_index and
+                self.ena_queue_count == other.ena_queue_count
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -13139,6 +13164,7 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
             'device_index',
             'status',
             'network_card_index',
+            'ena_queue_count',
         }
 
         def __setattr__(self, name, value):
@@ -13169,6 +13195,7 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
                 self.device_index,
                 self.status,
                 self.network_card_index,
+                self.ena_queue_count,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -13182,6 +13209,7 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
             device_index: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
             status: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
             network_card_index: __dataclass__init__fields__6__annotation = __dataclass__init__fields__6__default,
+            ena_queue_count: __dataclass__init__fields__7__annotation = __dataclass__init__fields__7__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'attach_time', attach_time)
             __dataclass__object_setattr(self, 'attachment_id', attachment_id)
@@ -13189,6 +13217,7 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
             __dataclass__object_setattr(self, 'device_index', device_index)
             __dataclass__object_setattr(self, 'status', status)
             __dataclass__object_setattr(self, 'network_card_index', network_card_index)
+            __dataclass__object_setattr(self, 'ena_queue_count', ena_queue_count)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -13201,6 +13230,115 @@ def _process_dataclass__e0df062b50e07c4710b5f59c00bbf605817df11f():
             parts.append(f"device_index={self.device_index!r}")
             parts.append(f"status={self.status!r}")
             parts.append(f"network_card_index={self.network_card_index!r}")
+            parts.append(f"ena_queue_count={self.ena_queue_count!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='d7ba535675126f750a423f7982f9684c6bb18a4a',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
+            "e, False, False, False), ((('__shape__', True, True, None, True, None, False, None), 'class_var', 'missing"
+            "', None, False, False, False), (('ipv6_address', True, True, None, True, True, False, None), 'instance', '"
+            "value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()),"
+            " ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('ominfra.clouds.aws.models.services.ec2', 'InstanceSecondaryInterfaceIpv6Address'),
+        ('ominfra.clouds.aws.models.services.ec2', 'InstanceSecondaryInterfaceIpv6AddressRequest'),
+    ),
+)
+def _process_dataclass__d7ba535675126f750a423f7982f9684c6bb18a4a():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                ipv6_address=self.ipv6_address,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.ipv6_address == other.ipv6_address
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            '__shape__',
+            'ipv6_address',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.ipv6_address,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            *,
+            ipv6_address: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'ipv6_address', ipv6_address)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"ipv6_address={self.ipv6_address!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -13426,7 +13564,7 @@ def _process_dataclass__96feda0d7aacf57e5aecb3f3ac7b1ff208a661fb():
 
 
 @_register(
-    installer_sha1='ac592b7f821f5a9781acd85d2461c47dffcad58c',
+    installer_sha1='8a1c57a854a82d56682895b71246095251ed6def',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -13435,39 +13573,52 @@ def _process_dataclass__96feda0d7aacf57e5aecb3f3ac7b1ff208a661fb():
             "tance', 'value', None, False, False, False), (('device_index', True, True, None, True, True, False, None),"
             " 'instance', 'value', None, False, False, False), (('private_ip_addresses', True, True, None, True, True, "
             "False, None), 'instance', 'value', None, False, False, False), (('private_ip_address_count', True, True, N"
-            "one, True, True, False, None), 'instance', 'value', None, False, False, False), (('secondary_subnet_id', T"
-            "rue, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('interface_t"
-            "ype', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('netw"
-            "ork_card_index', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, Fals"
-            "e)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
+            "one, True, True, False, None), 'instance', 'value', None, False, False, False), (('ipv6_addresses', True, "
+            "True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('ipv6_address_cou"
+            "nt', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('secon"
+            "dary_subnet_id', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, Fals"
+            "e), (('interface_type', True, True, None, True, True, False, None), 'instance', 'value', None, False, Fals"
+            "e, False), (('network_card_index', True, True, None, True, True, False, None), 'instance', 'value', None, "
+            "False, False, False), (('ena_queue_count', True, True, None, True, True, False, None), 'instance', 'value'"
+            ", None, False, False, False), (('vlan_mode', True, True, None, True, True, False, None), 'instance', 'valu"
+            "e', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), (()"
+            ",), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'InstanceSecondaryInterfaceSpecificationRequest'),
     ),
 )
-def _process_dataclass__ac592b7f821f5a9781acd85d2461c47dffcad58c():
+def _process_dataclass__8a1c57a854a82d56682895b71246095251ed6def():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
         __dataclass__ctx,
         __dataclass__globals,
     ):
-        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
-        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
-        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
-        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
-        __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
-        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
-        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
-        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
-        __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
-        __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
-        __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
-        __dataclass__init__fields__6__annotation = __dataclass__spec.fields[6].annotation
-        __dataclass__init__fields__6__default = __dataclass__spec.fields[6].default.must()
-        __dataclass__init__fields__7__annotation = __dataclass__spec.fields[7].annotation
-        __dataclass__init__fields__7__default = __dataclass__spec.fields[7].default.must()
+        __dataclass__init__fields__00__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__01__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__01__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__02__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__02__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__init__fields__03__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__03__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__04__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__04__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__05__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__05__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__init__fields__06__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__06__default = __dataclass__spec.fields[6].default.must()
+        __dataclass__init__fields__07__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__07__default = __dataclass__spec.fields[7].default.must()
+        __dataclass__init__fields__08__annotation = __dataclass__spec.fields[8].annotation
+        __dataclass__init__fields__08__default = __dataclass__spec.fields[8].default.must()
+        __dataclass__init__fields__09__annotation = __dataclass__spec.fields[9].annotation
+        __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
+        __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
+        __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
+        __dataclass__init__fields__11__annotation = __dataclass__spec.fields[11].annotation
+        __dataclass__init__fields__11__default = __dataclass__spec.fields[11].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -13482,9 +13633,13 @@ def _process_dataclass__ac592b7f821f5a9781acd85d2461c47dffcad58c():
                 device_index=self.device_index,
                 private_ip_addresses=self.private_ip_addresses,
                 private_ip_address_count=self.private_ip_address_count,
+                ipv6_addresses=self.ipv6_addresses,
+                ipv6_address_count=self.ipv6_address_count,
                 secondary_subnet_id=self.secondary_subnet_id,
                 interface_type=self.interface_type,
                 network_card_index=self.network_card_index,
+                ena_queue_count=self.ena_queue_count,
+                vlan_mode=self.vlan_mode,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -13499,9 +13654,13 @@ def _process_dataclass__ac592b7f821f5a9781acd85d2461c47dffcad58c():
                 self.device_index == other.device_index and
                 self.private_ip_addresses == other.private_ip_addresses and
                 self.private_ip_address_count == other.private_ip_address_count and
+                self.ipv6_addresses == other.ipv6_addresses and
+                self.ipv6_address_count == other.ipv6_address_count and
                 self.secondary_subnet_id == other.secondary_subnet_id and
                 self.interface_type == other.interface_type and
-                self.network_card_index == other.network_card_index
+                self.network_card_index == other.network_card_index and
+                self.ena_queue_count == other.ena_queue_count and
+                self.vlan_mode == other.vlan_mode
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -13512,9 +13671,13 @@ def _process_dataclass__ac592b7f821f5a9781acd85d2461c47dffcad58c():
             'device_index',
             'private_ip_addresses',
             'private_ip_address_count',
+            'ipv6_addresses',
+            'ipv6_address_count',
             'secondary_subnet_id',
             'interface_type',
             'network_card_index',
+            'ena_queue_count',
+            'vlan_mode',
         }
 
         def __setattr__(self, name, value):
@@ -13543,9 +13706,13 @@ def _process_dataclass__ac592b7f821f5a9781acd85d2461c47dffcad58c():
                 self.device_index,
                 self.private_ip_addresses,
                 self.private_ip_address_count,
+                self.ipv6_addresses,
+                self.ipv6_address_count,
                 self.secondary_subnet_id,
                 self.interface_type,
                 self.network_card_index,
+                self.ena_queue_count,
+                self.vlan_mode,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -13553,21 +13720,29 @@ def _process_dataclass__ac592b7f821f5a9781acd85d2461c47dffcad58c():
         def __init__(
             self,
             *,
-            delete_on_termination: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
-            device_index: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
-            private_ip_addresses: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
-            private_ip_address_count: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
-            secondary_subnet_id: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
-            interface_type: __dataclass__init__fields__6__annotation = __dataclass__init__fields__6__default,
-            network_card_index: __dataclass__init__fields__7__annotation = __dataclass__init__fields__7__default,
+            delete_on_termination: __dataclass__init__fields__01__annotation = __dataclass__init__fields__01__default,
+            device_index: __dataclass__init__fields__02__annotation = __dataclass__init__fields__02__default,
+            private_ip_addresses: __dataclass__init__fields__03__annotation = __dataclass__init__fields__03__default,
+            private_ip_address_count: __dataclass__init__fields__04__annotation = __dataclass__init__fields__04__default,
+            ipv6_addresses: __dataclass__init__fields__05__annotation = __dataclass__init__fields__05__default,
+            ipv6_address_count: __dataclass__init__fields__06__annotation = __dataclass__init__fields__06__default,
+            secondary_subnet_id: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
+            interface_type: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
+            network_card_index: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
+            ena_queue_count: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            vlan_mode: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'delete_on_termination', delete_on_termination)
             __dataclass__object_setattr(self, 'device_index', device_index)
             __dataclass__object_setattr(self, 'private_ip_addresses', private_ip_addresses)
             __dataclass__object_setattr(self, 'private_ip_address_count', private_ip_address_count)
+            __dataclass__object_setattr(self, 'ipv6_addresses', ipv6_addresses)
+            __dataclass__object_setattr(self, 'ipv6_address_count', ipv6_address_count)
             __dataclass__object_setattr(self, 'secondary_subnet_id', secondary_subnet_id)
             __dataclass__object_setattr(self, 'interface_type', interface_type)
             __dataclass__object_setattr(self, 'network_card_index', network_card_index)
+            __dataclass__object_setattr(self, 'ena_queue_count', ena_queue_count)
+            __dataclass__object_setattr(self, 'vlan_mode', vlan_mode)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -13578,9 +13753,13 @@ def _process_dataclass__ac592b7f821f5a9781acd85d2461c47dffcad58c():
             parts.append(f"device_index={self.device_index!r}")
             parts.append(f"private_ip_addresses={self.private_ip_addresses!r}")
             parts.append(f"private_ip_address_count={self.private_ip_address_count!r}")
+            parts.append(f"ipv6_addresses={self.ipv6_addresses!r}")
+            parts.append(f"ipv6_address_count={self.ipv6_address_count!r}")
             parts.append(f"secondary_subnet_id={self.secondary_subnet_id!r}")
             parts.append(f"interface_type={self.interface_type!r}")
             parts.append(f"network_card_index={self.network_card_index!r}")
+            parts.append(f"ena_queue_count={self.ena_queue_count!r}")
+            parts.append(f"vlan_mode={self.vlan_mode!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"

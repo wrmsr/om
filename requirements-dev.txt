@@ -32,7 +32,7 @@ types-psutil==7.2.2.20261122
 types-pygments==2.21.0.20261122
 types-pymysql==1.2.4.20261122
 types-pyyaml==6.0.12.20261122
-types-regex==2026.11.19.20261122
+types-regex==2026.11.25.20261127
 types-setuptools==84.2.0.20261122
 types-ujson==5.10.0.20250822
 
@@ -44,7 +44,7 @@ astpretty==3.0.0
 gprof2dot==2025.4.14
 guppy3==3.2.0  # @om-venv !14t !14dt !15 !15t  # TODO: abandoned?
 objgraph==3.7.0
-memray==1.20.0
+memray==1.21.0
 
 ipython==9.19.1
 
@@ -72,16 +72,16 @@ psycopg2==2.9.13
 psycopg==3.3.9
 
 mysql-connector-python==26.10.0
-mysqlclient==2.3.1; sys_platform == "darwin"  # brew install mysql pkg-config  # PKG_CONFIG_PATH="/opt/homebrew/opt/mysql-client/lib/pkgconfig" pip install ...
+mysqlclient==2.3.2; sys_platform == "darwin"  # brew install mysql pkg-config  # PKG_CONFIG_PATH="/opt/homebrew/opt/mysql-client/lib/pkgconfig" pip install ...
 
 ujson==6.1.0
 
 markupsafe==3.0.4
 
 asgiref==3.13.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 
-sqlean.py==3.50.4.5
+sqlean.py==3.54.1.0
 # git+https://github.com/wrmsr/sqlean.py.git
 
 duckdb==2.0.1  # @om-venv !14t !14dt !15t  # SLOW COMPILE
@@ -128,7 +128,7 @@ snowflake-connector-python==5.2.0
 
 trino==0.340.0  # @om-venv !14t !14dt !15t  # orjson
 
-huggingface-hub==2.4.0
+huggingface-hub==2.5.0
 hf-xet==1.8.0
 
 greenlet==3.5.6
@@ -151,9 +151,9 @@ llama-cpp-python; sys_platform == "darwin"
 segno==1.6.6
 
 # Used for codegen
-boto3==1.44.11
-botocore==1.44.11
-types-boto3==1.44.11
+boto3==1.44.14
+botocore==1.44.14
+types-boto3==1.44.13
 botocore-stubs==1.43.126
 
 asn1crypto==1.5.1
@@ -178,7 +178,7 @@ pillow==13.0.0
 
 bitsandbytes==0.50.2  # @om-venv !15 !15t
 
-regex==2026.11.19
+regex==2026.11.25
 
 gguf==0.19.0
 

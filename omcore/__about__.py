@@ -71,7 +71,7 @@ class Project(ProjectBase):
         ],
 
         'http': [
-            'httpx[http2] ~= 0.28',
+            'httpx[http2] ~= 0.29',
         ],
 
         'mypy': [
@@ -107,7 +107,7 @@ class Project(ProjectBase):
 
             'apsw ~= 3.54',
 
-            'sqlean.py ~= 3.50',
+            'sqlean.py ~= 3.54',
 
             'duckdb ~= 2.0',
         ],
