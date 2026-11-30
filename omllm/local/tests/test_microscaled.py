@@ -328,3 +328,113 @@ def test_microscaled_kernels():
                 assert ((got - ref).abs().max() / ref.abs().max()).item() < 1e-5, (fmt, n, k, 'grouped')
 
     print(f'microscaled expert GEMV and dense decode == the reference decode on {device}')
+
+
+@triton_modes('compiled')
+def test_microscaled_tiered_grouped_kernels():
+    """
+    Zero-copy tiered expert GEMV (`mgemv_experts_tiered`) in both single-row and on-GPU deduplicated grouped modes
+    (`nvfp4` and `mxfp8`, K aligned and masked, hot + cold + mixed, expert repeats > MAX_M, exact hit accounting,
+    CUDA graph capture, and full-graph `torch.compile`).
+    """
+
+    if _skip():
+        return
+
+    import torch
+    import torch._dynamo as dynamo
+
+    if not torch.cuda.is_available():
+        return
+
+    from ..backends.torch_offload import OffloadedMicroscaledExperts
+    from ..backends.torch_triton import mgemv_experts_tiered
+
+    dev = torch.device('cuda:0')
+    rng = np.random.default_rng(29)
+    E = 12
+
+    for fmt in ('nvfp4', 'mxfp8'):
+        for n, k in ((48, 512), (40, 640), (36, 192)):
+            mw = random_microscaled(rng, fmt, E, n, k)
+            w = OffloadedMicroscaledExperts(mw, dev)
+            assert w.zero_copy_ready and w.host_ptrs is not None
+            w.alloc_cache(5)  # 5 slots < 12 experts -> mixed hot + cold
+            group = w.group
+            assert group is not None and group.gpu_e2s is not None and group.gpu_hits is not None
+            # Put experts 0..4 in GPU slots 0..4; leave 5..11 cold in zero-copy mapped host RAM.
+            assert w.slot_codes is not None and w.slot_scales is not None
+            w.slot_codes.copy_(w.host_codes[:5].to(dev))
+            w.slot_scales.copy_(w.host_scales[:5].to(dev))
+            e2s = torch.full((E,), -1, dtype=torch.int32, device=dev)
+            e2s[:5] = torch.arange(5, dtype=torch.int32, device=dev)
+            dense = torch.from_numpy(mw.dequantize()).to(dev)
+
+            # Force heavy sharing (including > MAX_M=8 repeats of one cold expert and one hot expert)
+            eids_np = np.array([0] * 11 + [7] * 11 + rng.integers(0, E, size=18).tolist(), dtype=np.int32)
+            rng.shuffle(eids_np)
+            eids = torch.from_numpy(eids_np).to(dev)
+            expected_hits = torch.bincount(eids.to(torch.int64), minlength=E).to(torch.int32)
+
+            for x_div in (1, 4):
+                x = torch.from_numpy(rng.standard_normal((len(eids_np) // x_div, k)).astype(np.float32)).to(dev)
+                ref = torch.stack([x[r // x_div] @ dense[int(eids_np[r])].T for r in range(len(eids_np))])
+                for grouped in (False, True):
+                    hits = torch.zeros((E,), dtype=torch.int32, device=dev)
+                    y = mgemv_experts_tiered(
+                        x,
+                        eids,
+                        e2s,
+                        w.slot_codes,
+                        w.slot_scales,
+                        w.gpu_outer,
+                        w.host_ptrs,
+                        w.code_table,
+                        w.scale_table,
+                        w.block,
+                        w.shape,
+                        hits=hits,
+                        x_div=x_div,
+                        grouped=grouped,
+                    )
+                    assert ((y - ref).abs().max() / ref.abs().max()).item() < 1e-5, (fmt, n, k, x_div, grouped)
+                    assert torch.equal(hits, expected_hits), (fmt, n, k, grouped, hits, expected_hits)
+
+    # Verify full-graph torch.compile + CUDAGraph replay on grouped NVFP4 tiered kernel
+    mw = random_microscaled(rng, 'nvfp4', E, 64, 512)
+    w = OffloadedMicroscaledExperts(mw, dev)
+    w.alloc_cache(4)
+    sc, ss, hp = w.slot_codes, w.slot_scales, w.host_ptrs
+    assert sc is not None and ss is not None and hp is not None
+    sc.copy_(w.host_codes[:4].to(dev))
+    ss.copy_(w.host_scales[:4].to(dev))
+    e2s = torch.full((E,), -1, dtype=torch.int32, device=dev)
+    e2s[:4] = torch.arange(4, dtype=torch.int32, device=dev)
+    hits = torch.zeros((E,), dtype=torch.int32, device=dev)
+    x = torch.randn(4, 512, dtype=torch.bfloat16, device=dev)
+    eids = torch.from_numpy(rng.integers(0, E, size=40, dtype=np.int32)).to(dev)
+    ref_bf = mgemv_experts_tiered(
+        x, eids, e2s, sc, ss, w.gpu_outer, hp,
+        w.code_table, w.scale_table, w.block, w.shape, hits=None, x_div=10, grouped=False,
+    )
+
+    def step_fn(x_in, e_in):
+        return mgemv_experts_tiered(
+            x_in, e_in, e2s, sc, ss, w.gpu_outer, hp,
+            w.code_table, w.scale_table, w.block, w.shape, hits=hits, x_div=10, grouped=True,
+        )
+
+    dynamo.reset()
+    with dynamo.error_on_graph_break(True):
+        c_fn = torch.compile(step_fn, dynamic=False)
+        for _ in range(2):
+            c_fn(x, eids)
+        torch.cuda.synchronize()
+        hits.zero_()
+        g = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(g):
+            yg = c_fn(x, eids)
+        g.replay()
+        torch.cuda.synchronize()
+    assert ((yg.float() - ref_bf.float()).abs().max() / ref_bf.float().abs().max()).item() < 5e-3
+    assert torch.equal(hits, torch.bincount(eids.to(torch.int64), minlength=E).to(torch.int32))

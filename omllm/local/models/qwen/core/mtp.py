@@ -77,6 +77,16 @@ class MtpHead(StepSlabHolder, DraftHead):
         h = ops.rms_norm(ops.cast(hidden, self.dtype), self.hnorm, c.rms_eps)
         return ops.linear(ops.concat([e, h], -1), self.fc)
 
+    def enter_stem(self, ops: Ops, toks: Array, hidden: Array) -> ta.Any:
+        """Stem output entered into the block's residual stream."""
+
+        return self.residual.enter(ops, self.stem(ops, toks, hidden))
+
+    def carry(self, r: ta.Any, d: Array) -> Array:
+        """The hidden state fed into the next recursive draft step (default: exited `d`)."""
+
+        return d
+
     def head(self, ops: Ops, d: Array, draft_vocab: int = 0) -> Array:
         """
         The output head over the final-normed `d`. draft_vocab > 0 restricts it to the first that many vocabulary ids:
@@ -120,23 +130,29 @@ class MtpHead(StepSlabHolder, DraftHead):
         T = toks.shape[1]
 
         ds: list[Array] = []
+        hs: list[Array] = []
         for s in range(0, T, max(1, chunk)):
             if reserve is not None and state is not None:
                 state = self.block.state.reserve(ops, state, reserve, reserve_into)
-            u = self.stem(ops, ops.array(toks[:, s:s + chunk]), hidden[:, s:s + chunk])
-            r, state = self.block(ops, self.residual.enter(ops, u), pos + s, state)
+            r_in = self.enter_stem(ops, ops.array(toks[:, s:s + chunk]), hidden[:, s:s + chunk])
+            r, state = self.block(ops, r_in, pos + s, state)
             d = self.residual.exit(ops, r)
+            c = self.carry(r, d)
             if last_only:
-                ds[:] = [ops.copy(d[:, -1:])]  # a copy: a view would keep the whole chunk's, every chunk
+                d_last = ops.copy(d[:, -1:])  # a copy: a view would keep the whole chunk's, every chunk
+                ds[:] = [d_last]
+                hs[:] = [d_last if c is d else ops.copy(c[:, -1:])]
             else:
                 ds.append(d)
+                hs.append(c)
 
         state = check.not_none(state)
         if reserve is not None:
             state = self.block.state.reserve(ops, state, reserve, reserve_into)  # (a single chunk's, too)
 
         d = ds[0] if len(ds) == 1 else ops.concat(ds, 1)
-        return self.head(ops, d, draft_vocab), d, state
+        h = hs[0] if len(hs) == 1 else ops.concat(hs, 1)
+        return self.head(ops, d, draft_vocab), h, state
 
     def has_step(self, T: int, draft_vocab: int = 0, bucket: int = 0) -> bool:
         """Whether `step_fn` has built this step already: its first use is what a compiling backend's compilation is."""
@@ -165,12 +181,68 @@ class MtpHead(StepSlabHolder, DraftHead):
                     *kv,
             ):
                 rows = ops.reshape(pos, (1,)) + ar[:T]
-                u = self.stem(ops, toks, hidden)
+                r_in = self.enter_stem(ops, toks, hidden)
                 ctx = StepContext(pos, ar, cos_tab[rows], sin_tab[rows], False, bucket, cos_tab, sin_tab, toks)
-                r, kv = self.block.step(ops, self.residual.enter(ops, u), ctx, tuple(kv))
+                r, kv = self.block.step(ops, r_in, ctx, tuple(kv))
                 d = self.residual.exit(ops, r)
-                return (self.head(ops, d, draft_vocab), d, *kv)
+                return (self.head(ops, d, draft_vocab), self.carry(r, d), *kv)
 
             fn = self._steps[key] = ops.compile_fn(raw)
 
         return fn
+
+
+class GatedMtpHead(MtpHead):
+    """
+    Flash-Next (`qwen4_exp`) multi-token-prediction head: conditions on the four-branch pre-exit residual stream
+    `R [B, T, hc * H]` rather than the collapsed final state. Each branch is RMSNorm'd with its slice of `hnorm`
+    ([hc, H]) and projected by `fc_hidden`, added to the normed token embedding projected by `fc_embed` broadcast
+    across branches, then run directly through the QSA + MoE block and GatedResidual exit. Recursive drafts carry the
+    block's four-branch output `r` forward as the next step's hidden input.
+    """
+
+    def __init__(
+            self,
+            *,
+            cfg: Qwen35Config,
+            hc: int,
+            ops: Ops,
+            dtype: ta.Any,
+            embed: Weight,
+            lm_head: Weight,
+            fc_embed: Weight,
+            fc_hidden: Weight,
+            enorm: Weight,
+            hnorm: Weight,
+            residual: ResidualStream,
+            block: Block,
+    ) -> None:
+        super().__init__(
+            cfg=cfg,
+            ops=ops,
+            dtype=dtype,
+            embed=embed,
+            lm_head=lm_head,
+            fc=fc_hidden,
+            enorm=enorm,
+            hnorm=hnorm,
+            residual=residual,
+            block=block,
+        )
+
+        self.hc = hc
+        self.fc_embed = fc_embed
+        self.fc_hidden = fc_hidden
+
+    def enter_stem(self, ops: Ops, toks: Array, hidden: Array) -> Array:
+        c = self.cfg
+        B, T = toks.shape
+        H = c.hidden_size
+        e = ops.rms_norm(ops.embedding(toks, self.embed, self.dtype), self.enorm, c.rms_eps)
+        e_proj = ops.linear(e, self.fc_embed)
+        h = ops.rms_norm(ops.reshape(ops.cast(hidden, self.dtype), (B, T, self.hc, H)), self.hnorm, c.rms_eps)
+        r = ops.linear(h, self.fc_hidden) + e_proj[:, :, None, :]
+        return ops.reshape(r, (B, T, self.hc * H))
+
+    def carry(self, r: ta.Any, d: Array) -> Array:
+        return r

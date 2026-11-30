@@ -19,6 +19,7 @@ from omcore.logs import all as logs
 
 from ..core.config import ModelConfig
 from ..ops.hosttable import HostEmbeddingTable
+from ..ops.microscaled import BlockFp8Weight
 from ..ops.microscaled import MicroscaledWeight
 
 
@@ -228,6 +229,11 @@ class TensorSource:
         The tensor as the source stores it in a microscaled float format (ops/microscaled.py), if it does: a stack of
         matrices a backend adopts as it is, where `get` would expand it to float32.
         """
+
+        return None
+
+    def get_block_fp8(self, name: str) -> BlockFp8Weight | None:
+        """A 2-D block-scaled FP8 expert stack as stored, if the source holds it in that format."""
 
         return None
 

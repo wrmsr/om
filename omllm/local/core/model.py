@@ -286,6 +286,7 @@ class Qwen35(StepSlabHolder):
 
             x = self.residual.exit(tail_ops, r)  # final-normed
             tail_ops.tap('final_norm', x)
+            h_final = self.readout.final(tail_ops, r, x) if return_hidden else None
 
             # full-vocab logits of a 4096-token prefill chunk are 4 GB in float32: compute only the rows asked for
             logits = self.head(tail_ops, x[:, -1:] if last_only else x)
@@ -294,11 +295,11 @@ class Qwen35(StepSlabHolder):
         if tail_ops is not ops:
             logits = ops.transfer(logits)
             if return_hidden:
-                x = ops.transfer(x)
+                h_final = ops.transfer(check.not_none(h_final))
 
         if return_hidden:
             with ops.device_scope():
-                return logits, self.readout.join(ops, tapped, x)
+                return logits, self.readout.join(ops, tapped, check.not_none(h_final))
 
         return logits
 
@@ -326,7 +327,8 @@ class Qwen35(StepSlabHolder):
         key = (T, all_states, return_hidden, bucket)
         fn = self._steps.get(key)
         if fn is None:
-            fn = self._steps[key] = self.ops.compile_fn(self._build_step(T, all_states, return_hidden, bucket))
+            built = self._build_step(T, all_states, return_hidden, bucket)
+            fn = self._steps[key] = built if len(self._all_ops) > 1 else self.ops.compile_fn(built)
         return fn
 
     def decode_tables(self, capacity: int) -> tuple[Array, ...]:
@@ -379,6 +381,18 @@ class Qwen35(StepSlabHolder):
         stage_index = {id(o): idx for idx, o in enumerate(all_ops)}
         tail_ops = self._tail_ops
 
+        if len(all_ops) > 1:
+            return self._build_multi_stage_step(
+                all_states=all_states,
+                return_hidden=return_hidden,
+                bucket=bucket,
+                offsets=offsets,
+                n_host=n_host,
+                stage_stride=stage_stride,
+                total_tables=total_tables,
+                stage_index=stage_index,
+            )
+
         def _body(toks, host_embeds, pos, all_tables, flat):
             def _make_ctx(stage_ops: Ops, stage_toks: Array, stage_pos: Array) -> ta.Any:
                 s_idx = stage_index[id(stage_ops)]
@@ -424,10 +438,11 @@ class Qwen35(StepSlabHolder):
             with tail_ops.device_scope():
                 x = self.residual.exit(tail_ops, r)
                 logits = self.head(tail_ops, x)
+                h_final = self.readout.final(tail_ops, r, x) if return_hidden else None
 
             if tail_ops is not ops:
                 if return_hidden:
-                    logits, x, *tapped = ops.transfer_many((logits, x, *tapped))
+                    logits, h_final, *tapped = ops.transfer_many((logits, check.not_none(h_final), *tapped))
                 else:
                     logits = ops.transfer(logits)
             elif return_hidden and tapped and self._stage_ops is not None:
@@ -435,9 +450,210 @@ class Qwen35(StepSlabHolder):
 
             if return_hidden:
                 with ops.device_scope():
-                    return (logits, self.readout.join(ops, tapped, x), *out)
+                    return (logits, self.readout.join(ops, tapped, check.not_none(h_final)), *out)
 
             return (logits, *out)
+
+        if not n_host:
+            def fn(toks, pos, *rest):
+                return _body(toks, (), pos, rest[:total_tables], rest[total_tables:])
+
+            return fn
+
+        def fn_host(toks, *rest):
+            host_embeds = rest[:n_host]
+            pos = rest[n_host]
+            all_tables = rest[n_host + 1:n_host + 1 + total_tables]
+            flat = rest[n_host + 1 + total_tables:]
+            return _body(toks, host_embeds, pos, all_tables, flat)
+
+        return fn_host
+
+    def _build_multi_stage_step(
+            self,
+            *,
+            all_states: bool,
+            return_hidden: bool,
+            bucket: int,
+            offsets: list[tuple[int, int]],
+            n_host: int,
+            stage_stride: int,
+            total_tables: int,
+            stage_index: dict[int, int],
+    ) -> ta.Callable[..., tuple[Array, ...]]:
+        """
+        Multi-device static step: partitions blocks into contiguous per-device runs and compiles each run individually
+        via `stage_ops.compile_fn`, keeping inter-device `transfer_many` calls outside `torch.compile` so segmented
+        CUDA graph capture and Inductor fusion both work with zero graph breaks.
+        """
+
+        ops = self.ops
+        tail_ops = self._tail_ops
+
+        runs: list[tuple[Ops, list[int]]] = []
+        for i in range(len(self.blocks)):
+            b_ops = self.layer_ops(i)
+            if runs and runs[-1][0] is b_ops:
+                runs[-1][1].append(i)
+            else:
+                runs.append((b_ops, [i]))
+
+        if not runs or runs[0][0] is not ops:
+            runs.insert(0, (ops, []))
+        if runs[-1][0] is not tail_ops:
+            runs.append((tail_ops, []))
+
+        compiled_stages: list[tuple[
+            Ops,
+            int,
+            bool,
+            bool,
+            int,
+            int,
+            tuple[int, ...],
+            int,
+            ta.Callable[..., tuple[Array, ...]],
+        ]] = []
+
+        for r_idx, (s_ops, idxs) in enumerate(runs):
+            has_enter = (r_idx == 0)
+            has_tail = (r_idx == len(runs) - 1)
+            s_idx = stage_index[id(s_ops)]
+            idx_set = set(idxs)
+            he_slots = tuple(
+                slot
+                for slot, (idx_b, _, _, _) in enumerate(self._host_embeds)
+                if idx_b in idx_set
+            )
+            n_tapped = sum(1 for i in idxs if return_hidden and i in self._tapped)
+            if idxs:
+                st_lo = offsets[idxs[0]][0]
+                st_hi = offsets[idxs[-1]][0] + offsets[idxs[-1]][1]
+                rel_offsets = [(offsets[i][0] - st_lo, offsets[i][1]) for i in idxs]
+            else:
+                st_lo = st_hi = 0
+                rel_offsets = []
+
+            def _make_stage(
+                    _s_ops: Ops = s_ops,
+                    _idxs: tuple[int, ...] = tuple(idxs),
+                    _blks: tuple[Layer, ...] = tuple(self.blocks[i] for i in idxs),
+                    _rel: tuple[tuple[int, int], ...] = tuple(rel_offsets),
+                    _has_enter: bool = has_enter,
+                    _has_tail: bool = has_tail,
+                    _he_slots: tuple[int, ...] = he_slots,
+            ) -> ta.Callable[..., tuple[Array, ...]]:
+                n_he = len(_he_slots)
+
+                def _stage(*s_args: Array) -> tuple[Array, ...]:
+                    p = 0
+                    if _has_enter:
+                        s_toks = s_args[p]
+                        p += 1
+                        r = self.residual.enter(_s_ops, _s_ops.embedding(s_toks, self.embed, self.dtype))
+                    else:
+                        r = s_args[p]
+                        s_toks = s_args[p + 1]
+                        p += 2
+                    s_pos = s_args[p]
+                    p += 1
+                    s_ar = s_args[p]
+                    s_tabs = s_args[p + 1:p + stage_stride]
+                    p += stage_stride
+                    he_vals = s_args[p:p + n_he]
+                    p += n_he
+                    s_flat = s_args[p:]
+
+                    cur_ctx = self.positions.context(
+                        _s_ops,
+                        s_toks,
+                        s_pos,
+                        s_ar,
+                        s_tabs,
+                        all_states=all_states,
+                        bucket=bucket,
+                    )
+                    if n_he:
+                        he_full: list[ta.Any] = [None] * n_host
+                        for slot_id, val in zip(_he_slots, he_vals):
+                            he_full[slot_id] = val
+                        cur_ctx = std_dc.replace(cur_ctx, host_embeds=tuple(he_full))
+
+                    st_out: list[Array] = []
+                    tap_out: list[Array] = []
+                    for i, blk, (o, n) in zip(_idxs, _blks, _rel):
+                        if return_hidden and i in self._tapped:
+                            tap_out.append(self.readout.tap(_s_ops, r))
+                        r, st = blk.step(_s_ops, r, cur_ctx, s_flat[o:o + n])
+                        st_out.extend(st)
+
+                    if _has_tail:
+                        x = self.residual.exit(_s_ops, r)
+                        logits = self.head(_s_ops, x)
+                        if return_hidden:
+                            h_final = self.readout.final(_s_ops, r, x)
+                            return (logits, h_final, *tap_out, *st_out)
+                        return (logits, *tap_out, *st_out)
+                    return (r, *tap_out, *st_out)
+
+                return _s_ops.compile_fn(_stage)
+
+            compiled_stages.append((s_ops, s_idx, has_enter, has_tail, st_lo, st_hi, he_slots, n_tapped, _make_stage()))
+
+        def _body(toks, host_embeds, pos, all_tables, flat):
+            out: list[Array] = []
+            tapped: list[Array] = []
+            r: Array | None = None
+            cur_ops: Ops | None = None
+            stage_toks = toks
+            stage_pos = pos
+            logits: Array | None = None
+            x: Array | None = None
+
+            for s_ops, s_idx, has_enter, has_tail, st_lo, st_hi, he_slots, n_tapped, s_fn in compiled_stages:
+                if cur_ops is not None and s_ops is not cur_ops:
+                    r, stage_toks, stage_pos = s_ops.transfer_many((check.not_none(r), toks, pos))
+                cur_ops = s_ops
+                base = s_idx * stage_stride
+                s_tabs_all = all_tables[base:base + stage_stride]
+                s_he = tuple(host_embeds[slot] for slot in he_slots)
+                s_flat = flat[st_lo:st_hi]
+
+                with s_ops.device_scope():
+                    if has_enter:
+                        res = s_fn(stage_toks, stage_pos, *s_tabs_all, *s_he, *s_flat)
+                    else:
+                        res = s_fn(check.not_none(r), stage_toks, stage_pos, *s_tabs_all, *s_he, *s_flat)
+
+                if has_tail:
+                    if return_hidden:
+                        logits = res[0]
+                        x = res[1]
+                        tapped.extend(res[2:2 + n_tapped])
+                        out.extend(res[2 + n_tapped:])
+                    else:
+                        logits = res[0]
+                        tapped.extend(res[1:1 + n_tapped])
+                        out.extend(res[1 + n_tapped:])
+                else:
+                    r = res[0]
+                    tapped.extend(res[1:1 + n_tapped])
+                    out.extend(res[1 + n_tapped:])
+
+            logits_v = check.not_none(logits)
+            if tail_ops is not ops:
+                if return_hidden:
+                    logits_v, x, *tapped = ops.transfer_many((logits_v, check.not_none(x), *tapped))
+                else:
+                    logits_v = ops.transfer(logits_v)
+            elif return_hidden and tapped:
+                tapped = list(ops.transfer_many(tapped))
+
+            if return_hidden:
+                with ops.device_scope():
+                    return (logits_v, self.readout.join(ops, tapped, check.not_none(x)), *out)
+
+            return (logits_v, *out)
 
         if not n_host:
             def fn(toks, pos, *rest):

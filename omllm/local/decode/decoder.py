@@ -453,7 +453,8 @@ class Decoder(TargetDecoder):
                     n_l = n_by_ops.get(id(l_ops))
                     if n_l is None:
                         n_l = n_by_ops[id(l_ops)] = l_ops.transfer(n)
-                    out.extend(layout.commit(l_ops, tuple(arrays[o:o + k]), n_l, True))
+                    with l_ops.device_scope():
+                        out.extend(layout.commit(l_ops, tuple(arrays[o:o + k]), n_l, True))
                 return tuple(out)
 
             self.fns[key] = ops.capture_carrying(fn, 0, 1 + count)

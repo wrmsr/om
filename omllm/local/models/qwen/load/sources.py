@@ -58,6 +58,7 @@ from ....load.weights import SafetensorsFile
 from ....load.weights import TensorSource
 from ....ops.hosttable import HostEmbeddingTable
 from ....ops.hosttable import ShardedFp8Table
+from ....ops.microscaled import BlockFp8Weight
 from ....ops.microscaled import MicroscaledWeight
 from ....ops.microscaled import e4m3_values
 from ..core.config import Qwen4ExpConfig
@@ -675,6 +676,7 @@ class HFSource(OllamaTensorSource):
             raise FileNotFoundError(f'{self.path}: no *.safetensors')
         self._layers = {n: {'name': raw} for n, (fp, raw) in self._where.items()}  # what names()/get_quant() read
         self._nvfp4_experts: set[str] = self._detect_nvfp4_experts()
+        self._fp8_block_experts: set[str] = self._detect_fp8_block_experts()
         self._names_cache: list[str] | None = None
         self._names_set: frozenset[str] | None = None
 
@@ -684,19 +686,46 @@ class HFSource(OllamaTensorSource):
         if not isinstance(self.config, Qwen4ExpConfig):
             return set()
         found: set[str] = set()
-        for i in range(self.config.num_layers):
-            g_key = f'layers.{i}.mlp.experts.0.gate_proj.weight'
-            gs2_key = f'layers.{i}.mlp.experts.0.gate_proj.weight_scale_2'
-            d_key = f'layers.{i}.mlp.experts.0.down_proj.weight'
-            ds2_key = f'layers.{i}.mlp.experts.0.down_proj.weight_scale_2'
+        prefixes = [f'layers.{i}.mlp.experts.' for i in range(self.config.num_layers)]
+        if self.config.num_mtp_layers:
+            prefixes.extend(f'mtp.layers.{i}.mlp.experts.' for i in range(self.config.num_mtp_layers))
+        for pfx in prefixes:
+            g_key = f'{pfx}0.gate_proj.weight'
+            gs2_key = f'{pfx}0.gate_proj.weight_scale_2'
+            d_key = f'{pfx}0.down_proj.weight'
+            ds2_key = f'{pfx}0.down_proj.weight_scale_2'
             if g_key in self._where and gs2_key in self._where:
                 fp, raw = self._where[g_key]
                 if self._st[fp].dtype(raw) == 'U8':
-                    found.add(f'layers.{i}.mlp.experts.gate_up')
+                    found.add(f'{pfx}gate_up')
             if d_key in self._where and ds2_key in self._where:
                 fp, raw = self._where[d_key]
                 if self._st[fp].dtype(raw) == 'U8':
-                    found.add(f'layers.{i}.mlp.experts.down')
+                    found.add(f'{pfx}down')
+        return found
+
+    def _detect_fp8_block_experts(self) -> set[str]:
+        """Detect per-expert 2-D block-scaled FP8 weights (F8_E4M3 weight + weight_scale_inv)."""
+
+        if not isinstance(self.config, Qwen4ExpConfig):
+            return set()
+        found: set[str] = set()
+        prefixes = [f'layers.{i}.mlp.experts.' for i in range(self.config.num_layers)]
+        if self.config.num_mtp_layers:
+            prefixes.extend(f'mtp.layers.{i}.mlp.experts.' for i in range(self.config.num_mtp_layers))
+        for pfx in prefixes:
+            g_key = f'{pfx}0.gate_proj.weight'
+            gs_key = f'{pfx}0.gate_proj.weight_scale_inv'
+            d_key = f'{pfx}0.down_proj.weight'
+            ds_key = f'{pfx}0.down_proj.weight_scale_inv'
+            if g_key in self._where and gs_key in self._where:
+                fp, raw = self._where[g_key]
+                if self._st[fp].dtype(raw) == 'F8_E4M3':
+                    found.add(f'{pfx}gate_up')
+            if d_key in self._where and ds_key in self._where:
+                fp, raw = self._where[d_key]
+                if self._st[fp].dtype(raw) == 'F8_E4M3':
+                    found.add(f'{pfx}down')
         return found
 
     def names(self) -> list[str]:
@@ -704,6 +733,8 @@ class HFSource(OllamaTensorSource):
             out = super().names()
             if self._nvfp4_experts:
                 out.extend(sorted(self._nvfp4_experts))
+            if self._fp8_block_experts:
+                out.extend(sorted(self._fp8_block_experts))
             self._names_cache = out
             self._names_set = frozenset(out)
         return list(self._names_cache)
@@ -726,10 +757,8 @@ class HFSource(OllamaTensorSource):
             return None
         cfg = check.isinstance(self.config, Qwen4ExpConfig)
         E = cfg.num_experts
-        parts = name.split('.')
-        layer_idx = int(parts[1])
-        kind = parts[-1]  # 'gate_up' or 'down'
-        prefix = f'layers.{layer_idx}.mlp.experts.'
+        prefix, kind = name.rsplit('.', 1)  # '<...>.mlp.experts', 'gate_up' or 'down'
+        prefix += '.'
 
         if kind == 'gate_up':
             g0 = self._raw_u8(f'{prefix}0.gate_proj.weight')
@@ -778,6 +807,59 @@ class HFSource(OllamaTensorSource):
 
         return MicroscaledWeight('nvfp4', codes, scales, outer, (E, n_d, half_k * 2))
 
+    def get_block_fp8(self, name: str) -> BlockFp8Weight | None:
+        if name not in self._fp8_block_experts:
+            return None
+        cfg = check.isinstance(self.config, Qwen4ExpConfig)
+        E = cfg.num_experts
+        prefix, kind = name.rsplit('.', 1)
+        prefix += '.'
+
+        if kind == 'gate_up':
+            g0 = self._raw_u8(f'{prefix}0.gate_proj.weight')
+            u0 = self._raw_u8(f'{prefix}0.up_proj.weight')
+            gs0 = self._load_hf(f'{prefix}0.gate_proj.weight_scale_inv')
+            us0 = self._load_hf(f'{prefix}0.up_proj.weight_scale_inv')
+            n_g, k = int(g0.shape[0]), int(g0.shape[1])
+            n_u = int(u0.shape[0])
+            sn_g, sk = int(gs0.shape[0]), int(gs0.shape[1])
+            sn_u = int(us0.shape[0])
+            block_n = n_g // sn_g
+            block_k = k // sk
+            codes = np.empty((E, n_g + n_u, k), dtype=np.uint8)
+            scales = np.empty((E, sn_g + sn_u, sk), dtype=np.float32)
+
+            def _load_gu(e: int) -> None:
+                ep = f'{prefix}{e}.'
+                codes[e, :n_g] = self._raw_u8(ep + 'gate_proj.weight')
+                codes[e, n_g:] = self._raw_u8(ep + 'up_proj.weight')
+                scales[e, :sn_g] = self._load_hf(ep + 'gate_proj.weight_scale_inv')
+                scales[e, sn_g:] = self._load_hf(ep + 'up_proj.weight_scale_inv')
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, E))) as pool:
+                list(pool.map(_load_gu, range(E)))
+
+            return BlockFp8Weight(codes, scales, block_n, block_k, (E, n_g + n_u, k))
+
+        d0 = self._raw_u8(f'{prefix}0.down_proj.weight')
+        ds0 = self._load_hf(f'{prefix}0.down_proj.weight_scale_inv')
+        n_d, k = int(d0.shape[0]), int(d0.shape[1])
+        sn_d, sk = int(ds0.shape[0]), int(ds0.shape[1])
+        block_n = n_d // sn_d
+        block_k = k // sk
+        codes = np.empty((E, n_d, k), dtype=np.uint8)
+        scales = np.empty((E, sn_d, sk), dtype=np.float32)
+
+        def _load_down(e: int) -> None:
+            ep = f'{prefix}{e}.down_proj.'
+            codes[e] = self._raw_u8(ep + 'weight')
+            scales[e] = self._load_hf(ep + 'weight_scale_inv')
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, max(1, E))) as pool:
+            list(pool.map(_load_down, range(E)))
+
+        return BlockFp8Weight(codes, scales, block_n, block_k, (E, n_d, k))
+
     def get_host_table(self, name: str) -> HostEmbeddingTable | None:
         if not name.endswith('.ngram_embedding.weight') or name in self._where:
             return None
@@ -795,6 +877,8 @@ class HFSource(OllamaTensorSource):
     def get(self, name: str) -> np.ndarray:
         if name in self._nvfp4_experts:
             return check.not_none(self.get_microscaled(name)).dequantize()
+        if name in self._fp8_block_experts:
+            return check.not_none(self.get_block_fp8(name)).dequantize()
         if name.endswith('.ngram_embedding.weight') and name not in self._where:
             shards = self._ngram_shards(name)
             if shards:

@@ -229,3 +229,77 @@ def test_dense_gemv():
                     _close(got, want, 2e-5 if dtype == torch.float32 else 2e-2)
                     if device == 'cuda' and torch_fused.dense_rows_pays(T, N):
                         assert torch.equal(ops.linear(xs.reshape(1, T, K), w), got.reshape(1, T, N))
+
+
+@triton_modes('interpret', 'compiled')
+def test_softmax_topk():
+    """Fused float32 softmax + top-K + optional renormalisation matches `Ops.softmax_topk`."""
+
+    torch, ops, device, dtypes = _env()
+
+    from ..backends import torch_fused
+    from ..ops.base import Ops
+
+    rng = np.random.default_rng(19)
+
+    for dtype in dtypes:
+        cases = ((1, 8, 2), (4, 128, 8), (3, 512, 10))[:(3 if device == 'cuda' else 2)]
+        for N, E, K in cases:
+            # distinct values (tiny unique offset) so tie-breaking is deterministic across bitonic sort vs argmax
+            base = rng.standard_normal((N, E)).astype(np.float32)
+            base += np.arange(E, dtype=np.float32) * 1e-4
+            x = torch.from_numpy(base).to(device).to(dtype)
+            for norm in (True, False):
+                want_w, want_i = Ops.softmax_topk(ops, x, K, norm=norm)
+                got_w, got_i = torch_fused.softmax_topk(x, K, norm=norm)
+                assert got_w.shape == want_w.shape == (N, K) and got_w.dtype == torch.float32
+                assert got_i.shape == want_i.shape == (N, K) and got_i.dtype == torch.int64
+                if dtype == torch.float32:
+                    assert torch.equal(got_i, want_i)
+                _close(got_w, want_w, 1e-5)
+                if device == 'cuda':
+                    op_w, op_i = ops.softmax_topk(x, K, norm=norm)
+                    assert torch.equal(op_w, got_w) and torch.equal(op_i, got_i)
+
+
+@triton_modes('interpret', 'compiled')
+def test_sdpa_gathered():
+    """Fused gathered sparse attention matches `Ops.sdpa_gathered` including empty tiles and GQA."""
+
+    torch, ops, device, dtypes = _env()
+
+    from ..backends import torch_fused
+    from ..ops.base import Ops
+
+    rng = np.random.default_rng(23)
+
+    for dtype in dtypes:
+        cases = ((4, 2, 1, 32, 64, 20), (24, 2, 5, 256, 512, 260))[:(2 if device == 'cuda' else 1)]
+        for H, KV, T, D, L, S in cases:
+            q = torch.from_numpy(rng.standard_normal((1, H, T, D)).astype(np.float32)).to(device).to(dtype)
+            kb = torch.from_numpy(rng.standard_normal((1, KV, L, D)).astype(np.float32)).to(device).to(dtype)
+            vb = torch.from_numpy(rng.standard_normal((1, KV, L, D)).astype(np.float32)).to(device).to(dtype)
+            pos = torch.from_numpy(rng.integers(0, L, size=(T, S), dtype=np.int32)).to(device)
+            # Mix valid prefix and all-zero trailing tiles so the zero-tile skip branch is exercised
+            ok_np = np.zeros((T, S), dtype=np.float32)
+            ok_np[:, :max(4, S // 3)] = 1.0
+            ok_np[:, -2:] = 1.0
+            ok = torch.from_numpy(ok_np).to(device)
+            scale = float(D ** -0.5)
+
+            want = Ops.sdpa_gathered(ops, q, (kb, vb), pos, ok, scale)
+            got = torch_fused.sdpa_gathered(q, kb, vb, pos, ok, scale)
+            assert got.shape == want.shape == (1, H, T, D) and got.dtype == dtype
+            _close(got, want, 2e-5 if dtype == torch.float32 else 2e-2)
+            if device == 'cuda':
+                assert torch.equal(ops.sdpa_gathered(q, (kb, vb), pos, ok, scale), got)
+
+            if device == 'cuda' and dtype == torch.bfloat16:
+                from ..backends.torch import TorchOps
+
+                ops_fp8 = TorchOps('cuda', kv_dtype='fp8')
+                fp8_st = ops_fp8.kv_new(kb, vb)
+                want_fp8 = Ops.sdpa_gathered(ops_fp8, q, fp8_st, pos, ok, scale)
+                got_fp8 = ops_fp8.sdpa_gathered(q, fp8_st, pos, ok, scale)
+                assert got_fp8.shape == want_fp8.shape == (1, H, T, D) and got_fp8.dtype == dtype
+                _close(got_fp8, want_fp8, 2e-2)

@@ -28,6 +28,7 @@ import typing as ta
 
 from omcore import lang
 
+from .microscaled import BlockFp8Weight
 from .microscaled import MicroscaledWeight
 from .quant import QWeight
 from .quant import quantize as quantize_np
@@ -165,10 +166,10 @@ class Ops(lang.Abstract):
 
         return tuple(self.transfer(x) for x in xs)
 
-    def stage_ops(self, num_layers: int) -> list[Ops] | None:
+    def stage_ops(self, num_layers: int, *, head_reserve_gib: float = 0.0) -> list[Ops] | None:
         """
         Per-layer backend instances when this backend spans multiple devices (e.g. `--device cuda:0,cuda:1`), or None
-        for single-device execution.
+        for single-device execution. `head_reserve_gib` reserves extra memory on stage 0 (e.g. for an MTP head).
         """
 
         return None
@@ -443,6 +444,15 @@ class Ops(lang.Abstract):
     def softmax(self, x: Array, axis: int) -> Array:
         pass
 
+    def softmax_topk(self, x: Array, k: int, norm: bool = True) -> tuple[Array, Array]:
+        """Softmax along the last axis in float32, top-k values and indices, optionally renormalised."""
+
+        probs = self.softmax(self.f32(x), -1)
+        w, idx = self.topk(probs, k)
+        if norm:
+            w = w / self.sum(w, -1, keepdims=True)
+        return w, idx
+
     # weights
 
     @abc.abstractmethod
@@ -503,6 +513,22 @@ class Ops(lang.Abstract):
         """
 
         return self.weight(mw.dequantize(), dtype, name)
+
+    def block_fp8_experts(
+            self,
+            bw: BlockFp8Weight,
+            dtype: ta.Any,
+            *,
+            bits: int | None = None,
+            group: int = 64,
+            name: str | None = None,
+    ) -> Weight:
+        """
+        Adopt a 2-D block-scaled FP8 expert stack (ops/microscaled.py) as a weight for `expert_linear`. Default:
+        decoded to dense in `dtype`; GPU backends may decode and quantize directly on-device when `bits` is given.
+        """
+
+        return self.weight(bw.dequantize(), dtype, name)
 
     def expert_dense(self, w: Weight, e: int, dtype: ta.Any) -> Array:
         """One expert of a stacked weight as a plain [N, K] array in `dtype`."""
@@ -775,6 +801,16 @@ class Ops(lang.Abstract):
         k, v = self.kv_dense(state, dtype)
         return k[0][:, positions], v[0][:, positions]
 
+    def index_mask(self, idx: Array, valid: Array, width: int) -> Array:
+        """
+        [... , width] 0/1 mask with 1 at every index `idx[..., j]` where `valid[..., j]` holds (`idx` [..., k] ints,
+        `valid` [..., k] bool/numeric). Used by QSA's block selection (`models/qwen/core/qsa.py`).
+        """
+
+        f32 = self.dtype('f32')
+        hit = self.cast(idx[..., None] == self.arange(width), f32) * self.cast(valid, f32)[..., None]
+        return self.sum(hit, -2)
+
     def sdpa_masked(self, q: Array, k: Array, v: Array, scale: float, keep: Array) -> Array:
         """
         Attention of q [B, H, T, D] over k, v [B, KV, L, D] where `keep` [B, T, L] (1 / 0) says which keys each query
@@ -790,6 +826,33 @@ class Ops(lang.Abstract):
         scores = self.f32(q @ self.transpose(k, (0, 1, 3, 2))) * scale  # [B, H, T, L]
         scores = scores + (1 - self.f32(keep))[:, None] * -1e30
         return self.cast(self.softmax(scores, -1), v.dtype) @ v
+
+    def sdpa_gathered(
+            self,
+            q: Array,
+            state: ta.Any,
+            pos: Array,
+            ok: Array,
+            scale: float,
+    ) -> Array:
+        """
+        Batch-1 gathered sparse attention: `q` [1, H, T, D] attends to `S` selected positions `pos` [T, S] (int32)
+        in KV `state`, masked by `ok` [T, S] (1 / 0). Default gathers via `kv_gather`; CUDA overrides with a fused
+        Triton kernel reading `kbuf`/`vbuf` in place and skipping zero-mask tiles.
+        """
+
+        B, H, T, D = q.shape
+        S = pos.shape[-1]
+        kg, vg = self.kv_gather(state, self.reshape(pos, (T * S,)), q.dtype)  # [KV, T * S, D]
+        KV = kg.shape[0]
+        G = H // KV
+        kg = self.reshape(kg, (KV, T, S, D))
+        vg = self.reshape(vg, (KV, T, S, D))
+        qg = self.transpose(self.reshape(q[0], (KV, G, T, D)), (0, 2, 1, 3))  # [KV, T, G, D]
+        scores = self.f32(qg @ self.transpose(kg, (0, 1, 3, 2))) * scale  # [KV, T, G, S]
+        scores = scores + (1 - ok)[None, :, None, :] * -1e30
+        o = self.cast(self.softmax(scores, -1), vg.dtype) @ vg  # [KV, T, G, D]
+        return self.reshape(self.transpose(o, (0, 2, 1, 3)), (B, H, T, D))
 
     def sdpa_sink(self, q: Array, k: Array, v: Array, scale: float, bias: Array, sink: Array) -> Array:
         """

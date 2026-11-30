@@ -122,12 +122,13 @@ class Qwen35Architecture(Architecture):
 
         mtp: MtpHead | None = None
         if 'mtp.fc.weight' in params:
+            mtp_lm_head = ops.transfer(lm_head) if tail_ops is not ops else lm_head
             mtp = MtpHead(
                 cfg=cfg,
                 ops=ops,
                 dtype=dtype,
                 embed=embed,
-                lm_head=params.get('lm_head.weight', embed) if tail_ops is ops else embed,
+                lm_head=mtp_lm_head,
                 fc=params['mtp.fc.weight'],
                 enorm=params['mtp.pre_fc_norm_embedding.weight'],
                 hnorm=params['mtp.pre_fc_norm_hidden.weight'],

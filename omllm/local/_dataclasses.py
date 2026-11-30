@@ -6306,6 +6306,145 @@ def _process_dataclass__80fea30b87208d34ad03d85b3efb38910459ee2a():
 
 
 @_register(
+    installer_sha1='3b5d0a8043ba106afe9ba48e23c0e8a7a7ed173d',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, False, False, False, False, False, False, False, False, Fal"
+            "se, False, False, False), ((('codes', True, True, None, True, False, False, None), 'instance', 'missing', "
+            "None, False, False, False), (('scale_inv', True, True, None, True, False, False, None), 'instance', 'missi"
+            "ng', None, False, False, False), (('block_n', True, True, None, True, False, False, None), 'instance', 'mi"
+            "ssing', None, False, False, False), (('block_k', True, True, None, True, False, False, None), 'instance', "
+            "'missing', None, False, False, False), (('shape', True, True, None, True, False, False, None), 'instance',"
+            " 'missing', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, True, ("
+            ")), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.ops.microscaled', 'BlockFp8Weight'),
+    ),
+)
+def _process_dataclass__3b5d0a8043ba106afe9ba48e23c0e8a7a7ed173d():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                codes=self.codes,
+                scale_inv=self.scale_inv,
+                block_n=self.block_n,
+                block_k=self.block_k,
+                shape=self.shape,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.codes == other.codes and
+                self.scale_inv == other.scale_inv and
+                self.block_n == other.block_n and
+                self.block_k == other.block_k and
+                self.shape == other.shape
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            'codes',
+            'scale_inv',
+            'block_n',
+            'block_k',
+            'shape',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.codes,
+                self.scale_inv,
+                self.block_n,
+                self.block_k,
+                self.shape,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            codes: __dataclass__init__fields__0__annotation,
+            scale_inv: __dataclass__init__fields__1__annotation,
+            block_n: __dataclass__init__fields__2__annotation,
+            block_k: __dataclass__init__fields__3__annotation,
+            shape: __dataclass__init__fields__4__annotation,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'codes', codes)
+            __dataclass__object_setattr(self, 'scale_inv', scale_inv)
+            __dataclass__object_setattr(self, 'block_n', block_n)
+            __dataclass__object_setattr(self, 'block_k', block_k)
+            __dataclass__object_setattr(self, 'shape', shape)
+            self.__post_init__()
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"codes={self.codes!r}")
+            parts.append(f"scale_inv={self.scale_inv!r}")
+            parts.append(f"block_n={self.block_n!r}")
+            parts.append(f"block_k={self.block_k!r}")
+            parts.append(f"shape={self.shape!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
     installer_sha1='8b15f56892473f4d9099409c5c3f05074a147047',
     spec_keys=(
         (

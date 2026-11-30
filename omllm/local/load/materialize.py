@@ -106,6 +106,20 @@ class ParamMaterializer:
 
         return self._target_ops(spec.name).microscaled(mw, self._dtype, name=spec.name)
 
+    def _block_fp8(self, spec: ParamSpec) -> tuple[Weight, bool] | None:
+        """A 2-D block-scaled FP8 expert stack: decoded (and optionally quantized on-device) in one pass."""
+
+        if len(spec.parts) != 1:
+            return None
+
+        bw = self._src.get_block_fp8(spec.parts[0])
+        if bw is None:
+            return None
+
+        ops = self._target_ops(spec.name)
+        w = ops.block_fp8_experts(bw, self._dtype, bits=spec.bits, group=self._group, name=spec.name)
+        return w, spec.bits is not None
+
     def _host_table(self, spec: ParamSpec) -> Weight | None:
         """A host-resident embedding table (ops/hosttable.py): stays on the host, never adopted onto the device."""
 
@@ -144,6 +158,9 @@ class ParamMaterializer:
 
         if (p := self._native(spec)) is not None:
             return p, 'native', False
+
+        if (bfp8 := self._block_fp8(spec)) is not None:
+            return bfp8[0], 'quantize' if bfp8[1] else 'native', bfp8[1]
 
         if (got := self._cached(spec)) is not None:
             return got[0], 'cache', got[1]

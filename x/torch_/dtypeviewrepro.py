@@ -77,8 +77,8 @@ The workaround
 
 Do not make a dtype view the target of an indexed write inside a compiled function: write with the buffer's own dtype.
 For float8, where eager `index_copy_` is not implemented, `buf[:, :, idx] = codes` (`index_put_`) is, and it compiles to
-an in-place scatter of the right type. See `TorchOps.kv_write_state` in omllm/local/qwen/backends/torch.py and the test
-that pins it, omllm/local/qwen/tests/test_torch_triton.py::test_fp8_compiled_write.
+an in-place scatter of the right type. See `TorchOps.kv_write_state` in omllm/local/backends/torch.py and the test
+that pins it, omllm/local/tests/test_torch_triton.py::test_fp8_compiled_write.
 
 
 Output

@@ -29,10 +29,11 @@ class GatedResidualConnection(Connection):
             hc: int,
             hidden: int,
             norm: Array,
-            down: Weight,
+            down: Weight | None,
             up: Weight,
             inject: Weight | None,
             eps: float,
+            down_inject: Weight | None = None,
     ) -> None:
         super().__init__()
 
@@ -42,6 +43,7 @@ class GatedResidualConnection(Connection):
         self.down = down
         self.up = up
         self.inject = inject
+        self.down_inject = down_inject
         self.eps = eps
 
     def normed(self, ops: Ops, r: Array) -> Array:
@@ -54,14 +56,23 @@ class GatedResidualConnection(Connection):
     def mix(self, ops: Ops, n: Array) -> Array:
         """The gated mean of the normed branches: [B, T, hidden]."""
 
+        if self.down is None:
+            raise TypeError('mix() requires an unfused down projection')
         B, T, _ = n.shape
         g = ops.sigmoid(ops.linear(ops.silu(ops.linear(n, self.down) / self.hc), self.up))
         return ops.mean(ops.reshape(g * n, (B, T, self.hc, self.hidden)), -2)
 
     def read(self, ops: Ops, r: Array) -> tuple[Array, ta.Any]:
+        n = self.normed(ops, r)
+        if self.down_inject is not None:
+            B, T, _ = n.shape
+            di = ops.linear(n, self.down_inject) / self.hc
+            d_part, i_part = ops.split(di, [di.shape[-1] - self.hc, self.hc], -1)
+            w = ops.sigmoid(i_part) * 2  # [B, T, hc]
+            g = ops.sigmoid(ops.linear(ops.silu(d_part), self.up))
+            return ops.mean(ops.reshape(g * n, (B, T, self.hc, self.hidden)), -2), w
         if self.inject is None:
             raise TypeError('a gated residual connection without write weights only reads (the model exit)')
-        n = self.normed(ops, r)
         w = ops.sigmoid(ops.linear(n, self.inject) / self.hc) * 2  # [B, T, hc]
         return self.mix(ops, n), w
 

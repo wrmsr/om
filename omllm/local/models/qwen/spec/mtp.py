@@ -117,6 +117,12 @@ class MtpDraftSource(DraftSource):
         self._d_last: Array | None = None  # [1, 1, H]: the head's normed output at its last entry
         self._leaves: StepSlab | None = None  # the head's buffers and captured steps, for the next generation's
         self._draws = DraftDraws(self._ops, sampler)
+        # Number of per-device position tables (ar + RoPE cos/sin) on the head's own device (multi-GPU decoders
+        # concatenate tables for every stage; the head only consumes its own stage's prefix).
+        self._n_tables = 1 + len(model.positions.tables(self._ops, 1, model.dtype))
+
+    def _tables(self, dec: Decoder) -> tuple[Array, ...]:
+        return dec.tables()[:self._n_tables]
 
     @staticmethod
     def _decoder(gen: Generation) -> Decoder:
@@ -131,7 +137,7 @@ class MtpDraftSource(DraftSource):
         cap = dec.capacity
         if cap == self._mcap:
             return
-        self._mflat = list(self._ops.kv_pad(tuple(self._mflat), cap))
+        self._mflat = list(self._mtp.block.state.pad(self._ops, tuple(self._mflat), cap))
         self._mcap = cap
         self._mfns = {}
         if self._leaves is not None:
@@ -219,13 +225,11 @@ class MtpDraftSource(DraftSource):
         """
 
         ops = self._ops
-        c = self._mtp.cfg  # (the head's own: its block has the text model's geometry)
         dec = self._decoder(gen)
         T = Decoder.PREFILL_T
 
         if state is None:
-            z = ops.zeros((1, c.num_kv_heads, 0, c.head_dim), self._model.dtype)
-            state = ops.kv_new(z, z)
+            state = self._mtp.block.state.empty(ops, self._model.dtype)
         self._mflat = list(state)
         self._mcap = 0
 
@@ -244,7 +248,13 @@ class MtpDraftSource(DraftSource):
                 tk = np.concatenate([tk, np.repeat(tk[:, -1:], T - n, 1)], 1)
                 hd = ops.concat([hd, ops.repeat(hd[:, -1:], T - n, 1)], 1)
 
-            ml, d, *mkv = self._mfn(dec, T, pos + T)(ops.array(tk), hd, ops.scalar(pos), *dec.tables(), *self._mflat)
+            ml, d, *mkv = self._mfn(dec, T, pos + T)(
+                ops.array(tk),
+                hd,
+                ops.scalar(pos),
+                *self._tables(dec),
+                *self._mflat,
+            )
             self._mflat = list(mkv)
             last = (ml[:, :n], d[:, :n])
 
@@ -298,7 +308,7 @@ class MtpDraftSource(DraftSource):
                 ops.scalar(n + max(a - 1, 0)),  # (the run's first step is on draft a, at the position before its own)
                 self._draws.noise(b - a, width),
                 *self._draws.settings(),
-                *dec.tables(),
+                *self._tables(dec),
                 *self._mflat,
             )
 
@@ -518,7 +528,7 @@ class MtpDraftSource(DraftSource):
             rtoks,
             rnd.verified.hidden,
             ops.scalar(n0),
-            *dec.tables(),
+            *self._tables(dec),
             *self._mflat,
         )
 
@@ -532,8 +542,8 @@ class MtpDraftSource(DraftSource):
 
     def export(self, gen: Generation) -> tuple[Array, ...] | None:
         n = gen.require_decoder().seq_len
-        return self._ops.kv_slice(tuple(self._mflat), n - 1) if n > 1 else None
+        return self._mtp.block.state.export(self._ops, tuple(self._mflat), n - 1) if n > 1 else None
 
     def export_at(self, gen: Generation, n: int) -> tuple[Array, ...] | None:
         # entry j pairs the hidden state at j with the token at j + 1: entries 0..n-2 lie within the first n tokens
-        return self._ops.kv_slice(tuple(self._mflat), n - 1) if n > 1 else None
+        return self._mtp.block.state.export(self._ops, tuple(self._mflat), n - 1) if n > 1 else None

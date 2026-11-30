@@ -587,6 +587,9 @@ _qlinear_jit: ta.Any = None
 _fma_jit: ta.Any = None
 _experts_jit: ta.Any = None
 _mexperts_jit: ta.Any = None
+_mexperts_tiered_jit: ta.Any = None
+_pack_expert_groups_jit: ta.Any = None
+_mexperts_tiered_grouped_jit: ta.Any = None
 _dequant_jit: ta.Any = None
 _mdequant_jit: ta.Any = None
 _attn_jit: ta.Any = None
@@ -602,7 +605,7 @@ def ensure_kernels() -> None:
     """
 
     global _qlinear_jit, _fma_jit, _experts_jit, _dequant_jit, _attn_jit, _attn_prefill_jit
-    global _mexperts_jit, _mdequant_jit
+    global _mexperts_jit, _mexperts_tiered_jit, _pack_expert_groups_jit, _mexperts_tiered_grouped_jit, _mdequant_jit
 
     if _qlinear_jit is not None:
         return
@@ -620,6 +623,9 @@ def ensure_kernels() -> None:
     _fma_jit = triton.jit(_qgemv_fma_kernel, do_not_specialize_on_alignment=['M'])
     _experts_jit = triton.jit(_qgemv_experts_kernel)
     _mexperts_jit = triton.jit(_mgemv_experts_kernel)
+    _mexperts_tiered_jit = triton.jit(_mgemv_experts_tiered_kernel)
+    _pack_expert_groups_jit = triton.jit(_pack_expert_groups_kernel, do_not_specialize=['R'])
+    _mexperts_tiered_grouped_jit = triton.jit(_mgemv_experts_tiered_grouped_kernel)
     _mdequant_jit = triton.jit(_mdequant_kernel, do_not_specialize_on_alignment=['N'])
     _attn_jit = triton.jit(_attn_decode_kernel, do_not_specialize_on_alignment=['T', 'RB'])
     _attn_prefill_jit = triton.jit(_attn_prefill_kernel, do_not_specialize=['stride_sh', 'T', 'past'])
@@ -643,10 +649,10 @@ _ATTN_LADDER: dict[str, tuple[tuple[int, int, int], ...]] = {
 def kernel_variants(name: str) -> int:
     """
     How many variants Triton has compiled of one of this module's kernels ('gemv', 'gemv_fma', 'gemv_experts',
-    'gemv_microscaled_experts', 'dequant', 'dequant_microscaled', 'attn_decode', 'attn_prefill') in this
-    process: what a test counts to see that prompt lengths
-    do not multiply them (see ensure_kernels). 0 before the kernel is first launched, and under the interpreter,
-    which compiles nothing.
+    'gemv_microscaled_experts', 'gemv_microscaled_experts_tiered', 'gemv_microscaled_experts_tiered_grouped',
+    'dequant', 'dequant_microscaled', 'attn_decode', 'attn_prefill') in this process: what a test counts to see that
+    prompt lengths do not multiply them (see ensure_kernels). 0 before the kernel is first launched, and under the
+    interpreter, which compiles nothing.
     """
 
     jit = {
@@ -654,6 +660,8 @@ def kernel_variants(name: str) -> int:
         'gemv_fma': _fma_jit,
         'gemv_experts': _experts_jit,
         'gemv_microscaled_experts': _mexperts_jit,
+        'gemv_microscaled_experts_tiered': _mexperts_tiered_jit,
+        'gemv_microscaled_experts_tiered_grouped': _mexperts_tiered_grouped_jit,
         'dequant': _dequant_jit,
         'dequant_microscaled': _mdequant_jit,
         'attn_decode': _attn_jit,
@@ -1037,6 +1045,681 @@ def mgemv_experts(
     return y
 
 
+def _mgemv_experts_tiered_kernel(
+        x_ptr,
+        e_ptr,
+        e2s_ptr,
+        sc_ptr,
+        ss_ptr,
+        o_ptr,
+        hptrs_ptr,
+        hits_ptr,
+        cv_ptr,
+        sv_ptr,
+        y_ptr,
+        N,
+        K,
+        stride_x,
+        stride_y,
+        stride_ce,
+        stride_se,
+        NIBBLES: tl.constexpr,
+        BLOCK: tl.constexpr,
+        X_DIV: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        MASK_K: tl.constexpr,
+        RECORD_HITS: tl.constexpr,
+):
+    """
+    Tiered VRAM + zero-copy mapped host RAM microscaled expert GEMV. For each row `r`, looks up expert `e = e_ptr[r]`
+    in the GPU residency table `e2s_ptr[e]`:
+      - `slot >= 0` (hot): reads packed codes/scales from GPU cache slot `sc_ptr[slot]` / `ss_ptr[slot]` at full HBM
+        bandwidth;
+      - `slot < 0` (cold): reads packed codes/scales directly over PCIe from the UVA-mapped host device pointers stored
+        in `hptrs_ptr[0..1]` (`cudaHostRegisterPortable | cudaHostRegisterMapped`) with `eviction_policy='evict_first'`
+        so cold traffic never evicts hot weights from L2.
+
+    Because routing lookup, hot/cold dispatch, and optional hit counting (`tl.atomic_add(hits_ptr + e, 1)`) happen
+    entirely on the GPU with zero host synchronization, a full 48-layer decode or verify step captures into a single
+    CUDA graph per device and traces whole under `torch.compile(dynamic=False)`.
+    """
+
+    pid_n = tl.program_id(0)
+    r = tl.program_id(1)
+    e = tl.load(e_ptr + r).to(tl.int64)
+    slot = tl.load(e2s_ptr + e).to(tl.int64)
+    if RECORD_HITS:
+        if pid_n == 0:
+            tl.atomic_add(hits_ptr + e, 1)
+
+    xrow = x_ptr + (r // X_DIV) * stride_x
+    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    n_mask = rn < N
+    n_blocks = K // BLOCK
+    G: tl.constexpr = BLOCK_K // BLOCK
+    KB: tl.constexpr = BLOCK_K // 2
+    GB: tl.constexpr = BLOCK // 2
+    rg = tl.arange(0, G)
+
+    if slot >= 0:
+        cb = sc_ptr + slot * stride_ce
+        sb = ss_ptr + slot * stride_se
+        if NIBBLES:
+            rb = tl.arange(0, KB)
+            acc2 = tl.zeros((BLOCK_N, KB), dtype=tl.float32)
+            for k0 in range(0, K, BLOCK_K):
+                kb = k0 // 2 + rb
+                ke = k0 + 2 * rb
+                gcol = k0 // BLOCK + rg
+                if MASK_K:
+                    kb_mask = kb < (K // 2)
+                    g_mask = gcol < n_blocks
+                    c = tl.load(
+                        cb + rn[:, None] * (K // 2) + kb[None, :],
+                        mask=n_mask[:, None] & kb_mask[None, :],
+                        other=0,
+                    )
+                    sc = tl.load(
+                        sb + rn[:, None] * n_blocks + gcol[None, :],
+                        mask=n_mask[:, None] & g_mask[None, :],
+                        other=0,
+                    )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xe = tl.load(xrow + ke, mask=ke < K, other=0.0).to(tl.float32)
+                    xo = tl.load(xrow + ke + 1, mask=(ke + 1) < K, other=0.0).to(tl.float32)
+                else:
+                    c = tl.load(cb + rn[:, None] * (K // 2) + kb[None, :], mask=n_mask[:, None], other=0)
+                    sc = tl.load(sb + rn[:, None] * n_blocks + gcol[None, :], mask=n_mask[:, None], other=0)
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xe = tl.load(xrow + ke).to(tl.float32)
+                    xo = tl.load(xrow + ke + 1).to(tl.float32)
+                lo = tl.load(cv_ptr + (c & 0xF).to(tl.int32)) * xe[None, :]
+                hi = tl.load(cv_ptr + (c >> 4).to(tl.int32)) * xo[None, :]
+                acc2 += tl.reshape(tl.reshape(lo + hi, (BLOCK_N, G, GB)) * sv, (BLOCK_N, KB))
+            acc = tl.sum(acc2, 1) * tl.load(o_ptr + e)
+        else:
+            rk0 = tl.arange(0, BLOCK_K)
+            acc1 = tl.zeros((BLOCK_N, BLOCK_K), dtype=tl.float32)
+            for k0 in range(0, K, BLOCK_K):
+                rk = k0 + rk0
+                gcol = k0 // BLOCK + rg
+                if MASK_K:
+                    k_mask = rk < K
+                    g_mask = gcol < n_blocks
+                    c = tl.load(
+                        cb + rn[:, None] * K + rk[None, :],
+                        mask=n_mask[:, None] & k_mask[None, :],
+                        other=0,
+                    )
+                    sc = tl.load(
+                        sb + rn[:, None] * n_blocks + gcol[None, :],
+                        mask=n_mask[:, None] & g_mask[None, :],
+                        other=0,
+                    )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xt = tl.load(xrow + rk, mask=k_mask, other=0.0).to(tl.float32)
+                else:
+                    c = tl.load(cb + rn[:, None] * K + rk[None, :], mask=n_mask[:, None], other=0)
+                    sc = tl.load(sb + rn[:, None] * n_blocks + gcol[None, :], mask=n_mask[:, None], other=0)
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xt = tl.load(xrow + rk).to(tl.float32)
+                w = tl.load(cv_ptr + c.to(tl.int32)) * xt[None, :]
+                acc1 += tl.reshape(tl.reshape(w, (BLOCK_N, G, BLOCK)) * sv, (BLOCK_N, BLOCK_K))
+            acc = tl.sum(acc1, 1)
+    else:
+        hc_ptr = tl.load(hptrs_ptr + 0).to(tl.pointer_type(tl.uint8))
+        hs_ptr = tl.load(hptrs_ptr + 1).to(tl.pointer_type(tl.uint8))
+        cb = hc_ptr + e * stride_ce
+        sb = hs_ptr + e * stride_se
+        if NIBBLES:
+            rb = tl.arange(0, KB)
+            acc2 = tl.zeros((BLOCK_N, KB), dtype=tl.float32)
+            for k0 in range(0, K, BLOCK_K):
+                kb = k0 // 2 + rb
+                ke = k0 + 2 * rb
+                gcol = k0 // BLOCK + rg
+                if MASK_K:
+                    kb_mask = kb < (K // 2)
+                    g_mask = gcol < n_blocks
+                    c = tl.load(
+                        cb + rn[:, None] * (K // 2) + kb[None, :],
+                        mask=n_mask[:, None] & kb_mask[None, :],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sc = tl.load(
+                        sb + rn[:, None] * n_blocks + gcol[None, :],
+                        mask=n_mask[:, None] & g_mask[None, :],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xe = tl.load(xrow + ke, mask=ke < K, other=0.0).to(tl.float32)
+                    xo = tl.load(xrow + ke + 1, mask=(ke + 1) < K, other=0.0).to(tl.float32)
+                else:
+                    c = tl.load(
+                        cb + rn[:, None] * (K // 2) + kb[None, :],
+                        mask=n_mask[:, None],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sc = tl.load(
+                        sb + rn[:, None] * n_blocks + gcol[None, :],
+                        mask=n_mask[:, None],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xe = tl.load(xrow + ke).to(tl.float32)
+                    xo = tl.load(xrow + ke + 1).to(tl.float32)
+                lo = tl.load(cv_ptr + (c & 0xF).to(tl.int32)) * xe[None, :]
+                hi = tl.load(cv_ptr + (c >> 4).to(tl.int32)) * xo[None, :]
+                acc2 += tl.reshape(tl.reshape(lo + hi, (BLOCK_N, G, GB)) * sv, (BLOCK_N, KB))
+            acc = tl.sum(acc2, 1) * tl.load(o_ptr + e)
+        else:
+            rk0 = tl.arange(0, BLOCK_K)
+            acc1 = tl.zeros((BLOCK_N, BLOCK_K), dtype=tl.float32)
+            for k0 in range(0, K, BLOCK_K):
+                rk = k0 + rk0
+                gcol = k0 // BLOCK + rg
+                if MASK_K:
+                    k_mask = rk < K
+                    g_mask = gcol < n_blocks
+                    c = tl.load(
+                        cb + rn[:, None] * K + rk[None, :],
+                        mask=n_mask[:, None] & k_mask[None, :],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sc = tl.load(
+                        sb + rn[:, None] * n_blocks + gcol[None, :],
+                        mask=n_mask[:, None] & g_mask[None, :],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xt = tl.load(xrow + rk, mask=k_mask, other=0.0).to(tl.float32)
+                else:
+                    c = tl.load(
+                        cb + rn[:, None] * K + rk[None, :],
+                        mask=n_mask[:, None],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sc = tl.load(
+                        sb + rn[:, None] * n_blocks + gcol[None, :],
+                        mask=n_mask[:, None],
+                        other=0,
+                        eviction_policy='evict_first',
+                    )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    xt = tl.load(xrow + rk).to(tl.float32)
+                w = tl.load(cv_ptr + c.to(tl.int32)) * xt[None, :]
+                acc1 += tl.reshape(tl.reshape(w, (BLOCK_N, G, BLOCK)) * sv, (BLOCK_N, BLOCK_K))
+            acc = tl.sum(acc1, 1)
+
+    tl.store(y_ptr + r * stride_y + rn, acc.to(y_ptr.dtype.element_ty), mask=n_mask)
+
+
+def _pack_expert_groups_kernel(
+        se_ptr,
+        geid_ptr,
+        gstart_ptr,
+        gend_ptr,
+        R,
+        BR: tl.constexpr,
+):
+    """
+    Zero-atomic, single-CTA run-length packer for sorted expert ids `se_ptr[0..R-1]` (`R <= BR <= 2048`). Writes
+    `(geid[g], gstart[g], gend[g])` for each unique expert group `0..U-1` and zeroes `gstart`/`gend` for `g >= U`
+    so a fixed-grid CUDA graph can skip empty groups in one branch with zero host syncs.
+    """
+
+    ri = tl.arange(0, BR)
+    rm = ri < R
+    se = tl.load(se_ptr + ri, mask=rm, other=-1)
+    prev = tl.load(se_ptr + tl.maximum(ri - 1, 0), mask=rm, other=-1)
+    nxt = tl.load(se_ptr + tl.minimum(ri + 1, R - 1), mask=rm, other=-1)
+    is_head = rm & ((ri == 0) | (se != prev))
+    is_tail = rm & ((ri == R - 1) | (se != nxt))
+    gid = tl.cumsum(is_head.to(tl.int32), 0) - 1
+    num_g = tl.sum(is_head.to(tl.int32), 0)
+    tl.store(geid_ptr + gid, se, mask=is_head)
+    tl.store(gstart_ptr + gid, ri.to(tl.int32), mask=is_head)
+    tl.store(gend_ptr + gid, (ri + 1).to(tl.int32), mask=is_tail)
+    unused = rm & (ri >= num_g)
+    tl.store(gstart_ptr + ri, 0, mask=unused)
+    tl.store(gend_ptr + ri, 0, mask=unused)
+
+
+def _mgemv_experts_tiered_grouped_kernel(
+        x_ptr,
+        order_ptr,
+        geid_ptr,
+        gstart_ptr,
+        gend_ptr,
+        e2s_ptr,
+        sc_ptr,
+        ss_ptr,
+        o_ptr,
+        hptrs_ptr,
+        hits_ptr,
+        cv_ptr,
+        sv_ptr,
+        y_ptr,
+        N,
+        K,
+        stride_x,
+        stride_y,
+        stride_ce,
+        stride_se,
+        NIBBLES: tl.constexpr,
+        BLOCK: tl.constexpr,
+        X_DIV: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        MASK_K: tl.constexpr,
+        MAX_M: tl.constexpr,
+        RECORD_HITS: tl.constexpr,
+):
+    """
+    Deduplicated multi-token variant of `_mgemv_experts_tiered_kernel` for speculative verify / multi-row steps
+    (`T > 1`): each program `(pid_n, g)` serves all rows sharing unique expert `geid[g]` in one pass over the
+    expert's weights (reading each hot VRAM or cold zero-copy PCIe expert ONCE for all `1..T` matching tokens).
+    Separate hot/cold loops and sequential low/high-nibble decode keep register pressure low so PCIe concurrency
+    stays near hardware peak (~1.9x faster at T=4 and ~2.8x faster at T=8 on Flash-Next shapes).
+    """
+
+    pid_n = tl.program_id(0)
+    g = tl.program_id(1)
+    gstart = tl.load(gstart_ptr + g)
+    gend = tl.load(gend_ptr + g)
+    glen = gend - gstart
+    if glen <= 0:
+        return
+
+    e = tl.load(geid_ptr + g).to(tl.int64)
+    slot = tl.load(e2s_ptr + e).to(tl.int64)
+    if RECORD_HITS:
+        if pid_n == 0:
+            tl.atomic_add(hits_ptr + e, glen)
+
+    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    n_mask = rn < N
+    n_blocks = K // BLOCK
+    G: tl.constexpr = BLOCK_K // BLOCK
+    KB: tl.constexpr = BLOCK_K // 2
+    GB: tl.constexpr = BLOCK // 2
+    rg = tl.arange(0, G)
+    rm = tl.arange(0, MAX_M)
+
+    if slot >= 0:
+        cb = sc_ptr + slot * stride_ce
+        sb = ss_ptr + slot * stride_se
+        if NIBBLES:
+            rb = tl.arange(0, KB)
+            ov = tl.load(o_ptr + e)
+            for m0 in range(0, glen, MAX_M):
+                chunk = tl.minimum(glen - m0, MAX_M)
+                acc = tl.zeros((BLOCK_N, MAX_M), dtype=tl.float32)
+                for k0 in range(0, K, BLOCK_K):
+                    kb = k0 // 2 + rb
+                    ke = k0 + 2 * rb
+                    gcol = k0 // BLOCK + rg
+                    if MASK_K:
+                        c = tl.load(
+                            cb + rn[:, None] * (K // 2) + kb[None, :],
+                            mask=n_mask[:, None] & (kb[None, :] < (K // 2)),
+                            other=0,
+                        )
+                        sc = tl.load(
+                            sb + rn[:, None] * n_blocks + gcol[None, :],
+                            mask=n_mask[:, None] & (gcol[None, :] < n_blocks),
+                            other=0,
+                        )
+                    else:
+                        c = tl.load(cb + rn[:, None] * (K // 2) + kb[None, :], mask=n_mask[:, None], other=0)
+                        sc = tl.load(sb + rn[:, None] * n_blocks + gcol[None, :], mask=n_mask[:, None], other=0)
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    w_lo = tl.reshape(
+                        tl.reshape(tl.load(cv_ptr + (c & 0xF).to(tl.int32)), (BLOCK_N, G, GB)) * sv,
+                        (BLOCK_N, KB),
+                    )
+                    for mi in range(chunk):
+                        r_row = tl.load(order_ptr + gstart + m0 + mi).to(tl.int64)
+                        xrow = x_ptr + (r_row // X_DIV) * stride_x
+                        xe = (
+                            tl.load(xrow + ke, mask=ke < K, other=0.0).to(tl.float32)
+                            if MASK_K else
+                            tl.load(xrow + ke).to(tl.float32)
+                        )
+                        acc += tl.where(rm[None, :] == mi, tl.sum(w_lo * xe[None, :], 1)[:, None], 0.0)
+                    w_hi = tl.reshape(
+                        tl.reshape(tl.load(cv_ptr + (c >> 4).to(tl.int32)), (BLOCK_N, G, GB)) * sv,
+                        (BLOCK_N, KB),
+                    )
+                    for mi in range(chunk):
+                        r_row = tl.load(order_ptr + gstart + m0 + mi).to(tl.int64)
+                        xrow = x_ptr + (r_row // X_DIV) * stride_x
+                        xo = (
+                            tl.load(xrow + ke + 1, mask=(ke + 1) < K, other=0.0).to(tl.float32)
+                            if MASK_K else
+                            tl.load(xrow + ke + 1).to(tl.float32)
+                        )
+                        acc += tl.where(rm[None, :] == mi, tl.sum(w_hi * xo[None, :], 1)[:, None], 0.0)
+                acc = acc * ov
+                mm = rm < chunk
+                rows_m = tl.load(order_ptr + gstart + m0 + rm, mask=mm, other=0).to(tl.int64)
+                tl.store(
+                    y_ptr + rows_m[None, :] * stride_y + rn[:, None],
+                    acc.to(y_ptr.dtype.element_ty),
+                    mask=n_mask[:, None] & mm[None, :],
+                )
+        else:
+            rk0 = tl.arange(0, BLOCK_K)
+            for m0 in range(0, glen, MAX_M):
+                chunk = tl.minimum(glen - m0, MAX_M)
+                acc = tl.zeros((BLOCK_N, MAX_M), dtype=tl.float32)
+                for k0 in range(0, K, BLOCK_K):
+                    rk = k0 + rk0
+                    gcol = k0 // BLOCK + rg
+                    if MASK_K:
+                        c = tl.load(
+                            cb + rn[:, None] * K + rk[None, :],
+                            mask=n_mask[:, None] & (rk[None, :] < K),
+                            other=0,
+                        )
+                        sc = tl.load(
+                            sb + rn[:, None] * n_blocks + gcol[None, :],
+                            mask=n_mask[:, None] & (gcol[None, :] < n_blocks),
+                            other=0,
+                        )
+                    else:
+                        c = tl.load(cb + rn[:, None] * K + rk[None, :], mask=n_mask[:, None], other=0)
+                        sc = tl.load(sb + rn[:, None] * n_blocks + gcol[None, :], mask=n_mask[:, None], other=0)
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    w = tl.reshape(
+                        tl.reshape(tl.load(cv_ptr + c.to(tl.int32)), (BLOCK_N, G, BLOCK)) * sv,
+                        (BLOCK_N, BLOCK_K),
+                    )
+                    for mi in range(chunk):
+                        r_row = tl.load(order_ptr + gstart + m0 + mi).to(tl.int64)
+                        xrow = x_ptr + (r_row // X_DIV) * stride_x
+                        xt = (
+                            tl.load(xrow + rk, mask=rk < K, other=0.0).to(tl.float32)
+                            if MASK_K else
+                            tl.load(xrow + rk).to(tl.float32)
+                        )
+                        acc += tl.where(rm[None, :] == mi, tl.sum(w * xt[None, :], 1)[:, None], 0.0)
+                mm = rm < chunk
+                rows_m = tl.load(order_ptr + gstart + m0 + rm, mask=mm, other=0).to(tl.int64)
+                tl.store(
+                    y_ptr + rows_m[None, :] * stride_y + rn[:, None],
+                    acc.to(y_ptr.dtype.element_ty),
+                    mask=n_mask[:, None] & mm[None, :],
+                )
+    else:
+        hc_ptr = tl.load(hptrs_ptr + 0).to(tl.pointer_type(tl.uint8))
+        hs_ptr = tl.load(hptrs_ptr + 1).to(tl.pointer_type(tl.uint8))
+        cb = hc_ptr + e * stride_ce
+        sb = hs_ptr + e * stride_se
+        if NIBBLES:
+            rb = tl.arange(0, KB)
+            ov = tl.load(o_ptr + e)
+            for m0 in range(0, glen, MAX_M):
+                chunk = tl.minimum(glen - m0, MAX_M)
+                acc = tl.zeros((BLOCK_N, MAX_M), dtype=tl.float32)
+                for k0 in range(0, K, BLOCK_K):
+                    kb = k0 // 2 + rb
+                    ke = k0 + 2 * rb
+                    gcol = k0 // BLOCK + rg
+                    if MASK_K:
+                        c = tl.load(
+                            cb + rn[:, None] * (K // 2) + kb[None, :],
+                            mask=n_mask[:, None] & (kb[None, :] < (K // 2)),
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                        sc = tl.load(
+                            sb + rn[:, None] * n_blocks + gcol[None, :],
+                            mask=n_mask[:, None] & (gcol[None, :] < n_blocks),
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                    else:
+                        c = tl.load(
+                            cb + rn[:, None] * (K // 2) + kb[None, :],
+                            mask=n_mask[:, None],
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                        sc = tl.load(
+                            sb + rn[:, None] * n_blocks + gcol[None, :],
+                            mask=n_mask[:, None],
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    w_lo = tl.reshape(
+                        tl.reshape(tl.load(cv_ptr + (c & 0xF).to(tl.int32)), (BLOCK_N, G, GB)) * sv,
+                        (BLOCK_N, KB),
+                    )
+                    for mi in range(chunk):
+                        r_row = tl.load(order_ptr + gstart + m0 + mi).to(tl.int64)
+                        xrow = x_ptr + (r_row // X_DIV) * stride_x
+                        xe = (
+                            tl.load(xrow + ke, mask=ke < K, other=0.0).to(tl.float32)
+                            if MASK_K else
+                            tl.load(xrow + ke).to(tl.float32)
+                        )
+                        acc += tl.where(rm[None, :] == mi, tl.sum(w_lo * xe[None, :], 1)[:, None], 0.0)
+                    w_hi = tl.reshape(
+                        tl.reshape(tl.load(cv_ptr + (c >> 4).to(tl.int32)), (BLOCK_N, G, GB)) * sv,
+                        (BLOCK_N, KB),
+                    )
+                    for mi in range(chunk):
+                        r_row = tl.load(order_ptr + gstart + m0 + mi).to(tl.int64)
+                        xrow = x_ptr + (r_row // X_DIV) * stride_x
+                        xo = (
+                            tl.load(xrow + ke + 1, mask=(ke + 1) < K, other=0.0).to(tl.float32)
+                            if MASK_K else
+                            tl.load(xrow + ke + 1).to(tl.float32)
+                        )
+                        acc += tl.where(rm[None, :] == mi, tl.sum(w_hi * xo[None, :], 1)[:, None], 0.0)
+                acc = acc * ov
+                mm = rm < chunk
+                rows_m = tl.load(order_ptr + gstart + m0 + rm, mask=mm, other=0).to(tl.int64)
+                tl.store(
+                    y_ptr + rows_m[None, :] * stride_y + rn[:, None],
+                    acc.to(y_ptr.dtype.element_ty),
+                    mask=n_mask[:, None] & mm[None, :],
+                )
+        else:
+            rk0 = tl.arange(0, BLOCK_K)
+            for m0 in range(0, glen, MAX_M):
+                chunk = tl.minimum(glen - m0, MAX_M)
+                acc = tl.zeros((BLOCK_N, MAX_M), dtype=tl.float32)
+                for k0 in range(0, K, BLOCK_K):
+                    rk = k0 + rk0
+                    gcol = k0 // BLOCK + rg
+                    if MASK_K:
+                        c = tl.load(
+                            cb + rn[:, None] * K + rk[None, :],
+                            mask=n_mask[:, None] & (rk[None, :] < K),
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                        sc = tl.load(
+                            sb + rn[:, None] * n_blocks + gcol[None, :],
+                            mask=n_mask[:, None] & (gcol[None, :] < n_blocks),
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                    else:
+                        c = tl.load(
+                            cb + rn[:, None] * K + rk[None, :],
+                            mask=n_mask[:, None],
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                        sc = tl.load(
+                            sb + rn[:, None] * n_blocks + gcol[None, :],
+                            mask=n_mask[:, None],
+                            other=0,
+                            eviction_policy='evict_first',
+                        )
+                    sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+                    w = tl.reshape(
+                        tl.reshape(tl.load(cv_ptr + c.to(tl.int32)), (BLOCK_N, G, BLOCK)) * sv,
+                        (BLOCK_N, BLOCK_K),
+                    )
+                    for mi in range(chunk):
+                        r_row = tl.load(order_ptr + gstart + m0 + mi).to(tl.int64)
+                        xrow = x_ptr + (r_row // X_DIV) * stride_x
+                        xt = (
+                            tl.load(xrow + rk, mask=rk < K, other=0.0).to(tl.float32)
+                            if MASK_K else
+                            tl.load(xrow + rk).to(tl.float32)
+                        )
+                        acc += tl.where(rm[None, :] == mi, tl.sum(w * xt[None, :], 1)[:, None], 0.0)
+                mm = rm < chunk
+                rows_m = tl.load(order_ptr + gstart + m0 + rm, mask=mm, other=0).to(tl.int64)
+                tl.store(
+                    y_ptr + rows_m[None, :] * stride_y + rn[:, None],
+                    acc.to(y_ptr.dtype.element_ty),
+                    mask=n_mask[:, None] & mm[None, :],
+                )
+
+
+def mgemv_experts_tiered(
+        x: torch.Tensor,
+        eids: torch.Tensor,
+        e2s: torch.Tensor,
+        slot_codes: torch.Tensor,
+        slot_scales: torch.Tensor,
+        outer: torch.Tensor | None,
+        host_ptrs: torch.Tensor,
+        code_values: torch.Tensor,
+        scale_values: torch.Tensor,
+        block: int,
+        shape: tuple[int, int],
+        *,
+        hits: torch.Tensor | None = None,
+        x_div: int = 1,
+        block_n: int | None = None,
+        block_k: int | None = None,
+        num_warps: int | None = None,
+        grouped: bool | None = None,
+) -> torch.Tensor:
+    """
+    y [R, N]: row r = x[r // x_div] @ w[eids[r]].T, dispatching per row on GPU between VRAM cache slots (`e2s[e] >= 0`)
+    and UVA-mapped host RAM (`host_ptrs[0..1]`). For multi-token verify batches (`16 <= R <= 256`, or `grouped=True`),
+    deduplicates expert ids on-GPU (`_mgemv_experts_tiered_grouped_kernel`) so each distinct hot/cold expert is read
+    once across all matching tokens in the batch.
+    """
+
+    ensure_kernels()
+    n, k = shape
+    x2 = x if x.stride(-1) == 1 else x.contiguous()
+    r = eids.shape[0]
+    if block_k is not None:
+        bk = block_k
+        mask_k = (k % bk) != 0
+        bn = (16 if r <= 16 else 32) if block_n is None else block_n
+        nw = (8 if bk >= 256 else 4) if num_warps is None else num_warps
+    elif outer is not None and k % 512 == 0 and 512 % block == 0:
+        # 256B contiguous PCIe bursts + high CTA count saturate PCIe 4.0 x16 (20-22+ GB/s) on cold experts while
+        # keeping all-hot HBM latency down to ~13.6 us (10x [1280, 2560]).
+        bk = 512
+        mask_k = False
+        bn = 16 if block_n is None else block_n
+        nw = 4 if num_warps is None else num_warps
+    elif outer is not None and k > 256 and k % block == 0:
+        # 128B PCIe bursts with BN=32, nw=4 hit ~20.9 GB/s cold and ~8.9 us hot on down [2560, 640].
+        bk = 256
+        mask_k = (k % bk) != 0
+        bn = 32 if block_n is None else block_n
+        nw = 4 if num_warps is None else num_warps
+    else:
+        bk = _microscaled_block_k(k, block)
+        mask_k = False
+        bn = (16 if r <= 8 else 32) if block_n is None else block_n
+        nw = 4 if num_warps is None else num_warps
+    y = torch.empty((r, n), dtype=x.dtype, device=x.device)
+    use_grouped = (16 <= r <= 2048) if grouped is None else (grouped and 1 <= r <= 2048)
+    if use_grouped:
+        if num_warps is None and outer is not None and k <= 1024 and bn >= 32:
+            nw = 8
+        order = torch.argsort(eids).to(torch.int32)
+        se = eids.index_select(0, order.to(torch.int64))
+        geid = torch.empty((r,), dtype=torch.int32, device=x.device)
+        gstart = torch.empty((r,), dtype=torch.int32, device=x.device)
+        gend = torch.empty((r,), dtype=torch.int32, device=x.device)
+        br = max(16, 1 << (r - 1).bit_length())
+        _pack_expert_groups_jit[(1,)](se, geid, gstart, gend, r, BR=br, num_warps=4 if br >= 512 else 2)
+        _mexperts_tiered_grouped_jit[(triton.cdiv(n, bn), min(r, e2s.shape[0]))](
+            x2,
+            order,
+            geid,
+            gstart,
+            gend,
+            e2s,
+            slot_codes,
+            slot_scales,
+            outer if outer is not None else scale_values,  # (unread without NIBBLES)
+            host_ptrs,
+            hits if hits is not None else e2s,  # (unread without RECORD_HITS)
+            code_values,
+            scale_values,
+            y,
+            n,
+            k,
+            x2.stride(0),
+            y.stride(0),
+            slot_codes.stride(0),
+            slot_scales.stride(0),
+            NIBBLES=outer is not None,
+            BLOCK=block,
+            X_DIV=x_div,
+            BLOCK_N=bn,
+            BLOCK_K=bk,
+            MASK_K=mask_k,
+            MAX_M=8,
+            RECORD_HITS=hits is not None,
+            num_warps=nw,
+        )
+        return y
+    _mexperts_tiered_jit[(triton.cdiv(n, bn), r)](
+        x2,
+        eids,
+        e2s,
+        slot_codes,
+        slot_scales,
+        outer if outer is not None else scale_values,  # (unread without NIBBLES)
+        host_ptrs,
+        hits if hits is not None else e2s,  # (unread without RECORD_HITS)
+        code_values,
+        scale_values,
+        y,
+        n,
+        k,
+        x2.stride(0),
+        y.stride(0),
+        slot_codes.stride(0),
+        slot_scales.stride(0),
+        NIBBLES=outer is not None,
+        BLOCK=block,
+        X_DIV=x_div,
+        BLOCK_N=bn,
+        BLOCK_K=bk,
+        MASK_K=mask_k,
+        RECORD_HITS=hits is not None,
+        num_warps=nw,
+    )
+    return y
+
+
 def _mdequant_kernel(
         c_ptr,
         s_ptr,
@@ -1277,8 +1960,26 @@ GemvTable: ta.TypeAlias = ta.Mapping[tuple[int, int, int], GemvConfig]
 def default_config(n: int, k: int, bits: int, dtype: torch.dtype) -> GemvConfig:
     """
     Heuristic when nothing is tuned: enough programs to fill the GPU. Narrow outputs (N=5120 at block_n=32 is 160
-    programs) get split-K so the K loop is shared across several programs.
+    programs) get split-K so the K loop is shared across several programs. For int8 in half/bfloat16, the register FMA
+    kernel (`fma=True`, `block_n=32`) beats the tensor-core kernel by 15-26% on M <= 8 decode/verify steps while
+    falling back automatically to tensor cores for larger M.
     """
+
+    if bits == 8 and dtype != torch.float32:
+        block_n = 32
+        bk = _block_k(k)
+        programs = triton.cdiv(n, block_n)
+        split = 1
+        while programs * split < 320 and split < 8 and k % (bk * split * 2) == 0:
+            split *= 2
+        return GemvConfig(
+            block_n,
+            bk,
+            4,
+            3,
+            split,
+            fma=True,
+        )
 
     block_n = 32 if n <= 8192 else 64
     programs = triton.cdiv(n, block_n)
@@ -1419,7 +2120,7 @@ def qlinear(
     num_stages = launch.num_stages
     split = launch.split_k
     y = torch.empty((split, m, n), dtype=torch.float32 if split > 1 else x.dtype, device=x.device)
-    if cfg.fma and m <= 8:
+    if cfg.fma and (m <= 1 if bits == 8 else m <= 8):
         grid = (triton.cdiv(n, cfg.block_n), split)
         _fma_jit[grid](
             x2,

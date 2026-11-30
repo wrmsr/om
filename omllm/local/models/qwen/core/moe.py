@@ -48,10 +48,7 @@ class MoE(FeedForward):
     def route(self, ops: Ops, x: Array) -> tuple[Array, Array]:
         """For x [N, hidden]: each token's experts [N, k] and their weights [N, k] (float32)."""
 
-        probs = ops.softmax(ops.f32(ops.linear(x, self.router)), -1)
-        w, idx = ops.topk(probs, self.top_k)
-        if self.norm_topk:
-            w = w / ops.sum(w, -1, keepdims=True)
+        w, idx = ops.softmax_topk(ops.linear(x, self.router), self.top_k, self.norm_topk)
         return idx, w
 
     def __call__(self, ops: Ops, x: Array) -> Array:

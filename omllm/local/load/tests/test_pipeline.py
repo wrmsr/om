@@ -80,6 +80,27 @@ def test_recipe_cache_variant():
         LoadRecipe(quant='int3')
 
 
+def test_policy_km_qwen35_and_qwen4exp():
+    import types
+
+    from ..policies import policy_km
+
+    c35 = types.SimpleNamespace(num_layers=64)
+    assert policy_km('embed_tokens.weight', c35) is None
+    assert policy_km('lm_head.weight', c35) == 8
+    assert policy_km('layers.0.mlp.down_proj.weight', c35) == 8
+    assert policy_km('layers.20.mlp.down_proj.weight', c35) is None
+
+    c4 = types.SimpleNamespace(num_layers=48, hc_count=4)
+    assert policy_km('embed_tokens.weight', c4) == 8
+    assert policy_km('layers.0.attn_hyper_connection.input_mix_weight_up.weight', c4) == 8
+    assert policy_km('layers.3.self_attn.indexer.index_qk_proj.weight', c4) == 8
+    assert policy_km('layers.1.ple.key_proj.weight', c4) == 8
+    assert policy_km('layers.0.mlp.shared_expert.down_proj.weight', c4) == 8
+    assert policy_km('layers.20.mlp.shared_expert.down_proj.weight', c4) is None
+    assert policy_km('layers.47.mlp.shared_expert.down_proj.weight', c4) == 8
+
+
 def test_load_report_cold_and_warm():
     cfg, _, src = synthetic_source()
     ops = NumpyOps('float32')

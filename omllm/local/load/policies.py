@@ -58,7 +58,18 @@ def policy_uniform(name: str, cfg: ta.Any) -> int | None:
 def policy_km(name: str, cfg: ta.Any) -> int | None:
     if name.endswith('self_attn.v_proj.weight') or name == 'lm_head.weight':
         return 8
-    if name.endswith('mlp.down_proj.weight') and name.startswith('layers.'):
+    # Flash-Next (`qwen4_exp`) sensitive dense projections: residual read-gate up-projections, QSA indexer, PLE
+    # key/value projections, shared-expert down projections in the first/last eighth, and multi-branch embeddings.
+    if getattr(cfg, 'hc_count', 1) > 1 and name == 'embed_tokens.weight':
+        return 8
+    if name.endswith((
+            'input_mix_weight_up.weight',
+            'index_qk_proj.weight',
+            'ple.key_proj.weight',
+            'ple.value_proj.weight',
+    )):
+        return 8
+    if name.endswith(('mlp.down_proj.weight', 'mlp.shared_expert.down_proj.weight')) and name.startswith('layers.'):
         i = int(name.split('.')[1])
         n = cfg.num_layers
         if i < (n + 7) // 8 or i >= n - (n + 7) // 8:

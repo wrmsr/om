@@ -31,9 +31,14 @@ class Readout(lang.Abstract):
 
         raise NotImplementedError
 
+    def final(self, ops: Ops, r: ta.Any, x: Array) -> Array:
+        """What is kept after the last block (on the tail device): defaults to the exited state `x`."""
+
+        return x
+
     @abc.abstractmethod
     def join(self, ops: Ops, tapped: ta.Sequence[Array], x: Array) -> Array:
-        """The hidden output [B, T, F], from what was tapped and the final normed state x [B, T, H]."""
+        """The hidden output [B, T, F], from what was tapped and the final readout state x."""
 
         raise NotImplementedError
 
@@ -47,6 +52,23 @@ class FinalStateReadout(Readout):
 
     def tap(self, ops: Ops, r: ta.Any) -> Array:
         raise TypeError('nothing is tapped')
+
+    def join(self, ops: Ops, tapped: ta.Sequence[Array], x: Array) -> Array:
+        return x
+
+
+class ResidualStreamReadout(Readout):
+    """The raw pre-exit residual stream (e.g. Flash-Next's four-branch stream [B, T, hc * H]) for MTP."""
+
+    @property
+    def taps(self) -> ta.Sequence[int]:
+        return ()
+
+    def tap(self, ops: Ops, r: ta.Any) -> Array:
+        raise TypeError('nothing is tapped')
+
+    def final(self, ops: Ops, r: ta.Any, x: Array) -> Array:
+        return r
 
     def join(self, ops: Ops, tapped: ta.Sequence[Array], x: Array) -> Array:
         return x

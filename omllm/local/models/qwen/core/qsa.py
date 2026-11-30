@@ -177,17 +177,16 @@ class IndexedAttention(Attention):
 
         s, ncomp = self._scores(ops, iq, kb, qpos, ar)
         vals, idx = ops.topk(s, min(self.topk, nb))  # [B, T, k]
-        hit = ops.cast(idx[..., None] == ar[:nb], f32) * ops.cast(vals > -1e29, f32)[..., None]  # [B, T, k, nb]
-        sel = ops.repeat(ops.sum(hit, 2), r, -1)  # [B, T, nb * r]: each block's tokens
+        sel = ops.repeat(ops.index_mask(idx, vals > -1e29, nb), r, -1)  # [B, T, nb * r]: each block's tokens
 
         L = ar.shape[0]
         if L > nb * r:
             B, T, _ = sel.shape
-            sel = ops.concat([sel, ops.zeros((B, T, L - nb * r), f32)], -1)
+            sel = ops.concat([sel, ops.zeros((B, T, L - nb * r), sel.dtype)], -1)
 
         # the tail: the tokens of the query's incomplete block, up to itself (disjoint from every selected block)
         tail = ops.cast(ar[None, :] >= (ncomp * r)[:, None], f32) * ops.cast(ar[None, :] <= qpos[:, None], f32)
-        return sel + tail[None]
+        return ops.cast(sel, f32) + tail[None]
 
     # the mixer
 
@@ -224,9 +223,31 @@ class IndexedAttention(Attention):
             nb = L // self.ratio
             kb = self._block_keys(ops, keys, nb, *block_start_tables(ops, c, nb, q.dtype))
             ar = ops.arange(L)
-            if x.shape[0] == 1:
-                # Tiled sparse prefill: each tile of queries gathers only its `budget + ratio` selected keys and
-                # attends over them, keeping activation memory O(1) and compute O(T * budget) at long contexts.
+            if L <= 32768:
+                # Tiled masked SDPA keeps mask memory bounded (~<= 16 MiB) while reading K/V directly from cache on
+                # Tensor Cores (~10-16x faster than per-query gathered copies at 4K-32K contexts).
+                kd, vd = ops.kv_dense(kv, q.dtype)
+                tile = max(64, min(T, 512))
+                parts = [
+                    ops.sdpa_masked(
+                        q[:, :, a:min(a + tile, T)],
+                        kd,
+                        vd,
+                        self.scale,
+                        self._keep(
+                            ops,
+                            iq[:, :, a:min(a + tile, T)],
+                            kb,
+                            ops.arange(min(a + tile, T) - a) + (past + a),
+                            ar,
+                        ),
+                    )
+                    for a in range(0, T, tile)
+                ]
+                o = parts[0] if len(parts) == 1 else ops.concat(parts, 2)
+            elif x.shape[0] == 1:
+                # Ultra-long contexts (>32K): gather only each query's `budget + ratio` selected keys so compute stays
+                # O(T * budget) instead of O(T * L).
                 sel_len = min(self.topk, nb) * self.ratio + self.ratio
                 tile = max(1, min(T, (1 << 20) // max(1, sel_len * c.num_heads)))
                 parts = [
@@ -268,10 +289,18 @@ class IndexedAttention(Attention):
 
         L = keys.shape[2]
         nb = L // self.ratio
-        starts = ctx.ar[:nb] * self.ratio
-        kb = self._block_keys(ops, keys, nb, ctx.cos_tab[starts], ctx.sin_tab[starts])
-        qpos = ops.reshape(ctx.pos, (1,)) + ctx.ar[:T]
-        o = self._gathered(ops, q, iq, kb, qpos, kv, ctx.ar)
+        if nb <= self.topk:
+            # Every complete block in the buffer fits inside the top-k budget: QSA is identical to causal attention
+            # over 0..qpos (avoids recomputing all block keys and gathering `budget + ratio` KV rows every step).
+            if ctx.bucket and ctx.bucket < ops.kv_len(kv):
+                o = ops.sdpa_static_state(q, ops.kv_window(kv, ctx.bucket), ctx.pos, ctx.ar[:ctx.bucket], self.scale)
+            else:
+                o = ops.sdpa_static_state(q, kv, ctx.pos, ctx.ar, self.scale)
+        else:
+            starts = ctx.ar[:nb] * self.ratio
+            kb = self._block_keys(ops, keys, nb, ctx.cos_tab[starts], ctx.sin_tab[starts])
+            qpos = ops.reshape(ctx.pos, (1,)) + ctx.ar[:T]
+            o = self._gathered(ops, q, iq, kb, qpos, kv, ctx.ar)
 
         return self._out(ops, o, gate), (*kv, keys)
 
@@ -302,18 +331,7 @@ class IndexedAttention(Attention):
         tail = tail * ops.cast(tail_valid, tail.dtype)
         pos = ops.concat([blk, ops.cast(tail, blk.dtype)], -1)  # [T, S]
         ok = ops.concat([blk_ok, tail_ok], -1)
-        S = pos.shape[-1]
-
-        kg, vg = ops.kv_gather(kv, ops.reshape(pos, (T * S,)), q.dtype)  # [KV, T S, D]
-        KV = kg.shape[0]
-        G = H // KV
-        kg = ops.reshape(kg, (KV, T, S, D))
-        vg = ops.reshape(vg, (KV, T, S, D))
-        qg = ops.transpose(ops.reshape(q[0], (KV, G, T, D)), (0, 2, 1, 3))  # [KV, T, G, D]
-        scores = ops.f32(qg @ ops.transpose(kg, (0, 1, 3, 2))) * self.scale  # [KV, T, G, S]
-        scores = scores + (1 - ok)[None, :, None, :] * -1e30
-        o = ops.cast(ops.softmax(scores, -1), vg.dtype) @ vg  # [KV, T, G, D]
-        return ops.reshape(ops.transpose(o, (0, 2, 1, 3)), (B, H, T, D))
+        return ops.sdpa_gathered(q, kv, pos, ok, self.scale)
 
 
 def block_start_tables(ops: Ops, cfg: Qwen4ExpConfig, nb: int, dtype: ta.Any) -> tuple[Array, Array]:

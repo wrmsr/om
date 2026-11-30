@@ -325,7 +325,67 @@ or 128 GB of Apple unified memory with the n-gram table alongside.
 
 ## 6. Plan of work
 
-**Status (2026-11-28).** Running end-to-end on the real 176B `nvidia/Qwen3.8-Flash-Next-NVFP4` checkpoint (125B
+**Status (2026-11-29).** Full Flash-Next fast path landed on both single RTX 5090 (32 GB) and RTX 5090 + RTX 5080
+(`--device cuda:0,cuda:1`), with zero graph breaks under `torch.compile` and full 1-layer MTP speculative decoding
+through both the direct API and the `--inject` DI CLI:
+
+- *Zero-copy tiered NVFP4 experts + deduplicated grouped kernel* (`backends/torch_triton.py`,
+  `backends/torch_offload.py`, `backends/torch.py`): `_mgemv_experts_tiered_kernel` and its zero-atomic 1-CTA
+  deduplicated multi-token sibling `_mgemv_experts_tiered_grouped_kernel` dispatch per expert directly on GPU between
+  VRAM cache slots and UVA-mapped pinned host RAM (`cudaHostRegisterPortable`), eliminating per-layer host syncs and
+  letting single-GPU steps capture as one CUDA graph (and 2-GPU steps capture as one compiled graph per stage).
+  Between steps, `_adapt_expert_caches` bulk-reads GPU hit counters via shared per-device slabs, applies a 2-hit
+  TinyLFU admission filter (`decay=0.92`, `min_evict_score=1.5` on `T > 1`) to avoid PCIe cache thrashing when warm,
+  and promotes cold misses asynchronously on a dedicated `copy_stream`.
+- *1-layer GatedResidual + QSA + MoE MTP speculative head* (`models/qwen/core/mtp.py`, `core/readouts.py`,
+  `ops/microscaled.py`, `models/qwen/arch/qwen4exp.py`): `ResidualStreamReadout` delivers the pre-exit 4-branch
+  residual stream to `GatedMtpHead`, reusing `MtpDraftSource` / `DraftSourceRegistry` (`--spec`, `--draft-vocab`,
+  `--spec-confidence`, `--inject`) without duplication. The checkpoint's 512 block-FP8 MTP experts decode on GPU and
+  auto-quantize to resident int4 `TorchQExperts` (1.32 GiB on GPU 0, 0.61 s load) when `--quant` is active.
+- *Fused dense/router/QSA paths + fast prefill* (`backends/torch_fused.py`, `backends/torch_triton.py`,
+  `models/qwen/core/qsa.py`, `models/qwen/arch/qwen4exp.py`): fused `input_mix_weight_down + block_inject_weight` in
+  BF16, fused Triton `softmax_topk` router (5.4x faster), Tensor-Core int8 `_qlinear_jit` for `M >= 2` verify batches
+  (2.0x faster dense projections), exact causal QSA fast path when `capacity <= 2048` plus fused Triton
+  `Ops.sdpa_gathered` (BF16 and FP8 KV) past the budget, tiled masked SDPA for QSA prefill (`L <= 32768`, 8-15.6x
+  faster), hot-VRAM reuse + double-buffered async H2D sparse-cold prefill, and grouped tiered zero-copy short-to-medium
+  prefill up to `R <= 2048` routed rows.
+
+Measured on `nvidia/Qwen3.8-Flash-Next-NVFP4` (`--compile --expert-cache-gib -1 --draft-vocab 65536`; `int8` dense has
+`mean_KL=0.0101` / `97.6%` top-1 agreement vs `bf16`; `int4 --policy km` frees ~2.4 GiB for +19..+30 extra expert
+slots/layer with `mean_KL=0.0568` / `max_KL=0.64` / `93.3%` top-1 agreement):
+
+| Setup | Mode | `[chat]` | `[math]` | `[code]` | `[edit]` | Expert hit rate |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Single RTX 5090 (`cuda:0`) | `int8` plain (`spec=0`) | -- | 38.2 tok/s | 43.1 tok/s | -- | ~85% |
+| RTX 5090 + 5080 (`cuda:0,cuda:1`) | `int8` plain (`spec=0`) | -- | 46.5 tok/s | 44.5 tok/s | -- | ~90% |
+| Single RTX 5090 (`cuda:0`) | `int8` MTP `spec=4` (mixed-topic cold / warm) | 25.2 / 22.5 | 41.9 / 43.5 | 43.3 / 50.4 | 84.2 / 84.7 | 65-88% |
+| Single RTX 5090 (`cuda:0`) | `int8` MTP `spec=4` (same-topic steady-state) | 58.2 tok/s | 83.5 tok/s | 99.7 tok/s | 105.8 tok/s | 90.0-92.8% |
+| Single RTX 5090 (`cuda:0`) | `int4/km` MTP `spec=4` (same-topic steady-state) | **68.7 tok/s** | **96.2 tok/s** | **110.7 tok/s** | **127.3 tok/s** | **91.0-94.4%** |
+| RTX 5090 + 5080 (`cuda:0,cuda:1`) | `int8` MTP `spec=4` (mixed-topic cold / warm) | 37.7 / 38.1 | 56.9 / 63.2 | 57.4 / 82.1 | 113.9 / 117.8 | 80-94% |
+| RTX 5090 + 5080 (`cuda:0,cuda:1`) | `int8` MTP `spec=4` (same-topic steady-state) | **85.3 tok/s** | 130.1 tok/s | 135.6 tok/s | 158.2 tok/s | 96.3-97.0% |
+| RTX 5090 + 5080 (`cuda:0,cuda:1`) | `int4/km` MTP `spec=4` (same-topic steady-state) | 85.1 tok/s | **135.9 tok/s** | **143.1 tok/s** | **169.3 tok/s** | **96.3-97.7%** |
+
+Prefill throughput (176B Flash-Next, `--quant int8 --expert-cache-gib -1`):
+
+| Prompt length | Single RTX 5090 (`cuda:0`) | RTX 5090 + 5080 (`cuda:0,cuda:1`) | Notes |
+| --- | ---: | ---: | --- |
+| 31 tok (`[code]`) | 423 ms | 295-429 ms | ~10x faster TTFT vs initial ~4.0 s |
+| 2,019 tok | 968.1 tok/s (2.09 s) | 1,185.6 tok/s (1.70 s) | Hot-VRAM reuse + double-buffered cold H2D |
+| 4,059 tok | **1,602.9 tok/s** (2.53 s) | **1,570.1 tok/s** (2.59 s) | 4.0x vs initial 394 tok/s; tiled masked QSA SDPA |
+| 5,136 tok (QSA needle) | 1,179.6 tok/s (4.35 s) | 1,258.2 tok/s (4.08 s) | Peak VRAM `[28.99, 13.9]` GiB, needle retrieved |
+
+Recommended CLI command (works with or without `--inject`; omit `--lookup` for general/refactor prompts where the
+4B MoE MTP head reaches 85-98% acceptance, or add `--lookup 6 --lookup-k 11` for verbatim copy workloads):
+
+```bash
+./python -m omllm.local.entrypoints.generate --inject \
+  --model /path/to/Qwen3.8-Flash-Next-NVFP4 \
+  --device cuda:0,cuda:1 --quant int8 --kv-dtype fp8 --expert-cache-gib -1 \
+  --spec 4 --draft-vocab 65536 --compile --cache-dir ./.cache/qwen --capacity 8192 \
+  --prompt "Write a concise Python LRU cache."
+```
+
+**Earlier bring-up baseline (2026-11-28).** Running end-to-end on the real 176B `nvidia/Qwen3.8-Flash-Next-NVFP4` checkpoint (125B
 backbone + 51B FP8 PLE table, 132.7 GB on disk) on both a single RTX 5090 (32 GB) and the two-card RTX 5090 + RTX 5080
 layer pipeline (`--device cuda:0,cuda:1`), through both the direct API and the `--inject` DI CLI. All three real-scale
 blockers below landed:

@@ -142,3 +142,41 @@ class MicroscaledWeight:
 
         x = x.reshape(E, N, K // self.block, self.block) * s[..., None]
         return np.ascontiguousarray(x.reshape(E, N, K), dtype=np.float32)
+
+
+@dc.dataclass(frozen=True)
+class BlockFp8Weight:
+    """
+    A stack of E matrices [N, K] in 2-D block-scaled FP8 E4M3 (`codes` uint8 [E, N, K], `scale_inv` float32
+    [E, N / block_n, K / block_k]): `w = e4m3(codes) * scale_inv[n // block_n, k // block_k]`.
+    """
+
+    codes: np.ndarray
+    scale_inv: np.ndarray
+    block_n: int
+    block_k: int
+    shape: tuple[int, int, int]  # (E, N, K)
+
+    def __post_init__(self) -> None:
+        E, N, K = self.shape
+        check.state(
+            N % self.block_n == 0 and K % self.block_k == 0,
+            f'{self.shape=} vs ({self.block_n}, {self.block_k})',
+        )
+        check.state(tuple(self.codes.shape) == (E, N, K), f'{self.codes.shape=} for {self.shape=}')
+        check.state(
+            tuple(self.scale_inv.shape) == (E, N // self.block_n, K // self.block_k),
+            f'{self.scale_inv.shape=} for {self.shape=}',
+        )
+
+    def nbytes(self) -> int:
+        return self.codes.nbytes + self.scale_inv.nbytes
+
+    def dequantize(self, experts: slice | np.ndarray | None = None) -> np.ndarray:
+        """float32 [experts, N, K]: the weights, decoded."""
+
+        codes = self.codes if experts is None else self.codes[experts]
+        sc = self.scale_inv if experts is None else self.scale_inv[experts]
+        vals = e4m3_values()[codes]
+        sc_exp = np.repeat(np.repeat(np.asarray(sc, dtype=np.float32), self.block_n, axis=1), self.block_k, axis=2)
+        return np.ascontiguousarray(vals * sc_exp, dtype=np.float32)

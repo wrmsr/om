@@ -78,10 +78,14 @@ def plan_params(
 
             if all(p in available for p in parts) and len({width(p) for p in parts}) == 1:
                 w = width(name)
+                no_q = fbits is None and (
+                    any(s in fused for s in layout.no_quant) or
+                    any(any(s in p for s in layout.no_quant) for p in parts)
+                )
                 specs.append(ParamSpec(
                     fused,
                     tuple(parts),
-                    bits=None if w is None else (fbits or w),
+                    bits=None if (w is None or no_q) else (fbits or w),
                 ))
                 fused_done.add(fused)
                 continue

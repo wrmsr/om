@@ -418,6 +418,81 @@ def _rewrite_ckpt_with_fp8_ple_and_nvfp4_experts(src_dir: str, dst_dir: str, *, 
     _write_safetensors(os.path.join(dst_dir, 'model.safetensors'), tensors)
 
 
+def _add_qwen4exp_mtp_weights(ckpt_dir: str, *, fp8_experts: bool = True) -> None:
+    """Append synthetic Flash-Next MTP weights (with 2-D block-scaled FP8 experts by default) to a checkpoint dir."""
+
+    from .....load.weights import SafetensorsFile
+
+    cfg_path = os.path.join(ckpt_dir, 'config.json')
+    with open(cfg_path) as f:
+        cfg = json.load(f)
+    tcfg = cfg.get('text_config', cfg)
+    tcfg['mtp_num_hidden_layers'] = 1
+    with open(cfg_path, 'w') as f:
+        json.dump(cfg, f)
+
+    st_path = os.path.join(ckpt_dir, 'model.safetensors')
+    sf = SafetensorsFile(st_path)
+    tensors: dict[str, tuple[str, np.ndarray]] = {}
+    for raw in sf.names():
+        dt = sf.dtype(raw)
+        if dt in ('U8', 'F8_E4M3'):
+            tensors[raw] = (dt, sf.raw(raw))
+        else:
+            arr = sf.get(raw)
+            tensors[raw] = (dt if dt in ('F32', 'I64') else 'F32', arr)
+
+    rng = np.random.default_rng(29)
+    h_dim = int(tcfg['hidden_size'])
+    hc = int(tcfg.get('hc_count', 4))
+    n_exp = int(tcfg['num_experts'])
+    i_dim = int(tcfg['moe_intermediate_size'])
+
+    # Clone layer 3 (indexed QSA layer) structure into mtp.layers.0 and add stem + exit mixer.
+    def _rand_like(shape: tuple[int, ...], scale: float = 0.05) -> np.ndarray:
+        return (rng.standard_normal(shape) * scale).astype(np.float32)
+
+    tensors['mtp.pre_fc_norm_embedding.weight'] = ('F32', _rand_like((h_dim,), 0.05))
+    tensors['mtp.pre_fc_norm_hidden.weight'] = ('F32', _rand_like((hc * h_dim,), 0.05))
+    tensors['mtp.fc_embedding.weight'] = ('F32', _rand_like((h_dim, h_dim), 0.05))
+    tensors['mtp.fc_hidden.weight'] = ('F32', _rand_like((h_dim, h_dim), 0.05))
+
+    # Find the indexed attention layer (last layer) and mirror its non-expert shapes into mtp.layers.0.
+    idx_layer = int(tcfg['num_hidden_layers']) - 1
+    src_l_prefix = None
+    for raw in list(tensors):
+        if f'layers.{idx_layer}.self_attn.q_proj.weight' in raw:
+            src_l_prefix = raw.split(f'layers.{idx_layer}.')[0]
+            break
+    assert src_l_prefix is not None
+
+    for raw in list(tensors):
+        if raw.startswith(src_l_prefix + 'hyper_connection_mixer.'):
+            suf = raw[len(src_l_prefix):]
+            tensors['mtp.' + suf] = ('F32', _rand_like(tensors[raw][1].shape, 0.05))
+        elif raw.startswith(f'{src_l_prefix}layers.{idx_layer}.'):
+            suf = raw[len(f'{src_l_prefix}layers.{idx_layer}.'):]
+            if suf.startswith('mlp.experts.'):
+                continue
+            tensors['mtp.layers.0.' + suf] = ('F32', _rand_like(tensors[raw][1].shape, 0.05))
+
+    bn, bk = 16, 16
+    for e in range(n_exp):
+        ep = f'mtp.layers.0.mlp.experts.{e}.'
+        projs = (('gate_proj', (i_dim, h_dim)), ('up_proj', (i_dim, h_dim)), ('down_proj', (h_dim, i_dim)))
+        for proj, (n_out, k_in) in projs:
+            if fp8_experts:
+                codes = rng.integers(0, 127, size=(n_out, k_in), dtype=np.uint8)
+                codes |= (rng.integers(0, 2, size=(n_out, k_in), dtype=np.uint8) << 7)
+                sc = rng.uniform(0.005, 0.02, size=(n_out // bn, k_in // bk)).astype(np.float32)
+                tensors[ep + proj + '.weight'] = ('F8_E4M3', codes)
+                tensors[ep + proj + '.weight_scale_inv'] = ('F32', sc)
+            else:
+                tensors[ep + proj + '.weight'] = ('F32', _rand_like((n_out, k_in), 0.05))
+
+    _write_safetensors(st_path, tensors)
+
+
 def test_qwen4exp_host_ple_and_nvfp4_offload_parity():
     """
     End-to-end parity for Flash-Next's real-checkpoint features on a synthetic checkpoint:
@@ -519,6 +594,18 @@ def test_qwen4exp_host_ple_and_nvfp4_offload_parity():
             err_off = float(np.abs(got_off - ref_logits).max() / np.abs(ref_logits).max())
             assert err_off < 1e-4, (dev, err_off)
 
+            # Force hot-VRAM + multi-chunk double-buffered cold-DMA grouped prefill path (chunk=2, max_rows=4)
+            prev_max_r, prev_stack = ops_off.offloaded_gemv_max_rows, ops_off.microscaled_dense_stack
+            ops_off.offloaded_gemv_max_rows = 4
+            ops_off.microscaled_dense_stack = 2
+            try:
+                got_grp = ops_off.numpy(m_off.forward(ids))
+                err_grp = float(np.abs(got_grp - ref_logits).max() / np.abs(ref_logits).max())
+                assert err_grp < 1e-4, (dev, 'grouped_prefill', err_grp)
+            finally:
+                ops_off.offloaded_gemv_max_rows = prev_max_r
+                ops_off.microscaled_dense_stack = prev_stack
+
             # Chunked prefill + static decode with evicting LRU expert cache
             gen_off = generate(m_off, p_list, max_new_tokens=10, capacity=64)
             assert gen_off.tokens == want_toks, (dev, gen_off.tokens, want_toks)
@@ -554,3 +641,169 @@ def test_qwen4exp_host_ple_and_nvfp4_offload_parity():
             assert gen_2g_lkp.tokens == want_toks, ('2gpu_lookup', gen_2g_lkp.tokens, want_toks)
             stats_2g = ops_2g.expert_cache_stats()
             assert len(stats_2g['slots_by_device']) == 2 and stats_2g['hits'] + stats_2g['misses'] > 0, stats_2g
+
+            # Also verify legacy staged-LRU fallback (`zero_copy_ready = False`) still produces identical tokens
+            ops_fb = TorchOps('cuda:0', expert_cache_gib=0.00001)
+            m_fb = load_qwen35(src, ops_fb, dtype='f32', verbose=False)
+            for w in ops_fb._offloaded_experts:  # noqa: SLF001
+                w.zero_copy_ready = False
+            ops_fb._init_expert_caches()  # noqa: SLF001
+            for w in ops_fb._offloaded_experts:  # noqa: SLF001
+                w.alloc_cache(3)
+            gen_fb = generate(m_fb, p_list, max_new_tokens=10, capacity=64)
+            assert gen_fb.tokens == want_toks, ('fallback', gen_fb.tokens, want_toks)
+
+
+@triton_modes('compiled')
+def test_qwen4exp_offload_zero_copy_compiles_whole():
+    """
+    Zero-copy tiered offloaded NVFP4 experts trace whole under `torch.compile(dynamic=False)` with zero graph breaks
+    on both single-GPU (single CUDA graph) and multi-GPU (per-stage compiled segmented CUDA graphs).
+    """
+
+    if _reference() is None:
+        return
+
+    import torch
+    import torch._dynamo as dynamo
+
+    if not torch.cuda.is_available():
+        return
+
+    from .....backends.torch import TorchOps
+
+    with tempfile.TemporaryDirectory() as tmp:
+        raw_dir = os.path.join(tmp, 'raw')
+        nvfp4_dir = os.path.join(tmp, 'nvfp4')
+        _checkpoint(raw_dir, moe_intermediate_size=64, shared_expert_intermediate_size=64)
+        _rewrite_ckpt_with_fp8_ple_and_nvfp4_experts(raw_dir, nvfp4_dir, nvfp4_experts=True)
+        src = open_source(nvfp4_dir)
+        p_list = np.random.default_rng(17).integers(2, 256, 14).tolist()
+
+        # Golden tokens from eager resident model
+        ops_ref = TorchOps('cuda:0', capture_mode='plain')
+        m_ref = load_qwen35(src, ops_ref, dtype='f32', verbose=False)
+        want = generate(m_ref, p_list, max_new_tokens=8, static=False).tokens
+
+        # 1-GPU zero-copy tiered + compile (fullgraph, zero graph breaks)
+        ops_1g = TorchOps('cuda:0', expert_cache_gib=0.00001, compile=True)
+        m_1g = load_qwen35(src, ops_1g, dtype='f32', verbose=False)
+        assert all(w.zero_copy_ready for w in ops_1g._offloaded_experts)  # noqa: SLF001
+        ops_1g._init_expert_caches()  # noqa: SLF001
+        for w in ops_1g._offloaded_experts:  # noqa: SLF001
+            w.alloc_cache(3)
+        dynamo.reset()
+        with dynamo.error_on_graph_break(True):
+            got_1g = generate(m_1g, p_list, max_new_tokens=8, capacity=64).tokens
+            # lookup_k=7 verifies T=8 (R=16 rows), exercising the deduplicated multi-token grouped tiered kernel
+            got_1g_lkp = generate(m_1g, p_list, max_new_tokens=8, capacity=64, lookup_ngram=1, lookup_k=7).tokens
+        assert got_1g == want, ('1gpu_compile', got_1g, want)
+        assert got_1g_lkp == want, ('1gpu_compile_lookup', got_1g_lkp, want)
+
+        # 2-GPU zero-copy tiered + per-stage compile (fullgraph, zero graph breaks)
+        if torch.cuda.device_count() >= 2:
+            ops_2g = TorchOps('cuda:0', peer_devices=('cuda:1',), expert_cache_gib=0.00001, compile=True)
+            m_2g = load_qwen35(src, ops_2g, dtype='f32', verbose=False)
+            ops_2g._init_expert_caches()  # noqa: SLF001
+            for o in (ops_2g, *ops_2g._peers):  # noqa: SLF001
+                for w in o._offloaded_experts:  # noqa: SLF001
+                    w.alloc_cache(3)
+            dynamo.reset()
+            with dynamo.error_on_graph_break(True):
+                got_2g = generate(m_2g, p_list, max_new_tokens=8, capacity=64).tokens
+            assert got_2g == want, ('2gpu_compile', got_2g, want)
+
+
+@triton_modes('compiled', timeout_s=600)
+def test_qwen4exp_mtp_speculative_parity():
+    """
+    Flash-Next (`qwen4_exp`) 1-layer GatedResidual + QSA + MoE MTP head:
+      - Block-scaled FP8 MTP experts load as dense (quant=None) or int4 TorchQExperts (quant='int8'), matching NumpyOps
+        when dense;
+      - Speculative decoding via `MtpDraftSource` (fixed k=3, dynamic k=(2, 4), draft_vocab=128, prefix cache resume)
+        gives bit-identical greedy tokens to plain decode on 1-GPU and 2-GPU under `torch.compile` with zero graph
+        breaks.
+    """
+
+    if _reference() is None:
+        return
+
+    import torch
+    import torch._dynamo as dynamo
+
+    if not torch.cuda.is_available():
+        return
+
+    from .....backends.torch import TorchOps
+    from .....backends.torch import TorchQExperts
+    from .....prefix.cache import PrefixCache
+    from ...core.mtp import GatedMtpHead
+
+    with tempfile.TemporaryDirectory() as tmp:
+        raw_dir = os.path.join(tmp, 'raw')
+        nvfp4_dir = os.path.join(tmp, 'nvfp4')
+        _checkpoint(raw_dir, moe_intermediate_size=64, shared_expert_intermediate_size=64)
+        _rewrite_ckpt_with_fp8_ple_and_nvfp4_experts(raw_dir, nvfp4_dir, nvfp4_experts=True)
+        _add_qwen4exp_mtp_weights(nvfp4_dir, fp8_experts=True)
+        src = open_source(nvfp4_dir)
+        assert src.has('mtp.layers.0.mlp.experts.gate_up') and src.has('mtp.layers.0.mlp.experts.down')
+
+        p_list = np.random.default_rng(31).integers(2, 256, 14).tolist()
+
+        # Verify block-FP8 MTP expert decode on GPU matches NumpyOps reference
+        m_np = load_qwen35(src, NumpyOps(), dtype='f32', mtp=True, verbose=False)
+        assert isinstance(m_np.mtp, GatedMtpHead)
+        ops_ref = TorchOps('cuda:0', capture_mode='plain')
+        m_ref = load_qwen35(src, ops_ref, dtype='f32', mtp=True, verbose=False)
+        assert isinstance(m_ref.mtp, GatedMtpHead)
+        ids = np.asarray([p_list], dtype=np.int32)
+        lg_np, h_np = m_np.forward(ids, return_hidden=True)
+        lg_gpu, h_gpu = m_ref.forward(ids, return_hidden=True)
+        assert h_np.shape == (1, len(p_list), m_np.cfg.hc_count * m_np.cfg.hidden_size)  # type: ignore[attr-defined]
+        assert np.allclose(ops_ref.numpy(h_gpu), h_np, atol=1e-4, rtol=1e-4)
+        ml_np, _, _ = m_np.mtp.prefill(ids[:, 1:], h_np[:, :-1])
+        ml_gpu, _, _ = m_ref.mtp.prefill(ids[:, 1:], h_gpu[:, :-1])
+        err_mtp = float(np.abs(ops_ref.numpy(ml_gpu) - ml_np).max() / max(float(np.abs(ml_np).max()), 1e-6))
+        assert err_mtp < 1e-3, err_mtp
+
+        # 1-GPU zero-copy offloaded + int8 quant (MTP experts -> int4 TorchQExperts) + torch.compile
+        ops_1g = TorchOps('cuda:0', expert_cache_gib=0.00001, compile=True)
+        m_1g = load_qwen35(src, ops_1g, dtype='f32', quant='int8', mtp=True, verbose=False)
+        assert isinstance(m_1g.mtp, GatedMtpHead)
+        assert isinstance(m_1g.mtp.block.ffn.gate_up, TorchQExperts)  # type: ignore[attr-defined]
+        assert m_1g.mtp.block.ffn.gate_up.bits == 4  # type: ignore[attr-defined]
+        ops_1g._init_expert_caches()  # noqa: SLF001
+        for w in ops_1g._offloaded_experts:  # noqa: SLF001
+            w.alloc_cache(3)
+
+        want_1g = generate(m_1g, p_list, max_new_tokens=10, static=False).tokens
+        dynamo.reset()
+        with dynamo.error_on_graph_break(True):
+            r_spec3 = generate(m_1g, p_list, max_new_tokens=10, capacity=64, spec=3, draft_vocab=128)
+            r_dyn = generate(m_1g, p_list, max_new_tokens=10, capacity=64, spec=(2, 4), draft_vocab=128)
+        assert r_spec3.tokens == want_1g and r_spec3.drafted > 0, (r_spec3.tokens, want_1g, r_spec3.drafted)
+        assert r_dyn.tokens == want_1g and r_dyn.drafted > 0, (r_dyn.tokens, want_1g, r_dyn.drafted)
+
+        # Prefix cache export & resume with MTP IndexedKvStateLayout
+        pc = PrefixCache(ops_1g, 1 << 30, 0)
+        r1 = generate(m_1g, p_list, max_new_tokens=6, capacity=64, spec=2, prefix_cache=pc)
+        p2 = [*p_list, *r1.tokens, 5, 6]
+        r2 = generate(m_1g, p2, max_new_tokens=6, capacity=64, spec=2, prefix_cache=pc)
+        cold2 = generate(m_1g, p2, max_new_tokens=6, static=False)
+        assert r2.reused == len(p_list) + len(r1.tokens), r2.reused
+        assert r2.tokens == cold2.tokens, (r2.tokens, cold2.tokens)
+
+        # 2-GPU zero-copy offloaded + MTP + per-stage compile (zero graph breaks)
+        if torch.cuda.device_count() >= 2:
+            ops_2g = TorchOps('cuda:0', peer_devices=('cuda:1',), expert_cache_gib=0.00001, compile=True)
+            m_2g = load_qwen35(src, ops_2g, dtype='f32', quant='int8', mtp=True, verbose=False)
+            assert isinstance(m_2g.mtp, GatedMtpHead)
+            ops_2g._init_expert_caches()  # noqa: SLF001
+            for o in (ops_2g, *ops_2g._peers):  # noqa: SLF001
+                for w in o._offloaded_experts:  # noqa: SLF001
+                    w.alloc_cache(3)
+            want_2g = generate(m_2g, p_list, max_new_tokens=10, static=False).tokens
+            dynamo.reset()
+            with dynamo.error_on_graph_break(True):
+                r_2g = generate(m_2g, p_list, max_new_tokens=10, capacity=64, spec=3, draft_vocab=128)
+            assert r_2g.tokens == want_2g and r_2g.drafted > 0, (r_2g.tokens, want_2g, r_2g.drafted)

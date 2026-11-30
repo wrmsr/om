@@ -48,7 +48,7 @@
 - ominfra/acme.py
 - omllm/interop/mlx
 - omllm/interop/tinygrad/models
-- omllm/local/qwen/load/gguf
+- omllm/local/load/gguf
 - omxtra/hy/funcparserlib
 - omxtra/text/gotmpl
 - omxtra/text/shparse
