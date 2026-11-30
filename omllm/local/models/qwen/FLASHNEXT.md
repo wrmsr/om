@@ -325,6 +325,48 @@ or 128 GB of Apple unified memory with the n-gram table alongside.
 
 ## 6. Plan of work
 
+**Long-context & ergonomics update (2026-11-30).** Full 32K-128K context support on 176B `Qwen3.8-Flash-Next-NVFP4`
+(zero OOM on both 2-GPU 5090+5080 and 1-GPU 5090 at 64K, and 2-GPU 5090+5080 up to 128K with `--kv-dtype fp8`) plus
+compile/tuning/cold-start polish:
+
+- *O(1) incremental QSA rotated block-key cache* (`models/qwen/core/qsa.py`): `IndexedKvStateLayout` now carries
+  cached rotated block keys (`[B, 1, L // ratio, head_dim]`) alongside KV and raw keys. Prefill computes only newly
+  completed blocks per chunk, and static decode updates only the `1..n_upd` blocks overlapping `pos..pos+T-1` with a
+  fixed-shape end-of-buffer clamp (zero graph breaks, dropping 262K block-key work from `380 us` -> `38 us` eager /
+  sub-ms compiled across all 12 layers).
+- *GQA-grouped Tensor-Core `sdpa_gathered` + fused `QwenOps.qsa_scores`* (`backends/torch_fused.py`,
+  `models/qwen/ops/{base,torch,torchkernels}.py`): `_gathered_gqa_kernel` shares `K`/`V`/`pos`/`ok` loads across all
+  12 GQA query heads per KV head with Tensor-Core `tl.dot` (single-pass online softmax for prefill, split-S for decode,
+  independent K/V strides for zero-copy `kv_window` slices and transposed `v` views), cutting 4096-token gathered
+  prefill SDPA from `27.2 ms` -> `4.33 ms/layer` (6.3x faster; 8.8x faster than masked SDPA at 32K) and `T=5` decode
+  from `35.1 us` -> `12.6 us/layer`. Fused `TorchQwenOps.qsa_scores` eliminates `[heads, T, nb]` HBM materialization
+  and skips incomplete tail blocks on device (5.3-9.2x faster at 64K-131K prefill, `3.6-7.1 us` decode up to 262K).
+  Combined compiled 12-layer QSA decode stays `0.83-1.14 ms` (`T=1`) / `1.21-1.53 ms` (`T=5`) all the way to 262K.
+- *Long-context VRAM & prefill ergonomics* (`core/model.py`, `models/qwen/core/mtp.py`, `backends/torch.py`,
+  `backends/torch_offload.py`, `decode/tokens.py`, `models/inkling/spec/dspark.py`): pre-reserving KV-capable states
+  before chunk 0 lets auto `--expert-cache-gib -1` size against post-KV free VRAM; multi-chunk prefill hidden buffers
+  exceeding 512 MiB (`rows_buffer`, e.g. 1.25-2.5 GiB at 64K-128K with `--spec`) spill to pinned CPU RAM and stream
+  chunk-by-chunk into draft heads via `ops.transfer`; post-capture `empty_cache()` and slightly higher small-card
+  headroom prevent fragmentation OOMs on 16 GiB peer GPUs.
+- *Compile cache keying, clean 2-GPU graphs, cold-start warming, and GEMV tuning* (`backends/backends.py`,
+  `backends/inject.py`, `backends/torch.py`, `core/mixing.py`, `decode/decoder.py`, `entrypoints/tune.py`):
+  `compile_cache_path` isolates multi-GPU/offloaded/kv-dtype `torch.compile` caches (`torch-compile-<devs>-offload-<kv>.bin`,
+  5.7x faster cached reload `509s -> 89.9s`) without clobbering `torch-compile.bin`; deferred post-transfer capture +
+  `StateLayout.needs_commit()` eliminate empty CUDA graph warnings on 2-GPU MTP runs; `--quant-native` wires cleanly
+  through `BackendConfig` / DI and propagates to peer devices; `Ops.finish_prefill()` warms untouched cold-start expert
+  cache slots asynchronously with `log1p` scoring (`+6..14%` cold hit rate, `+10..15%` cold `[math]`/`[code]` decode);
+  and `entrypoints/tune.py` discovers 2-D dense shapes from file headers via `TensorSource.shape()` + `plan_params`
+  across Qwen3.5 and Flash-Next (`--policy km` supported).
+
+Measured long-context throughput on `nvidia/Qwen3.8-Flash-Next-NVFP4` (`--quant int8 --kv-dtype fp8 --expert-cache-gib -1 --draft-vocab 65536`, diverse codebase haystack + needle at 45% depth):
+
+| Setup | Context (`cap`) | Mode | Prefill (`spec=0` / `spec=4`) | Decode (`spec=0` / `spec=4`) | Needle | Peak VRAM |
+| --- | --- | --- | ---: | ---: | :---: | ---: |
+| 5090 + 5080 (`cuda:0,cuda:1`) | 30K (`65536`) | `--compile` | 1,163 / 1,132 tok/s | 39.8 / 56.7 tok/s (72% acc) | pass | 28.76 / 14.00 GiB |
+| 5090 + 5080 (`cuda:0,cuda:1`) | 60K (`65536`) | `--compile` | **1,211 / 1,163 tok/s** | **43.1 / 46.6 tok/s** (warm pass) | pass | 28.51 / 13.63 GiB |
+| 5090 + 5080 (`cuda:0,cuda:1`) | 120K (`131072`) | eager | **1,194 / 1,121 tok/s** | 29.2 / 37.4 tok/s (66% acc) | pass | 28.67 / 13.81 GiB |
+| Single 5090 (`cuda:0`) | 60K (`65536`) | eager | **1,200 / 1,097 tok/s** | 22.6 / 26.6 tok/s (61% acc) | pass | 28.59 GiB |
+
 **Status (2026-11-29).** Full Flash-Next fast path landed on both single RTX 5090 (32 GB) and RTX 5090 + RTX 5080
 (`--device cuda:0,cuda:1`), with zero graph breaks under `torch.compile` and full 1-layer MTP speculative decoding
 through both the direct API and the `--inject` DI CLI:
@@ -374,13 +416,15 @@ Prefill throughput (176B Flash-Next, `--quant int8 --expert-cache-gib -1`):
 | 4,059 tok | **1,602.9 tok/s** (2.53 s) | **1,570.1 tok/s** (2.59 s) | 4.0x vs initial 394 tok/s; tiled masked QSA SDPA |
 | 5,136 tok (QSA needle) | 1,179.6 tok/s (4.35 s) | 1,258.2 tok/s (4.08 s) | Peak VRAM `[28.99, 13.9]` GiB, needle retrieved |
 
-Recommended CLI command (works with or without `--inject`; omit `--lookup` for general/refactor prompts where the
-4B MoE MTP head reaches 85-98% acceptance, or add `--lookup 6 --lookup-k 11` for verbatim copy workloads):
+Recommended CLI command (works with or without `--inject`; add `--quant-native` for fast uncached quantization on
+GPU, raise `--capacity` up to `65536` or `131072` for long-context workloads, and omit `--lookup` for general/refactor
+prompts where the 4B MoE MTP head reaches 85-98% acceptance or add `--lookup 6 --lookup-k 11` for verbatim copy
+workloads):
 
 ```bash
 ./python -m omllm.local.entrypoints.generate --inject \
   --model /path/to/Qwen3.8-Flash-Next-NVFP4 \
-  --device cuda:0,cuda:1 --quant int8 --kv-dtype fp8 --expert-cache-gib -1 \
+  --device cuda:0,cuda:1 --quant int8 --quant-native --kv-dtype fp8 --expert-cache-gib -1 \
   --spec 4 --draft-vocab 65536 --compile --cache-dir ./.cache/qwen --capacity 8192 \
   --prompt "Write a concise Python LRU cache."
 ```

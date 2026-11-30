@@ -10,6 +10,7 @@ import os
 import struct
 import tempfile
 import typing as ta
+import warnings
 
 import numpy as np
 import pytest
@@ -524,6 +525,14 @@ def test_qwen4exp_host_ple_and_nvfp4_offload_parity():
         tbl = src.get_host_table('layers.1.ple.ple_embedding.ngram_embedding.weight')
         assert isinstance(tbl, ShardedFp8Table)
 
+        # Verify tune.model_shapes discovers qwen4_exp 2-D dense shapes from headers under both uniform & km policies
+        from .....entrypoints.tune import model_shapes
+
+        sh_i8 = model_shapes(nvfp4_dir, 8, with_mtp=False)
+        assert 8 in sh_i8 and len(sh_i8[8]) > 0
+        sh_km = model_shapes(nvfp4_dir, 4, with_mtp=False, policy='km')
+        assert 4 in sh_km and 8 in sh_km
+
         prompt = np.random.default_rng(13).integers(2, 256, 26)
         prompt[10] = 1  # EOS mid-prompt
         ids = prompt.reshape(1, -1)
@@ -606,6 +615,17 @@ def test_qwen4exp_host_ple_and_nvfp4_offload_parity():
                 ops_off.offloaded_gemv_max_rows = prev_max_r
                 ops_off.microscaled_dense_stack = prev_stack
 
+            # Short-prompt prefill warming: log1p scores remain bounded and cold prompt experts are promoted
+            if dev == 'cuda':
+                for w in ops_off._offloaded_experts:  # noqa: SLF001
+                    w.alloc_cache(3)
+                ops_off._reset_expert_hit_counters()  # noqa: SLF001
+                m_off.prefill(p_list, m_off.new_cache())
+                for g in ops_off._collect_expert_groups():  # noqa: SLF001
+                    g.commit_ready_promotions(wait=True)
+                    assert float(g._scores.max()) > 0.0  # noqa: SLF001
+                    assert float(g._scores.max()) < float(len(p_list))  # noqa: SLF001
+
             # Chunked prefill + static decode with evicting LRU expert cache
             gen_off = generate(m_off, p_list, max_new_tokens=10, capacity=64)
             assert gen_off.tokens == want_toks, (dev, gen_off.tokens, want_toks)
@@ -635,10 +655,14 @@ def test_qwen4exp_host_ple_and_nvfp4_offload_parity():
             err_2g = float(np.abs(got_2g - ref_logits).max() / np.abs(ref_logits).max())
             assert err_2g < 1e-4, ('2gpu', err_2g)
 
-            gen_2g = generate(m_2g, p_list, max_new_tokens=10, capacity=64)
-            assert gen_2g.tokens == want_toks, ('2gpu', gen_2g.tokens, want_toks)
-            gen_2g_lkp = generate(m_2g, p_list, max_new_tokens=10, capacity=64, lookup_ngram=1, lookup_k=3)
-            assert gen_2g_lkp.tokens == want_toks, ('2gpu_lookup', gen_2g_lkp.tokens, want_toks)
+            with warnings.catch_warnings(record=True) as caught_2g:
+                warnings.simplefilter('always')
+                gen_2g = generate(m_2g, p_list, max_new_tokens=10, capacity=64)
+                assert gen_2g.tokens == want_toks, ('2gpu', gen_2g.tokens, want_toks)
+                gen_2g_lkp = generate(m_2g, p_list, max_new_tokens=10, capacity=64, lookup_ngram=1, lookup_k=3)
+                assert gen_2g_lkp.tokens == want_toks, ('2gpu_lookup', gen_2g_lkp.tokens, want_toks)
+            empty_2g = [w for w in caught_2g if 'CUDA Graph is empty' in str(w.message)]
+            assert not empty_2g, [str(w.message) for w in empty_2g]
             stats_2g = ops_2g.expert_cache_stats()
             assert len(stats_2g['slots_by_device']) == 2 and stats_2g['hits'] + stats_2g['misses'] > 0, stats_2g
 
@@ -804,6 +828,122 @@ def test_qwen4exp_mtp_speculative_parity():
                     w.alloc_cache(3)
             want_2g = generate(m_2g, p_list, max_new_tokens=10, static=False).tokens
             dynamo.reset()
-            with dynamo.error_on_graph_break(True):
-                r_2g = generate(m_2g, p_list, max_new_tokens=10, capacity=64, spec=3, draft_vocab=128)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                with dynamo.error_on_graph_break(True):
+                    r_2g = generate(m_2g, p_list, max_new_tokens=10, capacity=64, spec=3, draft_vocab=128)
+            empty_graph_warns = [w for w in caught if 'CUDA Graph is empty' in str(w.message)]
+            assert not empty_graph_warns, [str(w.message) for w in empty_graph_warns]
             assert r_2g.tokens == want_2g and r_2g.drafted > 0, (r_2g.tokens, want_2g, r_2g.drafted)
+
+
+def test_qwen4exp_qsa_incremental_block_keys():
+    """
+    Incremental QSA rotated block-key cache (`IndexedKvStateLayout` + `IndexedAttention`):
+      - Matches recomputing `_block_keys` from scratch across mid-block chunked prefill (`chunk=7`, `ratio=4`),
+        static decode across `ensure_capacity` growth (hitting the buffer-end clamp `b_raw >= nb`), speculative
+        verify + partial commit/rollback (`T=5` and `T=6`), and mid-block prefix export/resume;
+      - Produces exact reference logits and greedy tokens for both `bf16` and `fp8` KV.
+    """
+
+    if _reference() is None:
+        pytest.skip('transformers with qwen4_exp not installed')
+
+    import torch
+
+    from .....backends.torch import TorchOps
+    from .....decode.decoder import Decoder
+    from .....prefix.cache import PrefixCache
+    from ...core.qsa import IndexedAttention
+    from ...core.qsa import block_start_tables
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'qsa_r4')
+        ref_model = _checkpoint(path, indexer_compress_ratio=4, indexer_budget=8)
+        src = open_source(path)
+
+        prompt = np.random.default_rng(42).integers(2, 256, 27).tolist()  # 27 % 4 == 3 (mid-block!)
+        ids = np.asarray([prompt], dtype=np.int32)
+        with torch.no_grad():
+            ref_logits = ref_model(torch.from_numpy(ids)).logits.float().numpy()
+            want_toks = ref_model.generate(
+                torch.from_numpy(ids[:, :15]),
+                max_new_tokens=20,
+                do_sample=False,
+                eos_token_id=None,
+                pad_token_id=0,
+            )[0, 15:].tolist()
+
+        def assert_block_keys_exact(model, ops, raw_keys, block_keys, seq_len: int) -> None:
+            attn = ta.cast(IndexedAttention, ta.cast(Block, model.blocks[3]).mixer)
+            nb = seq_len // attn.ratio
+            assert nb > 0
+            cos_b, sin_b = block_start_tables(ops, attn.cfg, nb, raw_keys.dtype)
+            want_kb = ops.numpy(attn._block_keys(ops, raw_keys, nb, cos_b, sin_b))  # noqa: SLF001
+            got_kb = ops.numpy(block_keys[:, :, :nb])
+            assert np.allclose(got_kb, want_kb, atol=1e-5, rtol=1e-5), float(np.abs(got_kb - want_kb).max())
+
+        devs = ['cpu'] + (['cuda:0'] if torch.cuda.is_available() else [])
+        for dev in devs:
+            for kv_dtype in (('bf16', 'fp8') if dev.startswith('cuda') else ('bf16',)):
+                ops = TorchOps(dev, kv_dtype=kv_dtype, capture_mode='static')
+                m = load_qwen35(src, ops, dtype='f32', verbose=False)
+
+                # 1. Mid-block chunked prefill with reserve=32
+                cache = m.new_cache()
+                lg_last, _ = m.prefill(prompt, cache, chunk=7, reserve=32)
+                err = float(np.abs(ops.numpy(lg_last) - ref_logits[:, -1:]).max() / np.abs(ref_logits[:, -1:]).max())
+                assert err < 2e-2 if kv_dtype == 'fp8' else err < 1e-4, (dev, kv_dtype, err)
+                qsa_st = cache.layers[3]
+                assert qsa_st is not None
+                assert_block_keys_exact(m, ops, qsa_st[-2], qsa_st[-1], len(prompt))
+
+                # 2. Static decode starting at small capacity=16 -> grows 16 -> 32 -> 64 (hits end-of-buffer clamp!)
+                p15 = prompt[:15]
+                c15 = m.new_cache()
+                m.prefill(p15, c15, chunk=6)
+                dec = Decoder(m, c15, capacity=16)
+                # Step across pos=15 (completing block 3 at buffer end!) -> triggers capacity growth to 32
+                tok = int(want_toks[0])
+                for step_i in range(18):
+                    dec.step(tok if step_i == 0 else int(want_toks[step_i]))
+                off, ar = m.state_offsets()[3]
+                st3 = dec.flat[off:off + ar]
+                assert_block_keys_exact(m, ops, st3[-2], st3[-1], dec.seq_len)
+
+                # 3. Speculative verify (T=5 & T=6) + partial commit / rollback crossing block boundaries
+                v1 = dec.verify(ops.array(np.asarray([[11, 12, 13, 14, 15]], dtype=np.int32)))
+                dec.commit(v1, 1)  # roll back 4 tokens across a block boundary
+                v2 = dec.verify(ops.array(np.asarray([[21, 22, 23, 24, 25, 26]], dtype=np.int32)))
+                dec.commit(v2, 5)  # overwrite rolled-back positions and cross another block boundary
+                st3 = dec.flat[off:off + ar]
+                assert_block_keys_exact(m, ops, st3[-2], st3[-1], dec.seq_len)
+
+                # 4. End-to-end greedy generation + mid-block prefix resume
+                if kv_dtype == 'bf16':
+                    got = generate(m, p15, max_new_tokens=20, capacity=16).tokens
+                    assert got == want_toks, (dev, got, want_toks)
+                    pc = PrefixCache(ops, 1 << 30, 0)
+                    r1 = generate(m, p15, max_new_tokens=5, capacity=32, prefix_cache=pc)
+                    p2 = [*p15, *r1.tokens, 7, 8, 9]
+                    r2 = generate(m, p2, max_new_tokens=10, capacity=64, prefix_cache=pc)
+                    cold2 = generate(m, p2, max_new_tokens=10, static=False)
+                    assert r2.reused == len(p15) + len(r1.tokens)
+                    assert r2.tokens == cold2.tokens, (dev, r2.tokens, cold2.tokens)
+
+                # 5. Host-spilled `rows_buffer` (`rows_buffer_host_bytes=1`) + `rows_concat` parity on CUDA
+                if dev.startswith('cuda') and kv_dtype == 'bf16':
+                    prev_thresh = ops.rows_buffer_host_bytes
+                    ops.rows_buffer_host_bytes = 1
+                    try:
+                        c_sp = m.new_cache()
+                        lg_sp, h_sp = m.prefill(prompt, c_sp, chunk=7, reserve=32, all_hidden=True)
+                        assert h_sp.device.type == 'cpu' and h_sp.is_pinned()
+                        joined = ops.rows_concat(ops.transfer(h_sp[:, :1]), h_sp[:, 1:])
+                        assert joined.device.type == 'cpu' and joined.shape == h_sp.shape
+                        err_sp = float(
+                            np.abs(ops.numpy(lg_sp) - ref_logits[:, -1:]).max() / np.abs(ref_logits[:, -1:]).max(),
+                        )
+                        assert err_sp < 1e-4, err_sp
+                    finally:
+                        ops.rows_buffer_host_bytes = prev_thresh

@@ -48,6 +48,7 @@ class BackendConfig:
     fused: bool | None = None
     beam: int = 0
     expert_cache_gib: float | None = None
+    quant_native: bool = False
 
 
 def _ops(config: BackendConfig, extensions: OpsExtensions) -> Ops:
@@ -63,6 +64,7 @@ def _ops(config: BackendConfig, extensions: OpsExtensions) -> Ops:
         fused=config.fused,
         beam=config.beam,
         expert_cache_gib=config.expert_cache_gib,
+        quant_native=config.quant_native,
     )
     for ext in extensions:
         ops.register_extension(ext.base, ext.impl)

@@ -360,6 +360,19 @@ class GGUFSource(TensorSource):
     def has(self, name: str) -> bool:
         return name in self._canon
 
+    def shape(self, name: str) -> tuple[int, ...] | None:
+        entry = self._canon.get(name)
+        if entry is None:
+            return None
+        gname, tag = entry
+        sh = tuple(reversed([int(d) for d in self._tensors[gname].shape]))
+        c = self.config
+        if tag == 'fused_q':
+            return (c.num_heads * c.head_dim * 2, sh[1])
+        if tag in ('fused_k', 'fused_v'):
+            return (c.num_kv_heads * c.head_dim, sh[1])
+        return sh
+
     def raw(self, gguf_name: str) -> np.ndarray:
         # gguf-py hands back numpy arrays in row-major (reversed ggml ne) order, i.e. HF [out, in].
         return self.file.dense(gguf_name)
@@ -679,6 +692,13 @@ class HFSource(OllamaTensorSource):
         self._fp8_block_experts: set[str] = self._detect_fp8_block_experts()
         self._names_cache: list[str] | None = None
         self._names_set: frozenset[str] | None = None
+
+    def shape(self, name: str) -> tuple[int, ...] | None:
+        loc = self._where.get(name)
+        if loc is None:
+            return None
+        fp, raw = loc
+        return self._st[fp].shape(raw)
 
     def _detect_nvfp4_experts(self) -> set[str]:
         """Detect per-expert ModelOpt NVFP4 weights (U8 weight + F8_E4M3 weight_scale + F32 weight_scale_2)."""

@@ -38,6 +38,7 @@ def backend_config(args: argparse.Namespace) -> BackendConfig:
         compile_cache_dir=args.cache_dir,
         triton_tuned=args.triton_tuned,
         expert_cache_gib=getattr(args, 'expert_cache_gib', None),
+        quant_native=getattr(args, 'quant_native', False),
     )
 
 

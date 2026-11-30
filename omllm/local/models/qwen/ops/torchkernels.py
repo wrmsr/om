@@ -221,18 +221,195 @@ def gdn_step(
     return out, s_out
 
 
+def _qsa_scores_decode_kernel(
+        iq_ptr,
+        kb_ptr,
+        qpos_ptr,
+        out_ptr,
+        T,
+        nb,
+        stride_ih,
+        stride_it,
+        stride_kb,
+        stride_ot,
+        SCALE: tl.constexpr,
+        RATIO: tl.constexpr,
+        IH: tl.constexpr,
+        D: tl.constexpr,
+        BN: tl.constexpr,
+):
+    """
+    Fused QSA block scoring for decode/verify (`T < 16`, `B = 1`): accumulates `sum_h relu(iq_h . kb) * SCALE` across
+    all `IH` indexer heads in float32 registers without materializing `[IH, T, nb]`, skipping all block tiles past
+    `ncomp = (qpos + 1) // RATIO`. Grid is `(cdiv(nb, BN), T)`.
+    """
+
+    pid_n = tl.program_id(0)
+    t = tl.program_id(1)
+    rn = pid_n * BN + tl.arange(0, BN)
+    mn = rn < nb
+
+    qpos = tl.load(qpos_ptr + t)
+    ncomp = (qpos + 1) // RATIO
+    if pid_n * BN >= ncomp:
+        tl.store(out_ptr + t * stride_ot + rn, -1e30, mask=mn)
+        return
+
+    rd = tl.arange(0, D)
+    kb = tl.load(kb_ptr + rn[:, None] * stride_kb + rd[None, :], mask=mn[:, None], other=0.0).to(tl.float32)
+    acc = tl.zeros((BN,), dtype=tl.float32)
+    for h in tl.static_range(0, IH):
+        iq = tl.load(iq_ptr + h * stride_ih + t * stride_it + rd).to(tl.float32)
+        dot = tl.sum(kb * iq[None, :], 1)
+        acc += tl.maximum(dot, 0.0)
+    acc = acc * SCALE
+    out = tl.where(rn < ncomp, acc, -1e30)
+    tl.store(out_ptr + t * stride_ot + rn, out, mask=mn)
+
+
+def _qsa_scores_prefill_kernel(
+        iq_ptr,
+        kb_ptr,
+        qpos_ptr,
+        out_ptr,
+        T,
+        nb,
+        stride_ih,
+        stride_it,
+        stride_kb,
+        stride_ot,
+        SCALE: tl.constexpr,
+        RATIO: tl.constexpr,
+        IH: tl.constexpr,
+        D: tl.constexpr,
+        BM: tl.constexpr,
+        BN: tl.constexpr,
+        IEEE: tl.constexpr,
+):
+    """
+    Fused QSA block scoring for prefill (`T >= 16`, `B = 1`): Tensor-Core `tl.dot` per head with in-register ReLU sum
+    and causal block masking, skipping tiles strictly past `max(ncomp)` in the query tile.
+    Grid is `(cdiv(T, BM), cdiv(nb, BN))`.
+    """
+
+    pid_m = tl.program_id(0)
+    pid_n = tl.program_id(1)
+    rm = pid_m * BM + tl.arange(0, BM)
+    rn = pid_n * BN + tl.arange(0, BN)
+    mm = rm < T
+    mn = rn < nb
+
+    qpos = tl.load(qpos_ptr + rm, mask=mm, other=-1)
+    ncomp = (qpos + 1) // RATIO
+    if pid_n * BN >= tl.max(ncomp, 0):
+        tl.store(out_ptr + rm[:, None] * stride_ot + rn[None, :], -1e30, mask=mm[:, None] & mn[None, :])
+        return
+
+    rd = tl.arange(0, D)
+    kb = tl.load(kb_ptr + rn[:, None] * stride_kb + rd[None, :], mask=mn[:, None], other=0.0)
+    kb_t = tl.trans(kb.to(tl.float32) if IEEE else kb)
+
+    acc = tl.zeros((BM, BN), dtype=tl.float32)
+    for h in tl.static_range(0, IH):
+        iq = tl.load(iq_ptr + h * stride_ih + rm[:, None] * stride_it + rd[None, :], mask=mm[:, None], other=0.0)
+        if IEEE:
+            dot = tl.dot(iq.to(tl.float32), kb_t, input_precision='ieee', out_dtype=tl.float32)
+        else:
+            dot = tl.dot(iq.to(kb_t.dtype), kb_t, out_dtype=tl.float32)
+        acc += tl.maximum(dot, 0.0)
+
+    acc = acc * SCALE
+    valid = rn[None, :] < ncomp[:, None]
+    out = tl.where(valid, acc, -1e30)
+    tl.store(out_ptr + rm[:, None] * stride_ot + rn[None, :], out, mask=mm[:, None] & mn[None, :])
+
+
+def qsa_scores(
+        iq: torch.Tensor,
+        kb: torch.Tensor,
+        qpos: torch.Tensor,
+        ratio: int,
+        scale: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    `QwenOps.qsa_scores` on CUDA for `B == 1`, `kb.shape[1] == 1`, power-of-2 `D >= 16`: returns
+    `(scores [1, T, nb] f32, ncomp [T])`.
+    """
+
+    if not HAVE_TRITON:
+        raise RuntimeError('triton is not installed')
+    ensure_qwen_kernels()
+
+    _, IH, T, D = iq.shape
+    nb = kb.shape[2]
+    iq_c = iq if iq.stride(3) == 1 else iq.contiguous()
+    kb_c = kb if kb.stride(3) == 1 else kb.contiguous()
+    qp_c = qpos.contiguous()
+    ncomp = (qp_c + 1) // ratio
+    out = torch.empty((1, T, nb), dtype=torch.float32, device=iq.device)
+    if nb == 0:
+        return out, ncomp
+
+    if T < 16:
+        bn = 64
+        _qsa_scores_decode_jit[(triton.cdiv(nb, bn), T)](
+            iq_c,
+            kb_c,
+            qp_c,
+            out,
+            T,
+            nb,
+            iq_c.stride(1),
+            iq_c.stride(2),
+            kb_c.stride(2),
+            out.stride(1),
+            SCALE=float(scale),
+            RATIO=ratio,
+            IH=IH,
+            D=D,
+            BN=bn,
+            num_warps=4,
+        )
+    else:
+        bm = 32 if T <= 32 else 64
+        bn = 64
+        _qsa_scores_prefill_jit[(triton.cdiv(T, bm), triton.cdiv(nb, bn))](
+            iq_c,
+            kb_c,
+            qp_c,
+            out,
+            T,
+            nb,
+            iq_c.stride(1),
+            iq_c.stride(2),
+            kb_c.stride(2),
+            out.stride(1),
+            SCALE=float(scale),
+            RATIO=ratio,
+            IH=IH,
+            D=D,
+            BM=bm,
+            BN=bn,
+            IEEE=(iq_c.dtype == torch.float32),
+            num_warps=4,
+        )
+    return out, ncomp
+
+
 ##
 
 
 # (a module global, as backends/torch_triton.py's are and for its reason: a traced wrapper must find a plain
 # `JITFunction`)
 _gdn_jit: ta.Any = None
+_qsa_scores_decode_jit: ta.Any = None
+_qsa_scores_prefill_jit: ta.Any = None
 
 
 def ensure_qwen_kernels() -> None:
     """Jit the kernel (once); until then nothing here has imported triton or torch."""
 
-    global _gdn_jit
+    global _gdn_jit, _qsa_scores_decode_jit, _qsa_scores_prefill_jit
 
     if _gdn_jit is not None:
         return
@@ -246,6 +423,14 @@ def ensure_qwen_kernels() -> None:
     _gdn_jit = triton.jit(
         _gdn_step_kernel,
         do_not_specialize_on_alignment=['sq_b', 'sv_b', 'sa_b', 'so_b', 'T'],
+    )
+    _qsa_scores_decode_jit = triton.jit(
+        _qsa_scores_decode_kernel,
+        do_not_specialize=['T', 'nb', 'stride_ih', 'stride_it', 'stride_kb', 'stride_ot'],
+    )
+    _qsa_scores_prefill_jit = triton.jit(
+        _qsa_scores_prefill_kernel,
+        do_not_specialize=['T', 'nb', 'stride_ih', 'stride_it', 'stride_kb', 'stride_ot'],
     )
 
 

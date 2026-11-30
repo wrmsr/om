@@ -550,6 +550,9 @@ class ExpertLruGroup:
             margin: float = 0.15,
             ratio: float = 1.05,
             min_evict_score: float = 0.0,
+            min_cand_score: float = 0.0,
+            log_counts: bool = False,
+            tally_stats: bool = True,
             sync_e2s: bool = True,
     ) -> tuple[list[tuple[int, int]], bool]:
         """
@@ -566,20 +569,23 @@ class ExpertLruGroup:
         e2s = self._expert_to_slot
 
         if nz.size:
-            hit_cnt = 0
-            miss_cnt = 0
-            for e_np in nz:
-                e = int(e_np)
-                c = int(counts[e])
-                if e2s[e] >= 0:
-                    hit_cnt += c
-                else:
-                    miss_cnt += c
-            for m in self.members:
-                m.hits += hit_cnt
-                m.misses += miss_cnt
+            total_cnt = int(counts[nz].sum())
+            if tally_stats:
+                hit_cnt = 0
+                miss_cnt = 0
+                for e_np in nz:
+                    e = int(e_np)
+                    c = int(counts[e])
+                    if e2s[e] >= 0:
+                        hit_cnt += c
+                    else:
+                        miss_cnt += c
+                for m in self.members:
+                    m.hits += hit_cnt
+                    m.misses += miss_cnt
             self._scores *= decay
-            self._scores[nz] += counts[nz]
+            use_log = log_counts or total_cnt > 160
+            self._scores[nz] += np.log1p(counts[nz]) if use_log else counts[nz]
         else:
             self._scores *= decay
 
@@ -636,6 +642,8 @@ class ExpertLruGroup:
                     victim = int(res_experts[r_i])
                     v_score = float(scores[victim])
                     c_score = float(scores[cand])
+                    if c_score < min_cand_score:
+                        break
                     if v_score > 0.0 and c_score < min_evict_score:
                         break
                     if c_score <= v_score * ratio + margin:
@@ -1353,7 +1361,7 @@ class _SegmentedGraphRecorder:
 
         self._pools: dict[torch.device, ta.Any] = {d: torch.cuda.graph_pool_handle() for d in devices}
         self._cur_dev: torch.device = devices[0]
-        self.segments: list[tuple[torch.device, torch.cuda.CUDAGraph, _SegmentAction]] = []
+        self.segments: list[tuple[torch.device, torch.cuda.CUDAGraph | None, _SegmentAction]] = []
         self._cur: torch.cuda.CUDAGraph | None = None
         self._touched_groups: list[ExpertLruGroup] = []
 
@@ -1367,26 +1375,41 @@ class _SegmentedGraphRecorder:
     def begin(self) -> None:
         self._begin_on(self._cur_dev)
 
-    def switch_device(self, dev: torch.device) -> None:
-        """Close the current segment and start capturing a new segment on `dev` (without a transfer action)."""
+    def ensure_device(self, dev: torch.device) -> None:
+        """Ensure capture is active on `dev`, starting a deferred segment or switching devices if needed."""
 
-        if dev == self._cur_dev:
+        if self._cur is None:
+            self._begin_on(dev)
+        elif dev != self._cur_dev:
+            self.switch_device(dev)
+
+    def switch_device(self, dev: torch.device) -> None:
+        """Close the current segment (if any) and start capturing a new segment on `dev`."""
+
+        if self._cur is not None and dev == self._cur_dev:
             return
-        cur = check.not_none(self._cur)
-        with torch.cuda.device(self._cur_dev):
-            cur.capture_end()
-        self.segments.append((self._cur_dev, cur, None))
+        if self._cur is not None:
+            with torch.cuda.device(self._cur_dev):
+                self._cur.capture_end()
+            self.segments.append((self._cur_dev, self._cur, None))
+            self._cur = None
         self._begin_on(dev)
 
     def transfer_many(self, dst_dev: torch.device, xs: ta.Sequence[torch.Tensor]) -> tuple[torch.Tensor, ...]:
-        """Pause capture on the current device, record a cross-device copy into static buffers, and resume on dst."""
+        """
+        Pause capture on the current device and record a cross-device copy into static buffers. Capture on `dst_dev`
+        is started lazily by `ensure_device` / `switch_device` so a trailing transfer with no subsequent kernels
+        never captures or replays an empty CUDA graph.
+        """
 
         if all(x.device == dst_dev for x in xs):
             return tuple(xs)
-        cur = check.not_none(self._cur)
+        cur = self._cur
         src_dev = self._cur_dev
-        with torch.cuda.device(src_dev):
-            cur.capture_end()
+        if cur is not None:
+            with torch.cuda.device(src_dev):
+                cur.capture_end()
+            self._cur = None
 
         dsts: list[torch.Tensor] = []
         pairs: list[tuple[torch.Tensor, torch.Tensor]] = []
@@ -1401,7 +1424,7 @@ class _SegmentedGraphRecorder:
 
         action = _DeviceTransfer(src_dev=src_dev, dst_dev=dst_dev, pairs=tuple(pairs))
         self.segments.append((src_dev, cur, action))
-        self._begin_on(dst_dev)
+        self._cur_dev = dst_dev
         return tuple(dsts)
 
     def split(self, w: OffloadedMicroscaledExperts, eids: torch.Tensor) -> torch.Tensor:
@@ -1420,10 +1443,12 @@ class _SegmentedGraphRecorder:
         if group._capture_eids is eids and group._capture_slot_ids is not None:  # noqa: SLF001
             return group._capture_slot_ids  # noqa: SLF001
 
-        cur = check.not_none(self._cur)
+        cur = self._cur
         dev = self._cur_dev
-        with torch.cuda.device(dev):
-            cur.capture_end()
+        if cur is not None:
+            with torch.cuda.device(dev):
+                cur.capture_end()
+            self._cur = None
 
         n = int(eids.shape[0])
         slot_ids_buf = torch.arange(n, dtype=torch.int32, device=dev) % group.cache_slots
@@ -1483,7 +1508,7 @@ class SegmentedCudaGraphStep:
         self.pre_replay = pre_replay
         self.static_in: list[torch.Tensor] = []
         self.static_out: tuple[torch.Tensor, ...] = ()
-        self.segments: list[tuple[torch.device, torch.cuda.CUDAGraph, _SegmentAction]] = []
+        self.segments: list[tuple[torch.device, torch.cuda.CUDAGraph | None, _SegmentAction]] = []
         self._slot_ptrs: list[tuple[OffloadedMicroscaledExperts, int]] = []
         self._used_offload = False
         self._fallback = False
@@ -1499,8 +1524,9 @@ class SegmentedCudaGraphStep:
 
     def _replay(self) -> tuple[torch.Tensor, ...]:
         for dev, g, action in self.segments:
-            with torch.cuda.device(dev):
-                g.replay()
+            if g is not None:
+                with torch.cuda.device(dev):
+                    g.replay()
             if isinstance(action, _HostExpertFetch):
                 with torch.cuda.device(dev):
                     got = action.group.fetch_into(action.eids, action.slot_ids)
@@ -1599,6 +1625,8 @@ class SegmentedCudaGraphStep:
 
             for d, s in streams.items():
                 torch.cuda.current_stream(d).wait_stream(s)
+                with torch.cuda.device(d):
+                    torch.cuda.empty_cache()
             self.segments = recorder.segments
             self._slot_ptrs = (
                 [

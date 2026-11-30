@@ -161,8 +161,16 @@ class Qwen35(StepSlabHolder):
         if into is None or len(into) != len(layouts):
             into = [None] * len(layouts)
         for i, (st, layout, prev) in enumerate(zip(cache.layers, layouts, into)):
-            if st is not None:
-                cache.layers[i] = layout.reserve(self.layer_ops(i), st, capacity, prev)
+            l_ops = self.layer_ops(i)
+            if st is None:
+                # Pre-reserve capacity-backed KV states ahead of chunk 0 so backends that auto-size offloaded expert
+                # caches on first use see the post-KV VRAM footprint and chunk 0 writes directly in place.
+                if l_ops.kv_in_place:
+                    empty = layout.empty(l_ops, self.dtype)
+                    if layout.capacity(l_ops, empty) is not None:
+                        cache.layers[i] = layout.reserve(l_ops, empty, capacity, prev)
+            else:
+                cache.layers[i] = layout.reserve(l_ops, st, capacity, prev)
 
     def prefill(
             self,
@@ -230,6 +238,7 @@ class Qwen35(StepSlabHolder):
             hidden = joined
         else:
             hidden = hiddens[0] if len(hiddens) == 1 else ops.concat(hiddens, 1)
+        ops.finish_prefill()
         return check.not_none(logits)[:, -1:], hidden
 
     def forward(
@@ -449,8 +458,12 @@ class Qwen35(StepSlabHolder):
                 tapped = list(ops.transfer_many(tapped))
 
             if return_hidden:
-                with ops.device_scope():
-                    return (logits, self.readout.join(ops, tapped, check.not_none(h_final)), *out)
+                if tapped:
+                    with ops.device_scope():
+                        hid = self.readout.join(ops, tapped, check.not_none(h_final))
+                else:
+                    hid = self.readout.join(ops, tapped, check.not_none(h_final))
+                return (logits, hid, *out)
 
             return (logits, *out)
 
@@ -650,8 +663,12 @@ class Qwen35(StepSlabHolder):
                 tapped = list(ops.transfer_many(tapped))
 
             if return_hidden:
-                with ops.device_scope():
-                    return (logits_v, self.readout.join(ops, tapped, check.not_none(x)), *out)
+                if tapped:
+                    with ops.device_scope():
+                        hid = self.readout.join(ops, tapped, check.not_none(x))
+                else:
+                    hid = self.readout.join(ops, tapped, check.not_none(x))
+                return (logits_v, hid, *out)
 
             return (logits_v, *out)
 

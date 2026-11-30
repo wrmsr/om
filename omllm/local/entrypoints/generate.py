@@ -244,6 +244,12 @@ def main() -> None:
         help='plain min/max quantization',
     )
     ap.add_argument(
+        '--quant-native',
+        action='store_true',
+        help='run the quantizer scale search on the accelerator (torch: much faster uncached loads, not byte-identical '
+             'across machines)',
+    )
+    ap.add_argument(
         '--triton-tuned',
         default=None,
         help='JSON from entrypoints/tune with per-shape GEMV launch configs, e.g. ./.cache/qwen/gemv-int4.json',

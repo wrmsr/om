@@ -388,6 +388,7 @@ class TorchOps(Ops):
             fused: bool | None = None,
             expert_cache_gib: float | None = None,
             peer_devices: ta.Sequence[str | torch.device] = (),
+            quant_native: bool = False,
     ) -> None:
         super().__init__()
 
@@ -432,7 +433,8 @@ class TorchOps(Ops):
         self.dense_gemv_max_rows = 8192
         self.triton_block_n = triton_block_n
         self.gemv_tuned: GemvTable = dict(gemv_tuned or {})  # per-shape GEMV configs (entrypoints/tune, load_tuned)
-        self.quant_native = False  # on-device quantizer search (faster, not byte-identical across machines)
+        # on-device quantizer search (faster, not byte-identical across machines)
+        self._quant_native = bool(quant_native)
         # When set (None = keep experts resident on device), microscaled experts live in pinned host RAM with a GPU LRU
         # slot cache sized to `expert_cache_gib` GiB across all offloaded matrices (< 0 = auto-size from free VRAM).
         self.expert_cache_gib = expert_cache_gib
@@ -468,11 +470,23 @@ class TorchOps(Ops):
                 kv_dtype=kv_dtype,
                 fused=fused,
                 expert_cache_gib=expert_cache_gib,
+                quant_native=quant_native,
             )
             for d in self.peer_devices
         )
         if self._peers:
             self.name = 'torch:' + ','.join([str(self.device), *(str(p.device) for p in self._peers)])
+
+    @property
+    def quant_native(self) -> bool:
+        return self._quant_native
+
+    @quant_native.setter
+    def quant_native(self, value: bool) -> None:
+        v = bool(value)
+        self._quant_native = v
+        for peer in self._peers:
+            peer.quant_native = v
 
     def register_extension(self, base, impl) -> None:
         super().register_extension(base, impl)
@@ -552,7 +566,7 @@ class TorchOps(Ops):
             return x
         if self.device.type == 'cuda':
             with torch.cuda.device(self.device):
-                return x.to(self.device)
+                return x.to(self.device, non_blocking=(x.device.type == 'cpu' and x.is_pinned()))
         return x.to(self.device)
 
     def transfer_many(self, xs):
@@ -565,6 +579,8 @@ class TorchOps(Ops):
 
     def device_scope(self):
         if self.device.type == 'cuda':
+            if self._graph_recorder is not None:
+                self._graph_recorder.ensure_device(self.device)
             return torch.cuda.device(self.device)
         return contextlib.nullcontext()
 
@@ -645,12 +661,29 @@ class TorchOps(Ops):
     def concat(self, xs, axis):
         return torch.cat(list(xs), dim=axis)
 
+    # Spill multi-chunk prefill hidden buffers (`rows_buffer`, e.g. 1.25 GiB at 64K / 2.5 GiB at 128K on Flash-Next
+    # with `--spec`) to pinned host RAM once they exceed this threshold so GPU 0 never OOMs at long contexts.
+    rows_buffer_host_bytes: int = 512 << 20
+
     def rows_buffer(self, like, total):
-        return torch.empty((like.shape[0], total, *like.shape[2:]), dtype=like.dtype, device=like.device)
+        shape = (like.shape[0], total, *like.shape[2:])
+        nbytes = like.element_size()
+        for d in shape:
+            nbytes *= d
+        if like.is_cuda and nbytes > self.rows_buffer_host_bytes:
+            return torch.empty(shape, dtype=like.dtype, device='cpu', pin_memory=True)
+        return torch.empty(shape, dtype=like.dtype, device=like.device)
 
     def rows_write(self, buf, start, x):
         buf[:, start:start + x.shape[1]].copy_(x)
         return buf
+
+    def rows_concat(self, a, b):
+        if a.device == b.device:
+            return torch.cat([a, b], dim=1)
+        if b.device.type == 'cpu':
+            return torch.cat([a.to('cpu'), b], dim=1)
+        return torch.cat([a, b.to(a.device)], dim=1)
 
     def stack(self, xs, axis):
         return torch.stack(list(xs), dim=axis)
@@ -1198,7 +1231,7 @@ class TorchOps(Ops):
             if self.device.type == 'cuda':
                 torch.cuda.empty_cache()
                 free_b, total_b = torch.cuda.mem_get_info(self.device)
-                headroom_gib = min(3.2, max(2.2, (total_b / 2**30) * 0.10))
+                headroom_gib = min(3.4, max(2.6, (total_b / 2**30) * 0.11))
                 budget_bytes = max(1 << 30, int(free_b) - int(headroom_gib * (1 << 30)))
             else:
                 budget_bytes = 1 << 30
@@ -1263,8 +1296,124 @@ class TorchOps(Ops):
 
     def _reset_expert_hit_counters(self) -> None:
         for o in (self, *self._peers):
-            for g in o._collect_expert_groups():  # noqa: SLF001
+            groups = o._collect_expert_groups()  # noqa: SLF001
+            use_slab = o._gpu_e2s_slab is not None and o._pin_e2s_slab is not None  # noqa: SLF001
+            dirty = False
+            for g in groups:
                 g.reset_hit_counters()
+                if g.commit_ready_promotions(wait=False, sync_e2s=not use_slab):
+                    dirty = True
+            if dirty and use_slab:
+                with torch.cuda.device(o.device):
+                    dst_e2s = check.not_none(o._gpu_e2s_slab)  # noqa: SLF001
+                    src_e2s = check.not_none(o._pin_e2s_slab)  # noqa: SLF001
+                    dst_e2s.copy_(src_e2s, non_blocking=True)
+
+    def finish_prefill(self) -> None:
+        """
+        After a short/medium prompt prefill (`R <= offloaded_gemv_max_rows`) that took the zero-copy tiered expert
+        kernel, bulk-read accumulated prompt hit counts and launch bounded `log1p`-scored async promotions on
+        `copy_stream` so cold first turns start warmer without swamping decode LFU scores.
+        """
+
+        all_ops = [self, *self._peers]
+        dev_groups: list[tuple[TorchOps, list[ExpertLruGroup]]] = []
+        for o in all_ops:
+            if o.device.type != 'cuda':
+                continue
+            groups = [
+                g for g in o._collect_expert_groups()  # noqa: SLF001
+                if g.gpu_hits is not None and g.cache_slots < g.num_experts
+            ]
+            if groups:
+                dev_groups.append((o, groups))
+        if not dev_groups:
+            return
+
+        for o, groups in dev_groups:
+            if o._gpu_hits_slab is not None and o._pin_hits_slab is not None:  # noqa: SLF001
+                with torch.cuda.device(o.device):
+                    o._pin_hits_slab.copy_(o._gpu_hits_slab, non_blocking=True)  # noqa: SLF001
+                    o._gpu_hits_slab.zero_()  # noqa: SLF001
+            else:
+                for g in groups:
+                    g.queue_hits_read()
+
+        for o, groups in dev_groups:
+            with torch.cuda.device(o.device):
+                torch.cuda.current_stream(o.device).synchronize()
+            use_slab = o._gpu_e2s_slab is not None and o._pin_e2s_slab is not None  # noqa: SLF001
+            dev_hits = int(o._pin_hits_slab.numpy().sum()) if o._pin_hits_slab is not None else 1  # noqa: SLF001
+            if dev_hits == 0:
+                dirty = False
+                for g in groups:
+                    if g.commit_ready_promotions(wait=False, sync_e2s=not use_slab):
+                        dirty = True
+                if dirty and use_slab:
+                    with torch.cuda.device(o.device):
+                        dst_e2s = check.not_none(o._gpu_e2s_slab)  # noqa: SLF001
+                        src_e2s = check.not_none(o._pin_e2s_slab)  # noqa: SLF001
+                        dst_e2s.copy_(src_e2s, non_blocking=True)
+                continue
+
+            if o._pcie_gbps <= 0.0:  # noqa: SLF001
+                o._pcie_gbps = probe_pcie_h2d_gbps(o.device)  # noqa: SLF001
+
+            n_g = len(groups)
+            # Prioritize untouched (score == 0) cold-start slots without decaying warm decode scores: cold prompts
+            # warm up to 12 experts/layer asynchronously (~4 ms on copy_stream, overlapped with MTP prefill), while
+            # already-warm decode caches only replace truly stale slots (v_score near 0) for heavily hit prompt experts.
+            dev_budget = max(n_g * 4, min(n_g * 12, int(o._pcie_gbps * 22.0)))  # noqa: SLF001
+            per_layer = 12
+            start = o._adapt_cursor % n_g  # noqa: SLF001
+            pending: list[tuple[ExpertLruGroup, list[tuple[int, int]]]] = []
+            any_e2s_dirty = False
+            last_offset = -1
+
+            for offset in range(n_g):
+                g = groups[(start + offset) % n_g]
+                k_allow = min(per_layer, dev_budget) if dev_budget > 0 else 0
+                planned, dirty = g.apply_hits_and_plan(
+                    decay=1.0,
+                    allow_promote=k_allow > 0,
+                    max_promote=k_allow,
+                    margin=1.0,
+                    ratio=2.0,
+                    min_evict_score=2.0,
+                    min_cand_score=1.0,
+                    log_counts=True,
+                    tally_stats=False,
+                    sync_e2s=not use_slab,
+                )
+                if dirty:
+                    any_e2s_dirty = True
+                if planned:
+                    dev_budget -= len(planned)
+                    last_offset = offset
+                    pending.append((g, planned))
+            if last_offset >= 0:
+                o._adapt_cursor = (start + last_offset + 1) % n_g  # noqa: SLF001
+
+            if any_e2s_dirty and use_slab:
+                with torch.cuda.device(o.device):
+                    dst_e2s = check.not_none(o._gpu_e2s_slab)  # noqa: SLF001
+                    src_e2s = check.not_none(o._pin_e2s_slab)  # noqa: SLF001
+                    dst_e2s.copy_(src_e2s, non_blocking=True)
+
+            if pending:
+                if o._copy_stream is None:  # noqa: SLF001
+                    o._copy_stream = torch.cuda.Stream(device=o.device)  # noqa: SLF001
+                cs = o._copy_stream  # noqa: SLF001
+                with torch.cuda.device(o.device):
+                    unmap_ev = torch.cuda.Event()
+                    unmap_ev.record(torch.cuda.current_stream(o.device))
+                    cs.wait_event(unmap_ev)
+                    for g, planned in pending:
+                        g.enqueue_async_copies(planned, cs)
+                    done_ev = torch.cuda.Event()
+                    done_ev.record(cs)
+                for g, planned in pending:
+                    g.record_inflight(planned, done_ev)
 
     def _flush_expert_hit_stats(self) -> None:
         """Read any pending GPU hit counters into `w.hits`/`w.misses` without scheduling promotions."""
@@ -1354,8 +1503,20 @@ class TorchOps(Ops):
                 o._pcie_gbps = probe_pcie_h2d_gbps(o.device)  # noqa: SLF001
 
             use_slab = o._gpu_e2s_slab is not None and o._pin_e2s_slab is not None  # noqa: SLF001
-            if o._pin_hits_slab is not None:  # noqa: SLF001
-                total_hits_all += int(o._pin_hits_slab.numpy().sum())  # noqa: SLF001
+            dev_hits = int(o._pin_hits_slab.numpy().sum()) if o._pin_hits_slab is not None else -1  # noqa: SLF001
+            if dev_hits == 0:
+                dirty = False
+                for g in groups:
+                    if g.commit_ready_promotions(wait=False, sync_e2s=not use_slab):
+                        dirty = True
+                if dirty and use_slab:
+                    with torch.cuda.device(o.device):
+                        dst_e2s = check.not_none(o._gpu_e2s_slab)  # noqa: SLF001
+                        src_e2s = check.not_none(o._pin_e2s_slab)  # noqa: SLF001
+                        dst_e2s.copy_(src_e2s, non_blocking=True)
+                continue
+            if dev_hits > 0:
+                total_hits_all += dev_hits
             total_groups_all += len(groups)
 
             n_g = len(groups)
@@ -1425,7 +1586,7 @@ class TorchOps(Ops):
                 for g, planned in pending:
                     g.record_inflight(planned, done_ev)
 
-        if total_groups_all > 0:
+        if total_groups_all > 0 and total_hits_all > 0:
             avg_hits = total_hits_all / total_groups_all
             # Multi-token speculative verify steps (T > 1) accumulate >15 expert hits/layer/step -> adapt every round;
             # single-token decode (T = 1) accumulates ~10/layer/step -> adapt every 2 steps.
@@ -1790,9 +1951,9 @@ class TorchOps(Ops):
                     group = w.group
                     if group is None:
                         raise RuntimeError('offloaded expert group not initialized')
-                    # Only record LFU hits on decode/verify steps (R <= 160, i.e. T <= 16 at k=10): prefill prompts
-                    # would otherwise dump +20..+200 raw counts into scores and evict decode-hot experts.
-                    hits = group.gpu_hits if (w is group.members[0] and eids.shape[0] <= 160) else None
+                    # Record GPU hits on the group leader for both decode and short-prompt tiered prefill (R <= 2048);
+                    # `finish_prefill()` consumes short-prompt hits with log1p scoring so they never swamp decode LFU.
+                    hits = group.gpu_hits if (w is group.members[0]) else None
                     return mgemv_experts_tiered(
                         x,
                         eids.to(torch.int32),
@@ -2130,9 +2291,9 @@ class TorchOps(Ops):
                 q.shape[0] == 1 and
                 is_pow2(q.shape[-1])
         ):
-            if len(state) == 2 and state[0].is_contiguous() and state[1].is_contiguous():
+            if len(state) == 2 and state[0].stride(3) == 1 and state[1].stride(3) == 1:
                 return sdpa_gathered(q, state[0], state[1], pos, ok, scale)
-            if len(state) == 4 and all(t.is_contiguous() for t in state):
+            if len(state) == 4 and state[0].stride(3) == 1 and state[2].stride(3) == 1:
                 return sdpa_gathered(q, state[0], state[2], pos, ok, scale, ks=state[1], vs=state[3])
         return super().sdpa_gathered(q, state, pos, ok, scale)
 

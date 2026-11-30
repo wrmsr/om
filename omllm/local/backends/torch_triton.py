@@ -2200,7 +2200,7 @@ def _resolve(
         y = torch.empty((split, m, n), dtype=torch.float32 if split > 1 else x2.dtype, device=x2.device)
         grid = (triton.cdiv(n, cfg.block_n), triton.cdiv(m, 16), split)
         try:
-            if cfg.fma and m <= 8:
+            if cfg.fma and (m <= 1 if bits == 8 else m <= 8):
                 _fma_jit[(triton.cdiv(n, cfg.block_n), split)](
                     x2,
                     q,
@@ -2309,12 +2309,12 @@ def tune(
     import itertools
 
     out: dict[tuple[int, int, int], GemvConfig] = {}
+    from .torch import TorchOps
+
+    ops = TorchOps(device, quant_native=True)
     for n, k in shapes:
         w = torch.randn(n, k, device=device) * 0.05
-        from .torch import TorchOps
-
-        ops = TorchOps(device)
-        qw = ops.quantize(w.cpu().numpy(), bits, group, dtype)
+        qw = ops.quantize(w.cpu().numpy(), bits, group, dtype, search=False)
         x = torch.randn(m, k, device=device, dtype=dtype)
         ref = None
         best: tuple[float, GemvConfig] | None = None
@@ -2331,7 +2331,7 @@ def tune(
             for _ in range(n_copies - 1)
         ]
         reps = max(10, n_copies)
-        bns = (16, 32) if n <= 2048 else (32, 64) if n <= 8192 else (64, 128)
+        bns = (16, 32) if n <= 2048 else (32, 64) if n <= 16384 else (64, 128)
         bks = tuple(b for b in (128, 256) if k % b == 0) or (64,)
         sks = (1, 2, 4, 8) if n <= 16384 else (1,)
         for (
@@ -2351,7 +2351,7 @@ def tune(
         ):
             if k % (bk * sk):
                 continue
-            if fma and (bn > 64 or bk > 128 or m > 8):
+            if fma and (bn > 64 or bk > 128 or (m > 1 if bits == 8 else m > 8)):
                 continue  # the FMA tile lives in registers: [bn, bk] f32 per plane
             cfg = GemvConfig(
                 bn,

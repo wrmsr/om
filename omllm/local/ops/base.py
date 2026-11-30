@@ -225,6 +225,11 @@ class Ops(lang.Abstract):
 
         raise NotImplementedError
 
+    def rows_concat(self, a: Array, b: Array) -> Array:
+        """Concatenate two [B, T, ...] row buffers along axis 1, preserving host placement if `b` is host-backed."""
+
+        return self.concat([a, b], 1)
+
     @abc.abstractmethod
     def stack(self, xs: ta.Sequence[Array], axis: int) -> Array:
         pass
@@ -1223,6 +1228,9 @@ class Ops(lang.Abstract):
         """Persist any backend compile cache configured on this instance; returns the saved path or None."""
 
         return None
+
+    def finish_prefill(self) -> None:
+        """Called once after a prompt prefill finishes (optional backend hook, e.g. async expert cache warming)."""
 
     # instrumentation
 

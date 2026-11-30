@@ -242,7 +242,7 @@ class VerifyTokenSource(TokenSource):
 
                 if n0 < n:
                     logits, hidden_new, dec = self._prefill(gen, cache, gen.prompt[n0:], poll, slab)
-                    hidden = ops.concat([resume.hidden, hidden_new], 1)  # positions n0-1 .. n-1
+                    hidden = ops.rows_concat(resume.hidden, hidden_new)  # positions n0-1 .. n-1
                 else:
                     logits = ops.reshape(resume.logits, (1, 1, -1))
                     hidden = resume.hidden  # position n-1
@@ -259,7 +259,7 @@ class VerifyTokenSource(TokenSource):
 
             if not self._draft.reads_prompt_hidden:
                 # the draft source is started with the last position's alone (and the prefill kept no others)
-                hidden = hidden[:, -1:]
+                hidden = ops.transfer(hidden[:, -1:])
                 start = n - 1
 
             if dec is None:
@@ -289,7 +289,7 @@ class VerifyTokenSource(TokenSource):
         self._logits_last = logits[:, -1]
         # (a copy: a view would hold every prompt position's hidden state -- 2.5 GiB at 262k tokens on the 27B --
         # until the first commit)
-        self._hidden_last = ops.copy(hidden[:, -1:])
+        self._hidden_last = ops.copy(ops.transfer(hidden[:, -1:]))
 
         self._set_pending(gen, self._sample(gen, logits[:, -1]))
 

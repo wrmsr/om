@@ -184,6 +184,12 @@ def add_model_args(ap: argparse.ArgumentParser, *, model_optional: bool = False)
         help='keep microscaled MoE experts in host RAM with a GPU LRU cache of GIB GiB (torch; < 0 auto-sizes from '
              'free VRAM; default: keep all experts resident on device)',
     )
+    ap.add_argument(
+        '--quant-native',
+        action='store_true',
+        help='run the quantizer scale search on the accelerator (torch: much faster uncached loads, not byte-identical '
+             'across machines)',
+    )
 
 
 def load_model(
@@ -202,6 +208,7 @@ def load_model(
             compile_cache_dir=args.cache_dir,
             triton_tuned=args.triton_tuned,
             expert_cache_gib=getattr(args, 'expert_cache_gib', None),
+            quant_native=getattr(args, 'quant_native', False),
         )
     except ValueError as e:
         raise SystemExit(str(e)) from None

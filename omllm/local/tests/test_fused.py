@@ -274,7 +274,12 @@ def test_sdpa_gathered():
     rng = np.random.default_rng(23)
 
     for dtype in dtypes:
-        cases = ((4, 2, 1, 32, 64, 20), (24, 2, 5, 256, 512, 260))[:(2 if device == 'cuda' else 1)]
+        # Include T=64 on CUDA to exercise single-pass GQA online softmax alongside split-S decode (T=1, 5)
+        cases = (
+            (4, 2, 1, 32, 64, 20),
+            (24, 2, 5, 256, 512, 260),
+            (24, 2, 64, 256, 512, 260),
+        )[:(3 if device == 'cuda' else 1)]
         for H, KV, T, D, L, S in cases:
             q = torch.from_numpy(rng.standard_normal((1, H, T, D)).astype(np.float32)).to(device).to(dtype)
             kb = torch.from_numpy(rng.standard_normal((1, KV, L, D)).astype(np.float32)).to(device).to(dtype)
@@ -303,3 +308,20 @@ def test_sdpa_gathered():
                 got_fp8 = ops_fp8.sdpa_gathered(q, fp8_st, pos, ok, scale)
                 assert got_fp8.shape == want_fp8.shape == (1, H, T, D) and got_fp8.dtype == dtype
                 _close(got_fp8, want_fp8, 2e-2)
+
+                # Non-contiguous `kv_window` prefix slice (`[:, :, :L // 2]`, stride(1) != L_win * D)
+                half = L // 2
+                pos_h = pos % half
+                win_bf = ops.kv_window((kb, vb), half)
+                assert not win_bf[0].is_contiguous()
+                _close(ops.sdpa_gathered(q, win_bf, pos_h, ok, scale), Ops.sdpa_gathered(ops, q, win_bf, pos_h, ok, scale), 2e-2)  # noqa: E501
+                win_fp8 = ops_fp8.kv_window(fp8_st, half)
+                assert not win_fp8[0].is_contiguous()
+                _close(ops_fp8.sdpa_gathered(q, win_fp8, pos_h, ok, scale), Ops.sdpa_gathered(ops_fp8, q, win_fp8, pos_h, ok, scale), 2e-2)  # noqa: E501
+
+                # Distinct K/V strides: contiguous K paired with transposed V (`[1, L, KV, D].transpose(1, 2)`)
+                vb_t = vb.transpose(1, 2).contiguous().transpose(1, 2)
+                assert vb_t.stride(1) != kb.stride(1)
+                _close(ops.sdpa_gathered(q, (kb, vb_t), pos, ok, scale), Ops.sdpa_gathered(ops, q, (kb, vb_t), pos, ok, scale), 2e-2)  # noqa: E501
+                fp8_t = ops_fp8.kv_new(kb, vb_t)
+                _close(ops_fp8.sdpa_gathered(q, fp8_t, pos, ok, scale), Ops.sdpa_gathered(ops_fp8, q, fp8_t, pos, ok, scale), 2e-2)  # noqa: E501

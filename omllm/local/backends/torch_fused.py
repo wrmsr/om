@@ -616,7 +616,14 @@ def _gathered_partials_kernel(
         o_ptr,
         H,
         S,
-        L,
+        stride_kh,
+        stride_kl,
+        stride_vh,
+        stride_vl,
+        stride_ksh,
+        stride_ksl,
+        stride_vsh,
+        stride_vsl,
         stride_pt,
         stride_ot,
         SCALE: tl.constexpr,
@@ -630,6 +637,7 @@ def _gathered_partials_kernel(
     One tile of `BS` gathered KV positions (`pos_ptr[t, s]`, `ok_ptr[t, s]`) for row `(t, h)` read directly from
     `k_ptr, v_ptr [1, KV, L, D]` (and optional per-position fp8 scales `ks_ptr, vs_ptr [1, KV, L]`) without
     materializing gathered KV tensors; tiles with zero valid entries exit early without touching `k_ptr`/`v_ptr`.
+    Accepts explicit K/V strides so `kv_window` prefix slices (`[:, :, :n]`) and transposed `v` views run zero-copy.
     Grid is `(T * H, P)`.
     """
 
@@ -652,26 +660,145 @@ def _gathered_partials_kernel(
         return
 
     pos_v = tl.load(pos_ptr + t * stride_pt + rs, mask=seen, other=0).to(tl.int64)
-    sa = kh * L + pos_v
-    at = sa[:, None] * D + rd[None, :]
+    atk = kh * stride_kh + pos_v[:, None] * stride_kl + rd[None, :]
+    atv = kh * stride_vh + pos_v[:, None] * stride_vl + rd[None, :]
     qv = tl.load(q_ptr + th * D + rd).to(tl.float32)
-    kt = tl.load(k_ptr + at, mask=seen[:, None], other=0.0).to(tl.float32)
+    kt = tl.load(k_ptr + atk, mask=seen[:, None], other=0.0).to(tl.float32)
     if FP8:
-        ksc = tl.load(ks_ptr + sa, mask=seen, other=0.0).to(tl.float32)
+        sak = kh * stride_ksh + pos_v * stride_ksl
+        ksc = tl.load(ks_ptr + sak, mask=seen, other=0.0).to(tl.float32)
         sc = tl.where(seen, tl.sum(kt * qv[None, :], 1) * ksc * SCALE, -1e30)
     else:
         sc = tl.where(seen, tl.sum(kt * qv[None, :], 1) * SCALE, -1e30)
     m = tl.max(sc, 0)
     w = tl.where(seen, tl.exp(sc - m), 0.0)
     l_sum = tl.sum(w, 0)
-    vt = tl.load(v_ptr + at, mask=seen[:, None], other=0.0).to(tl.float32)
+    vt = tl.load(v_ptr + atv, mask=seen[:, None], other=0.0).to(tl.float32)
     if FP8:
-        vsc = tl.load(vs_ptr + sa, mask=seen, other=0.0).to(tl.float32)
+        sav = kh * stride_vsh + pos_v * stride_vsl
+        vsc = tl.load(vs_ptr + sav, mask=seen, other=0.0).to(tl.float32)
         w = w * vsc
 
     tl.store(m_ptr + th * P + part, m)
     tl.store(l_ptr + th * P + part, l_sum)
     tl.store(o_ptr + (th * P + part) * D + rd, tl.sum(vt * w[:, None], 0))
+
+
+def _gathered_gqa_kernel(
+        q_ptr,
+        k_ptr,
+        v_ptr,
+        ks_ptr,
+        vs_ptr,
+        pos_ptr,
+        ok_ptr,
+        m_ptr,
+        l_ptr,
+        o_ptr,
+        H,
+        S,
+        stride_kh,
+        stride_kl,
+        stride_vh,
+        stride_vl,
+        stride_ksh,
+        stride_ksl,
+        stride_vsh,
+        stride_vsl,
+        stride_pt,
+        stride_ot,
+        SCALE: tl.constexpr,
+        G: tl.constexpr,
+        BG: tl.constexpr,
+        D: tl.constexpr,
+        BS: tl.constexpr,
+        P: tl.constexpr,
+        FP8: tl.constexpr,
+        SINGLE_PASS: tl.constexpr,
+        IEEE: tl.constexpr,
+):
+    """
+    GQA-grouped gathered SDPA kernel: one program owns all `G` query heads sharing a KV head `kh` over a slice of the
+    `S` gathered positions (`SINGLE_PASS=True` runs online softmax over all `S` in one pass for prefill `T*KV >= 64`
+    with zero partials traffic; `SINGLE_PASS=False` splits `S` across `P` programs for decode `T=1..16` and feeds
+    `_partials_merge`). Shares `K`, `V`, `pos`, and `ok` loads across the entire GQA group (12x less KV HBM traffic
+    on Flash-Next's 24Q/2KV), computes `Q @ K^T` and `P @ V` via Tensor Core `tl.dot`, and accepts explicit K/V
+    strides so `kv_window` prefix slices (`[:, :, :n]`) and transposed `v` views run directly with zero copies.
+    Grid is `(T * KV, P)`.
+    """
+
+    tkh = tl.program_id(0)
+    part = tl.program_id(1)
+    KV = H // G
+    t = tkh // KV
+    kh = tkh % KV
+    h0 = kh * G
+
+    rg = tl.arange(0, BG)
+    gm = rg < G
+    rd = tl.arange(0, D)
+
+    q_ptrs = q_ptr + (t * H + h0 + rg[:, None]) * D + rd[None, :]
+    q_val = tl.load(q_ptrs, mask=gm[:, None], other=0.0)
+    q_dot = q_val.to(tl.float32) if IEEE else q_val
+
+    m_i = tl.full((BG,), -1e30, dtype=tl.float32)
+    l_i = tl.zeros((BG,), dtype=tl.float32)
+    acc = tl.zeros((BG, D), dtype=tl.float32)
+
+    s_per_part = tl.cdiv(S, P)
+    s_start = part * s_per_part
+    s_end = tl.minimum(S, s_start + s_per_part)
+
+    for s0 in range(s_start, s_end, BS):
+        rs = s0 + tl.arange(0, BS)
+        sm = rs < s_end
+        ok_v = tl.load(ok_ptr + t * stride_ot + rs, mask=sm, other=0.0).to(tl.float32)
+        seen = sm & (ok_v > 0.0)
+        if tl.sum(seen.to(tl.int32), 0) > 0:
+            pos_v = tl.load(pos_ptr + t * stride_pt + rs, mask=seen, other=0).to(tl.int64)
+            atk = kh * stride_kh + pos_v[:, None] * stride_kl + rd[None, :]
+            atv = kh * stride_vh + pos_v[:, None] * stride_vl + rd[None, :]
+            kt = tl.load(k_ptr + atk, mask=seen[:, None], other=0.0).to(q_dot.dtype)
+            if IEEE:
+                sc = tl.dot(q_dot, tl.trans(kt), input_precision='ieee', out_dtype=tl.float32)
+            else:
+                sc = tl.dot(q_dot, tl.trans(kt), out_dtype=tl.float32)
+            if FP8:
+                sak = kh * stride_ksh + pos_v * stride_ksl
+                ksc = tl.load(ks_ptr + sak, mask=seen, other=0.0).to(tl.float32)
+                sc = sc * (ksc[None, :] * SCALE)
+            else:
+                sc = sc * SCALE
+            sc = tl.where(seen[None, :], sc, -1e30)
+
+            m_blk = tl.max(sc, 1)
+            m_new = tl.maximum(m_i, m_blk)
+            alpha = tl.where(m_i > -1e29, tl.exp(m_i - m_new), 0.0)
+            p = tl.where(seen[None, :], tl.exp(sc - m_new[:, None]), 0.0)
+            l_i = l_i * alpha + tl.sum(p, 1)
+            acc = acc * alpha[:, None]
+            m_i = m_new
+
+            vt = tl.load(v_ptr + atv, mask=seen[:, None], other=0.0).to(q_dot.dtype)
+            if FP8:
+                sav = kh * stride_vsh + pos_v * stride_vsl
+                vsc = tl.load(vs_ptr + sav, mask=seen, other=0.0).to(tl.float32)
+                p = p * vsc[None, :]
+            if IEEE:
+                acc += tl.dot(p, vt, input_precision='ieee', out_dtype=tl.float32)
+            else:
+                acc += tl.dot(p.to(q_dot.dtype), vt, out_dtype=tl.float32)
+
+    if SINGLE_PASS:
+        out = acc / tl.where(l_i > 0.0, l_i, 1.0)[:, None]
+        o_ptrs = o_ptr + (t * H + h0 + rg[:, None]) * D + rd[None, :]
+        tl.store(o_ptrs, out.to(o_ptr.dtype.element_ty), mask=gm[:, None])
+    else:
+        th = t * H + h0 + rg
+        tl.store(m_ptr + th * P + part, m_i, mask=gm)
+        tl.store(l_ptr + th * P + part, l_i, mask=gm)
+        tl.store(o_ptr + (th * P + part)[:, None] * D + rd[None, :], acc, mask=gm[:, None])
 
 
 def sdpa_gathered(
@@ -687,25 +814,130 @@ def sdpa_gathered(
         block_s: int = 64,
 ) -> torch.Tensor:
     """
-    `Ops.sdpa_gathered` for contiguous KV buffers `kbuf, vbuf [1, KV, L, D]` (bf16/f16/f32, or fp8 e4m3 with
-    per-position float32 scales `ks, vs [1, KV, L, 1]`), `q [1, H, T, D]`, `pos [T, S]` (int32), and `ok [T, S]`
-    (1/0). Two launches: gathered tile partials (skipping empty tiles), then `_partials_merge` with `SINK=False`.
-    Eliminates the `[KV, T * S, D]` KV copy in long-context QSA decode.
+    `Ops.sdpa_gathered` for KV buffers `kbuf, vbuf [1, KV, L, D]` (bf16/f16/f32, or fp8 e4m3 with per-position
+    float32 scales `ks, vs [1, KV, L]`, including non-contiguous `kv_window` slices and transposed views), `q [1, H,
+    T, D]`, `pos [T, S]` (int32), and `ok [T, S]` (1/0). Uses the GQA-grouped Tensor-Core kernel when `G <= 32` and
+    `D >= 16` (single-pass online softmax for prefill `T*KV >= 64`, split-S + `_partials_merge` for decode
+    `T*KV < 64`); falls back to per-head partials otherwise.
     """
 
     _, H, T, D = q.shape
-    KV, L = kbuf.shape[1], kbuf.shape[2]
+    KV = kbuf.shape[1]
     S = pos.shape[1]
+    G = H // KV
     qt = q.transpose(1, 2).contiguous()  # [1, T, H, D]
     pos_c = pos if pos.stride(1) == 1 else pos.contiguous()
     ok_c = ok if ok.stride(1) == 1 else ok.contiguous()
+    fp8 = ks is not None and vs is not None
+    stride_kh, stride_kl = kbuf.stride(1), kbuf.stride(2)
+    stride_vh, stride_vl = vbuf.stride(1), vbuf.stride(2)
+    stride_ksh = ks.stride(1) if ks is not None else 0
+    stride_ksl = ks.stride(2) if ks is not None else 0
+    stride_vsh = vs.stride(1) if vs is not None else 0
+    stride_vsl = vs.stride(2) if vs is not None else 0
+
+    if G <= 32 and D >= 16:
+        bs = max(16, min(block_s, fused_block(S, block_s)))
+        bg = max(16, fused_block(G, 32))
+        max_p = max(1, triton.cdiv(S, bs))
+        ieee = q.dtype == torch.float32
+        y = torch.empty((1, T, H, D), dtype=q.dtype, device=q.device)
+        if T * KV >= 64 or max_p == 1:
+            _gathered_gqa_jit[(T * KV, 1)](
+                qt,
+                kbuf,
+                vbuf,
+                ks if fp8 else y,  # unused when FP8=False
+                vs if fp8 else y,  # unused when FP8=False
+                pos_c,
+                ok_c,
+                y,  # unused when SINGLE_PASS=True
+                y,  # unused when SINGLE_PASS=True
+                y,
+                H,
+                S,
+                stride_kh,
+                stride_kl,
+                stride_vh,
+                stride_vl,
+                stride_ksh,
+                stride_ksl,
+                stride_vsh,
+                stride_vsl,
+                pos_c.stride(0),
+                ok_c.stride(0),
+                SCALE=float(scale),
+                G=G,
+                BG=bg,
+                D=D,
+                BS=bs,
+                P=1,
+                FP8=fp8,
+                SINGLE_PASS=True,
+                IEEE=ieee,
+                num_warps=4,
+            )
+            return y.transpose(1, 2)
+
+        P = min(max_p, 32, max(1, 64 // (T * KV)))
+        rows = T * H
+        m = torch.empty((rows, P), dtype=torch.float32, device=q.device)
+        ls = torch.empty((rows, P), dtype=torch.float32, device=q.device)
+        o = torch.empty((rows, P, D), dtype=torch.float32, device=q.device)
+        _gathered_gqa_jit[(T * KV, P)](
+            qt,
+            kbuf,
+            vbuf,
+            ks if fp8 else m,  # unused when FP8=False
+            vs if fp8 else m,  # unused when FP8=False
+            pos_c,
+            ok_c,
+            m,
+            ls,
+            o,
+            H,
+            S,
+            stride_kh,
+            stride_kl,
+            stride_vh,
+            stride_vl,
+            stride_ksh,
+            stride_ksl,
+            stride_vsh,
+            stride_vsl,
+            pos_c.stride(0),
+            ok_c.stride(0),
+            SCALE=float(scale),
+            G=G,
+            BG=bg,
+            D=D,
+            BS=bs,
+            P=P,
+            FP8=fp8,
+            SINGLE_PASS=False,
+            IEEE=ieee,
+            num_warps=4,
+        )
+        _partials_merge_jit[(rows,)](
+            m,
+            ls,
+            o,
+            m,  # unused when SINK=False
+            y,
+            D=D,
+            P=P,
+            BP=fused_block(P, 1 << 16),
+            SINK=False,
+            num_warps=2,
+        )
+        return y.transpose(1, 2)
+
     bs = min(block_s, fused_block(S, block_s))
     P = triton.cdiv(S, bs)
     rows = T * H
     m = torch.empty((rows, P), dtype=torch.float32, device=q.device)
     ls = torch.empty((rows, P), dtype=torch.float32, device=q.device)
     o = torch.empty((rows, P, D), dtype=torch.float32, device=q.device)
-    fp8 = ks is not None and vs is not None
     _gathered_partials_jit[(rows, P)](
         qt,
         kbuf,
@@ -719,11 +951,18 @@ def sdpa_gathered(
         o,
         H,
         S,
-        L,
+        stride_kh,
+        stride_kl,
+        stride_vh,
+        stride_vl,
+        stride_ksh,
+        stride_ksl,
+        stride_vsh,
+        stride_vsl,
         pos_c.stride(0),
         ok_c.stride(0),
         SCALE=float(scale),
-        G=H // KV,
+        G=G,
         D=D,
         BS=bs,
         P=P,
@@ -829,6 +1068,7 @@ _kv_append_jit: ta.Any = None
 _short_conv_jit: ta.Any = None
 _window_partials_jit: ta.Any = None
 _gathered_partials_jit: ta.Any = None
+_gathered_gqa_jit: ta.Any = None
 _partials_merge_jit: ta.Any = None
 _softmax_topk_jit: ta.Any = None
 
@@ -837,7 +1077,8 @@ def ensure_fused_kernels() -> None:
     """Jit the kernels (once); until then nothing here has imported triton or torch."""
 
     global _dense_gemv_jit, _dense_rows_jit, _kv_append_jit
-    global _short_conv_jit, _window_partials_jit, _gathered_partials_jit, _partials_merge_jit, _softmax_topk_jit
+    global _short_conv_jit, _window_partials_jit, _gathered_partials_jit, _gathered_gqa_jit
+    global _partials_merge_jit, _softmax_topk_jit
 
     if _dense_gemv_jit is not None:
         return
@@ -852,7 +1093,21 @@ def ensure_fused_kernels() -> None:
     _window_partials_jit = triton.jit(_window_partials_kernel, do_not_specialize=['T', 'H', 'N', 'L', 'E', 'window'])
     _gathered_partials_jit = triton.jit(
         _gathered_partials_kernel,
-        do_not_specialize=['H', 'S', 'L', 'stride_pt', 'stride_ot'],
+        do_not_specialize=[
+            'H', 'S',
+            'stride_kh', 'stride_kl', 'stride_vh', 'stride_vl',
+            'stride_ksh', 'stride_ksl', 'stride_vsh', 'stride_vsl',
+            'stride_pt', 'stride_ot',
+        ],
+    )
+    _gathered_gqa_jit = triton.jit(
+        _gathered_gqa_kernel,
+        do_not_specialize=[
+            'H', 'S',
+            'stride_kh', 'stride_kl', 'stride_vh', 'stride_vl',
+            'stride_ksh', 'stride_ksl', 'stride_vsh', 'stride_vsl',
+            'stride_pt', 'stride_ot',
+        ],
     )
     _kv_append_jit = triton.jit(
         _kv_append_kernel,

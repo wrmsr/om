@@ -131,10 +131,14 @@ class MtpHead(StepSlabHolder, DraftHead):
 
         ds: list[Array] = []
         hs: list[Array] = []
+        if reserve is not None and state is None and ops.kv_in_place:
+            empty = self.block.state.empty(ops, self.dtype)
+            if self.block.state.capacity(ops, empty) is not None:
+                state = self.block.state.reserve(ops, empty, reserve, reserve_into)
         for s in range(0, T, max(1, chunk)):
             if reserve is not None and state is not None:
                 state = self.block.state.reserve(ops, state, reserve, reserve_into)
-            r_in = self.enter_stem(ops, ops.array(toks[:, s:s + chunk]), hidden[:, s:s + chunk])
+            r_in = self.enter_stem(ops, ops.array(toks[:, s:s + chunk]), ops.transfer(hidden[:, s:s + chunk]))
             r, state = self.block(ops, r_in, pos + s, state)
             d = self.residual.exit(ops, r)
             c = self.carry(r, d)

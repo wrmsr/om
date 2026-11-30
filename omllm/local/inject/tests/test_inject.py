@@ -3,6 +3,7 @@ The injector assembles the same engine `api.generate` assembles by hand: same to
 get their own generation scope; the prefix store is shared across requests; an injector-built Engine serves.
 """
 import json
+import os
 import tempfile
 
 import numpy as np
@@ -12,6 +13,7 @@ from omcore import inject as inj
 
 from ...api import generate
 from ...arch.loading import load_qwen35
+from ...backends.backends import compile_cache_path
 from ...backends.inject import BackendConfig
 from ...backends.inject import OpsExtensionEntry
 from ...backends.inject import ops_extensions_binder
@@ -236,3 +238,35 @@ def test_backend_config_compile_non_torch():
             prefix=PrefixConfig(enabled=False),
         ))
         assert injector[Ops].save_compile_cache() is None
+
+
+def test_compile_cache_path_and_quant_native_propagation():
+    # Single-device resident keeps legacy torch-compile.bin; offloaded or multi-GPU gets a distinct filename
+    base = 'cache_dir'
+    assert compile_cache_path(None, 'cuda:0', (), 'bf16', None) is None
+    assert compile_cache_path(base, 'cuda:0', (), 'bf16', None) == os.path.join(base, 'torch-compile.bin')
+    assert compile_cache_path(base, 'cuda:0', (), 'fp8', None) == os.path.join(base, 'torch-compile.bin')
+    p_1g_off = compile_cache_path(base, 'cuda:0', (), 'fp8', -1.0)
+    p_2g_off = compile_cache_path(base, 'cuda:0', ('cuda:1',), 'fp8', -1.0)
+    p_2g_bf16 = compile_cache_path(base, 'cuda:0', ('cuda:1',), 'bf16', -1.0)
+    assert p_1g_off == os.path.join(base, 'torch-compile-cuda0-offload-fp8.bin')
+    assert p_2g_off == os.path.join(base, 'torch-compile-cuda0-cuda1-offload-fp8.bin')
+    assert len({p_1g_off, p_2g_off, p_2g_bf16, os.path.join(base, 'torch-compile.bin')}) == 4
+
+    # BackendConfig.quant_native wires through DI and propagates to peer TorchOps instances
+    injector = inj.create_injector(bind_local(
+        backend=BackendConfig(backend='torch', device='cpu', quant_native=True),
+        load=LoadConfig(model='unused'),
+        decode=DecodeConfig(capacity=64),
+        spec=SpecConfig(),
+        prefix=PrefixConfig(enabled=False),
+        families=(),
+    ))
+    ops = injector[Ops]
+    assert isinstance(ops, TorchOps)
+    assert ops.quant_native is True
+
+    ops_multi = TorchOps('cpu', peer_devices=('cpu',), quant_native=True)
+    assert ops_multi.quant_native is True and ops_multi._peers[0].quant_native is True  # noqa: SLF001
+    ops_multi.quant_native = False
+    assert ops_multi.quant_native is False and ops_multi._peers[0].quant_native is False  # noqa: SLF001

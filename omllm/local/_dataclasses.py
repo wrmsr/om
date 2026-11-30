@@ -140,7 +140,7 @@ def _process_dataclass__b99ccf73862d53089ea3450a7b262e6f87fd342c():
 
 
 @_register(
-    installer_sha1='ecf0df374071d6308a2744b2fc5ed4a9503196d8',
+    installer_sha1='c8f853c407f820166366b798d01804bd73db2cec',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, False, False, False, False, False, False, False, False, Fal"
@@ -155,15 +155,16 @@ def _process_dataclass__b99ccf73862d53089ea3450a7b262e6f87fd342c():
             "ne), 'instance', 'value', None, False, False, False), (('fused', True, True, None, True, False, False, Non"
             "e), 'instance', 'value', None, False, False, False), (('beam', True, True, None, True, False, False, None)"
             ", 'instance', 'value', None, False, False, False), (('expert_cache_gib', True, True, None, True, False, Fa"
-            "lse, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (Fal"
-            "se,), (False, False, ()), ((),), (), (False,)))"
+            "lse, None), 'instance', 'value', None, False, False, False), (('quant_native', True, True, None, True, Fal"
+            "se, False, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), ()"
+            ", (False,), (False, False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('omllm.local.backends.inject', 'BackendConfig'),
     ),
 )
-def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
+def _process_dataclass__c8f853c407f820166366b798d01804bd73db2cec():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -192,6 +193,8 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
         __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
         __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
         __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
+        __dataclass__init__fields__11__annotation = __dataclass__spec.fields[11].annotation
+        __dataclass__init__fields__11__default = __dataclass__spec.fields[11].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -213,6 +216,7 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
                 fused=self.fused,
                 beam=self.beam,
                 expert_cache_gib=self.expert_cache_gib,
+                quant_native=self.quant_native,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -233,7 +237,8 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
                 self.triton == other.triton and
                 self.fused == other.fused and
                 self.beam == other.beam and
-                self.expert_cache_gib == other.expert_cache_gib
+                self.expert_cache_gib == other.expert_cache_gib and
+                self.quant_native == other.quant_native
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -250,6 +255,7 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
             'fused',
             'beam',
             'expert_cache_gib',
+            'quant_native',
         }
 
         def __setattr__(self, name, value):
@@ -285,6 +291,7 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
                 self.fused,
                 self.beam,
                 self.expert_cache_gib,
+                self.quant_native,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -302,6 +309,7 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
             fused: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
             beam: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
             expert_cache_gib: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            quant_native: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'backend', backend)
             __dataclass__object_setattr(self, 'device', device)
@@ -314,6 +322,7 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
             __dataclass__object_setattr(self, 'fused', fused)
             __dataclass__object_setattr(self, 'beam', beam)
             __dataclass__object_setattr(self, 'expert_cache_gib', expert_cache_gib)
+            __dataclass__object_setattr(self, 'quant_native', quant_native)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -331,6 +340,7 @@ def _process_dataclass__ecf0df374071d6308a2744b2fc5ed4a9503196d8():
             parts.append(f"fused={self.fused!r}")
             parts.append(f"beam={self.beam!r}")
             parts.append(f"expert_cache_gib={self.expert_cache_gib!r}")
+            parts.append(f"quant_native={self.quant_native!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"

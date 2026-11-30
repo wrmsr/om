@@ -219,3 +219,29 @@ class QwenOps(OpsExtension):
         else:
             out, st = self.gated_delta(qn, kn, vt, g, beta, state)
         return self.ops.transpose(out, (0, 2, 1, 3)), st
+
+    # Whether `Ops.sdpa_gathered` runs a fused GPU kernel faster than masked dense SDPA even at medium contexts (4K-32K)
+    qsa_fused_gather: bool = False
+
+    def qsa_scores(
+            self,
+            iq: Array,
+            kb: Array,
+            qpos: Array,
+            ar: Array,
+            ratio: int,
+            scale: float,
+    ) -> tuple[Array, Array]:
+        """
+        QSA block scores `[B, T, nb]` float32 (`sum_h relu(iq_h . kb) * scale`, masked to `-1e30` for incomplete
+        blocks `b >= (qpos + 1) // ratio`) and `ncomp = (qpos + 1) // ratio` (`[T]`).
+        """
+
+        ops = self.ops
+        f32 = ops.dtype('f32')
+        nb = kb.shape[2]
+        s = ops.f32(iq @ ops.transpose(kb, (0, 1, 3, 2)))
+        s = ops.sum(s * ops.cast(s > 0, f32), 1) * scale
+        ncomp = (qpos + 1) // ratio
+        complete = ops.cast(ar[None, :nb] < ncomp[:, None], f32)
+        return s + (1 - complete)[None] * -1e30, ncomp

@@ -42,6 +42,28 @@ def default_backend() -> str:
     return 'torch'
 
 
+def compile_cache_path(
+        cache_dir: str | None,
+        device: str,
+        peer_devices: ta.Sequence[str],
+        kv_dtype: str,
+        expert_cache_gib: float | None,
+) -> str | None:
+    """
+    Path for `torch.compile` cache artifacts under `cache_dir`: keeps `torch-compile.bin` for single-device resident
+    runs (backward-compatible with existing caches), and suffixes multi-GPU / offloaded runs by device topology and KV
+    dtype so e.g. Flash-Next 2-GPU caches never clobber a dense 27B cache in the same directory.
+    """
+
+    if not cache_dir:
+        return None
+    if not peer_devices and expert_cache_gib is None:
+        return os.path.join(cache_dir, 'torch-compile.bin')
+    devs = '-'.join(d.replace(':', '') for d in (device, *peer_devices))
+    off = '-offload' if expert_cache_gib is not None else ''
+    return os.path.join(cache_dir, f'torch-compile-{devs}{off}-{kv_dtype}.bin')
+
+
 def make_ops(
         backend: str | None = None,
         device: str | None = None,
@@ -55,6 +77,7 @@ def make_ops(
         fused: bool | None = None,
         beam: int = 0,
         expert_cache_gib: float | None = None,
+        quant_native: bool = False,
 ) -> Ops:
     backend = backend or default_backend()
 
@@ -86,7 +109,11 @@ def make_ops(
             device = parts[0]
             peer_devices = tuple(parts[1:])
 
-        compile_cache = os.path.join(compile_cache_dir, 'torch-compile.bin') if (compile and compile_cache_dir) else None  # noqa: E501
+        compile_cache = (
+            compile_cache_path(compile_cache_dir, device, peer_devices, kv_dtype, expert_cache_gib)
+            if compile else
+            None
+        )
         return TorchOps(
             device,
             capture_mode=capture_mode,
@@ -98,6 +125,7 @@ def make_ops(
             fused=fused,
             expert_cache_gib=expert_cache_gib,
             peer_devices=peer_devices,
+            quant_native=quant_native,
         )
 
     if kv_dtype != 'bf16':

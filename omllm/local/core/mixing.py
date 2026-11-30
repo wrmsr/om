@@ -89,6 +89,11 @@ class StateLayout(lang.Abstract):
 
         raise NotImplementedError
 
+    def needs_commit(self) -> bool:
+        """Whether `commit(..., stacked=True)` performs device work (False for KV-only layouts that return state)."""
+
+        return True
+
     @abc.abstractmethod
     def commit(self, ops: Ops, state: tuple[Array, ...], n: Array, stacked: bool) -> tuple[Array, ...]:
         """
@@ -146,6 +151,9 @@ class EmptyStateLayout(StateLayout):
 
     def export(self, ops: Ops, state: tuple[Array, ...], seq_len: int) -> tuple[Array, ...]:
         return ()
+
+    def needs_commit(self) -> bool:
+        return False
 
     def commit(self, ops: Ops, state: tuple[Array, ...], n: Array, stacked: bool) -> tuple[Array, ...]:
         return ()
@@ -206,6 +214,9 @@ class CompositeStateLayout(StateLayout):
 
     def export(self, ops: Ops, state: tuple[Array, ...], seq_len: int) -> tuple[Array, ...]:
         return tuple(a for p, s in zip(self._parts, self._split(ops, state)) for a in p.export(ops, s, seq_len))
+
+    def needs_commit(self) -> bool:
+        return any(p.needs_commit() for p in self._parts)
 
     def commit(self, ops: Ops, state: tuple[Array, ...], n: Array, stacked: bool) -> tuple[Array, ...]:
         return tuple(a for p, s in zip(self._parts, self._split(ops, state)) for a in p.commit(ops, s, n, stacked))

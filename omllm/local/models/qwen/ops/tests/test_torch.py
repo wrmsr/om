@@ -88,3 +88,42 @@ def test_gdn_step_kernel():
         full_o, full_s = gdn_step(q, k, v, a, b, A, dt, S0, False)
         assert torch.equal(torch.cat([o1, o2], 1), full_o) and torch.equal(s2, full_s), T
     print(f'fused DeltaNet recurrence matches float64 over {runs} tokens; split runs are bitwise the whole')
+
+
+@triton_modes('interpret', 'compiled')
+def test_qsa_scores_kernel():
+    """
+    Fused QSA block scoring (`torchkernels.qsa_scores`: decode T < 16 and prefill T >= 16, skipping incomplete tail
+    tiles) against the composed `QwenOps.qsa_scores` reference in float32 and (on CUDA) bfloat16.
+    """
+
+    import math
+
+    from .....backends.torch import TorchOps
+    from ..torchkernels import qsa_scores
+
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    ops_ref = TorchOps(device, triton=False)
+    torch.manual_seed(7)
+    IH, D, ratio = 4, 32, 4
+    scale = 1.0 / math.sqrt(D)
+    nb = 150
+    L = nb * ratio
+    ar = torch.arange(L, dtype=torch.int32, device=device)
+
+    dtypes = (torch.float32, torch.bfloat16) if device == 'cuda' else (torch.float32,)
+    t_list = (1, 5, 16, 70) if device == 'cuda' else (1, 16)
+    for dt in dtypes:
+        for T in t_list:
+            iq = torch.randn(1, IH, T, D, dtype=dt, device=device)
+            kb = torch.randn(1, 1, nb, D, dtype=dt, device=device)
+            # Place queries partway through the buffer so both active and skipped-tail tiles are exercised
+            qpos = torch.arange(T, dtype=torch.int32, device=device) + 250
+            rs, rn = qwen_ops(ops_ref).qsa_scores(iq, kb, qpos, ar, ratio, scale)
+            fs, fn = qsa_scores(iq, kb, qpos, ratio, scale)
+            assert torch.equal(fn, rn) and fs.shape == rs.shape
+            valid = rs > -1e29
+            assert torch.equal(fs > -1e29, valid)
+            tol = 1e-4 if dt == torch.float32 else 5e-2
+            err = float((fs[valid] - rs[valid]).abs().max().item())
+            assert err < tol, (dt, T, err)

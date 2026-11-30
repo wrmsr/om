@@ -450,6 +450,9 @@ class Decoder(TargetDecoder):
                 out: list[Array] = []
                 n_by_ops: dict[int, Array] = {id(ops): n}
                 for (o, k), layout, l_ops in layouts:
+                    if not layout.needs_commit():
+                        out.extend(arrays[o:o + k])
+                        continue
                     n_l = n_by_ops.get(id(l_ops))
                     if n_l is None:
                         n_l = n_by_ops[id(l_ops)] = l_ops.transfer(n)

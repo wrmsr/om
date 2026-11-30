@@ -29,6 +29,7 @@ from ....core.mixing import StepContext
 from ....ops.base import Array
 from ....ops.base import Ops
 from ....ops.base import Weight
+from ..ops.backends import qwen_ops
 from .attention import Attention
 from .config import Qwen4ExpConfig
 
@@ -43,32 +44,70 @@ else:
 
 
 class IndexedKvStateLayout(StateLayout):
-    """The KV state followed by the indexer's raw keys, [B, 1, L, head_dim]: laid out, padded and sliced like a KV."""
+    """
+    The KV state followed by the indexer's raw keys (`[B, 1, L, head_dim]`) and cached rotated block keys
+    (`[B, 1, L // ratio, head_dim]`): laid out, padded, reserved, and sliced together so static decode updates only the
+    blocks touched by each step in O(1) instead of recomputing all block keys over the full context.
+    """
 
-    def __init__(self, kv: KvStateLayout, head_dim: int) -> None:
+    def __init__(self, kv: KvStateLayout, head_dim: int, ratio: int) -> None:
         super().__init__()
 
         self._kv = kv
         self._head_dim = head_dim
+        self._ratio = ratio
 
     def arity(self, ops: Ops) -> int:
-        return self._kv.arity(ops) + 1
+        return self._kv.arity(ops) + 2
 
     def empty(self, ops: Ops, dtype: ta.Any) -> tuple[Array, ...]:
-        return (*self._kv.empty(ops, dtype), ops.zeros((1, 1, 0, self._head_dim), dtype))
+        return (
+            *self._kv.empty(ops, dtype),
+            ops.zeros((1, 1, 0, self._head_dim), dtype),
+            ops.zeros((1, 1, 0, self._head_dim), dtype),
+        )
 
     def adapt(self, ops: Ops, state: tuple[Array, ...], dtype: ta.Any) -> tuple[Array, ...]:
-        return (*self._kv.adapt(ops, state[:-1], dtype), state[-1])
+        return (*self._kv.adapt(ops, state[:-2], dtype), state[-2], state[-1])
+
+    @staticmethod
+    def _pad_buf(ops: Ops, buf: Array, target: int) -> Array:
+        n = buf.shape[2]
+        if n < target:
+            B, H, _, D = buf.shape
+            return ops.concat([buf, ops.zeros((B, H, target - n, D), buf.dtype)], 2)
+        if n > target:
+            return ops.copy(buf[:, :, :target])
+        return buf
+
+    @staticmethod
+    def _reserve_buf(ops: Ops, buf: Array, target: int, into: Array | None) -> Array:
+        n = buf.shape[2]
+        if (
+                into is not None and
+                into.shape[2] == target and
+                into.dtype == buf.dtype and
+                into.shape[:2] == buf.shape[:2] and
+                into.shape[3:] == buf.shape[3:]
+        ):
+            if n:
+                ops.assign(into[:, :, :n], buf)
+            return into
+        if n >= target:
+            return buf
+        B, H, _, D = buf.shape
+        out = ops.zeros((B, H, target, D), buf.dtype)
+        if n:
+            ops.assign(out[:, :, :n], buf)
+        return out
 
     def pad(self, ops: Ops, state: tuple[Array, ...], capacity: int) -> tuple[Array, ...]:
-        keys = state[-1]
-        n = keys.shape[2]
-        if n < capacity:
-            B, H, _, D = keys.shape
-            keys = ops.concat([keys, ops.zeros((B, H, capacity - n, D), keys.dtype)], 2)
-        elif n > capacity:
-            keys = ops.copy(keys[:, :, :capacity])
-        return (*self._kv.pad(ops, state[:-1], capacity), keys)
+        nb = capacity // self._ratio
+        return (
+            *self._kv.pad(ops, state[:-2], capacity),
+            self._pad_buf(ops, state[-2], capacity),
+            self._pad_buf(ops, state[-1], nb),
+        )
 
     def reserve(
             self,
@@ -79,37 +118,32 @@ class IndexedKvStateLayout(StateLayout):
     ) -> tuple[Array, ...]:
         if not ops.kv_in_place:
             return state
-        kv_into = None if into is None else tuple(into[:-1])
-        k_into = None if into is None else into[-1]
-        keys = state[-1]
-        n = keys.shape[2]
-        if (
-                k_into is not None and
-                k_into.shape[2] == capacity and
-                k_into.dtype == keys.dtype and
-                k_into.shape[:2] == keys.shape[:2] and
-                k_into.shape[3:] == keys.shape[3:]
-        ):
-            if n:
-                ops.assign(k_into[:, :, :n], keys)
-            keys_out = k_into
-        elif n >= capacity:
-            keys_out = keys
-        else:
-            B, H, _, D = keys.shape
-            keys_out = ops.zeros((B, H, capacity, D), keys.dtype)
-            if n:
-                ops.assign(keys_out[:, :, :n], keys)
-        return (*self._kv.reserve(ops, state[:-1], capacity, kv_into), keys_out)
+        kv_into = None if into is None else tuple(into[:-2])
+        k_into = None if into is None else into[-2]
+        bk_into = None if into is None else into[-1]
+        nb = capacity // self._ratio
+        return (
+            *self._kv.reserve(ops, state[:-2], capacity, kv_into),
+            self._reserve_buf(ops, state[-2], capacity, k_into),
+            self._reserve_buf(ops, state[-1], nb, bk_into),
+        )
 
     def export(self, ops: Ops, state: tuple[Array, ...], seq_len: int) -> tuple[Array, ...]:
-        return (*self._kv.export(ops, state[:-1], seq_len), ops.copy(state[-1][:, :, :seq_len]))
+        nb = seq_len // self._ratio
+        return (
+            *self._kv.export(ops, state[:-2], seq_len),
+            ops.copy(state[-2][:, :, :seq_len]),
+            ops.copy(state[-1][:, :, :nb]),
+        )
+
+    def needs_commit(self) -> bool:
+        return False
 
     def commit(self, ops: Ops, state: tuple[Array, ...], n: Array, stacked: bool) -> tuple[Array, ...]:
         return state  # (positions past the commit are rewritten before anything reads them, as for the KV)
 
     def capacity(self, ops: Ops, state: tuple[Array, ...]) -> int | None:
-        return self._kv.capacity(ops, state[:-1])
+        return self._kv.capacity(ops, state[:-2])
 
 
 class IndexedAttention(Attention):
@@ -118,7 +152,7 @@ class IndexedAttention(Attention):
     def __init__(self, cfg: Qwen4ExpConfig, p: dict[str, Weight], indexer: dict[str, Weight]) -> None:
         super().__init__(cfg, p)
 
-        self._state = IndexedKvStateLayout(self._kv_state, cfg.indexer_head_dim)
+        self._state = IndexedKvStateLayout(self._kv_state, cfg.indexer_head_dim, cfg.indexer_compress_ratio)
         self.w_index = indexer['index_qk_proj']  # [(heads + 1) * head_dim, hidden]
         self.iq_norm = indexer['q_layernorm']
         self.ik_norm = indexer['k_layernorm']
@@ -155,15 +189,7 @@ class IndexedAttention(Attention):
         not seen completely -- and how many complete blocks each query sees, [T].
         """
 
-        f32 = ops.dtype('f32')
-        nb = kb.shape[2]
-
-        s = ops.f32(iq @ ops.transpose(kb, (0, 1, 3, 2)))  # [B, heads, T, nb]
-        s = ops.sum(s * ops.cast(s > 0, f32), 1) / math.sqrt(self.head_dim)  # [B, T, nb]
-
-        ncomp = (qpos + 1) // self.ratio  # [T]
-        complete = ops.cast(ar[None, :nb] < ncomp[:, None], f32)  # [T, nb]
-        return s + (1 - complete)[None] * -1e30, ncomp
+        return qwen_ops(ops).qsa_scores(iq, kb, qpos, ar, self.ratio, 1.0 / math.sqrt(self.head_dim))
 
     def _keep(self, ops: Ops, iq: Array, kb: Array, qpos: Array, ar: Array) -> Array:
         """
@@ -201,11 +227,13 @@ class IndexedAttention(Attention):
         k = ops.rope_with(k, cos, sin)
         iq, ik = self._index(ops, x, cos, sin)
 
-        kv_state, kv, past = extend_kv(ops, None if state is None else tuple(state[:-1]), pos, k, v)
+        kv_state, kv, past = extend_kv(ops, None if state is None else tuple(state[:-2]), pos, k, v)
         if state is None:
             keys_state = keys = ik
+            prev_bk = None
         else:
-            prev_keys = state[-1]
+            prev_keys = state[-2]
+            prev_bk = state[-1]
             if ops.kv_in_place and prev_keys.shape[2] >= pos + T:
                 ops.assign(prev_keys[:, :, pos:pos + T], ik)
                 keys_state = prev_keys
@@ -216,16 +244,53 @@ class IndexedAttention(Attention):
                 keys_state = keys = ops.concat([prev_keys, ik], 2)
 
         L = past + T
-        if L // self.ratio <= self.topk:
+        r = self.ratio
+        prev_nb = past // r
+        nb = L // r
+        n_new = nb - prev_nb
+        if n_new > 0:
+            new_raw = keys[:, :, prev_nb * r:nb * r]
+            cos_b, sin_b = block_start_tables(ops, c, n_new, q.dtype, start=prev_nb)
+            new_kb = self._block_keys(ops, new_raw, n_new, cos_b, sin_b)
+        else:
+            new_kb = None
+
+        if prev_bk is None:
+            bk_state = kb = new_kb if new_kb is not None else ops.zeros((x.shape[0], 1, 0, self.head_dim), ik.dtype)
+        elif ops.kv_in_place and prev_bk.shape[2] >= nb:
+            if new_kb is not None:
+                ops.assign(prev_bk[:, :, prev_nb:nb], new_kb)
+            bk_state = prev_bk
+            kb = bk_state[:, :, :nb]
+        else:
+            base = prev_bk[:, :, :prev_nb] if prev_bk.shape[2] > prev_nb else prev_bk
+            bk_state = kb = ops.concat([base, new_kb], 2) if new_kb is not None else base
+
+        if nb <= self.topk:
             # every complete block is selected for every query: dense attention, exactly
             o = ops.sdpa_state(q, kv, self.scale, past)
         else:
-            nb = L // self.ratio
-            kb = self._block_keys(ops, keys, nb, *block_start_tables(ops, c, nb, q.dtype))
             ar = ops.arange(L)
-            if L <= 32768:
-                # Tiled masked SDPA keeps mask memory bounded (~<= 16 MiB) while reading K/V directly from cache on
-                # Tensor Cores (~10-16x faster than per-query gathered copies at 4K-32K contexts).
+            if x.shape[0] == 1 and (qwen_ops(ops).qsa_fused_gather or L > 32768):
+                # Fused GQA-grouped gathered SDPA reads only each query's `budget + ratio` selected keys directly from
+                # the KV cache (BF16 or FP8, zero dense dequantize, zero [T, L] mask): 2-9x faster than masked SDPA
+                # across 4K-262K contexts while keeping the [1, tile, nb] score buffer bounded <= ~64 MiB.
+                tile = max(16, min(T, 512, (1 << 24) // max(1, nb)))
+                parts = [
+                    self._gathered(
+                        ops,
+                        q[:, :, a:min(a + tile, T)],
+                        iq[:, :, a:min(a + tile, T)],
+                        kb,
+                        ops.arange(min(a + tile, T) - a) + (past + a),
+                        kv,
+                        ar,
+                    )
+                    for a in range(0, T, tile)
+                ]
+                o = parts[0] if len(parts) == 1 else ops.concat(parts, 2)
+            elif L <= 32768:
+                # Non-fused backends or B > 1: tiled masked SDPA keeps mask memory bounded (~<= 16 MiB).
                 kd, vd = ops.kv_dense(kv, q.dtype)
                 tile = max(64, min(T, 512))
                 parts = [
@@ -245,33 +310,15 @@ class IndexedAttention(Attention):
                     for a in range(0, T, tile)
                 ]
                 o = parts[0] if len(parts) == 1 else ops.concat(parts, 2)
-            elif x.shape[0] == 1:
-                # Ultra-long contexts (>32K): gather only each query's `budget + ratio` selected keys so compute stays
-                # O(T * budget) instead of O(T * L).
-                sel_len = min(self.topk, nb) * self.ratio + self.ratio
-                tile = max(1, min(T, (1 << 20) // max(1, sel_len * c.num_heads)))
-                parts = [
-                    self._gathered(
-                        ops,
-                        q[:, :, a:min(a + tile, T)],
-                        iq[:, :, a:min(a + tile, T)],
-                        kb,
-                        ops.arange(min(a + tile, T) - a) + (past + a),
-                        kv,
-                        ar,
-                    )
-                    for a in range(0, T, tile)
-                ]
-                o = parts[0] if len(parts) == 1 else ops.concat(parts, 2)
             else:
                 keep = self._keep(ops, iq, kb, ops.arange(T) + past, ar)
                 kd, vd = ops.kv_dense(kv, q.dtype)
                 o = ops.sdpa_masked(q, kd, vd, self.scale, keep)
 
-        return self._out(ops, o, gate), (*kv_state, keys_state)
+        return self._out(ops, o, gate), (*kv_state, keys_state, bk_state)
 
     def step(self, ops: Ops, x: Array, ctx: StepContext, state: ta.Any) -> tuple[Array, ta.Any]:
-        """Against capacity-sized buffers; the selection always (see the module docstring). Needs ctx's full tables."""
+        """Against capacity-sized buffers; incrementally updates only touched block keys in O(1) per step."""
 
         if ctx.cos_tab is None or ctx.sin_tab is None:
             raise ValueError('QSA in a static step needs the full rope tables in its StepContext')
@@ -282,27 +329,43 @@ class IndexedAttention(Attention):
         k = ops.rope_with(k, ctx.cos, ctx.sin)
         iq, ik = self._index(ops, x, ctx.cos, ctx.sin)
 
-        kv = ops.kv_write_tokens(tuple(state[:-1]), ctx.pos, k, v)
-        keys = state[-1]
+        kv = ops.kv_write_tokens(tuple(state[:-2]), ctx.pos, k, v)
+        keys = state[-2]
+        block_keys = state[-1]
         for i in range(T):
             keys = ops.kv_write(keys, ctx.pos + i, ik[:, :, i:i + 1])
 
         L = keys.shape[2]
-        nb = L // self.ratio
+        r = self.ratio
+        nb = L // r
+        if nb > 0:
+            # Update only the 1..n_upd blocks overlapping pos..pos+T-1 (fixed static shape, zero graph breaks,
+            # O(1) work per step regardless of context length). Incomplete tail blocks are masked out by `_scores`
+            # until their final token is written and recomputes them.
+            b0 = ctx.pos // r
+            n_upd = (T + r - 2) // r + 1
+            b_raw = ops.reshape(b0, (1,)) + ctx.ar[:n_upd]
+            in_bounds = ops.cast(b_raw < nb, b_raw.dtype)
+            b_idx = b_raw * in_bounds + ctx.ar[nb - 1:nb] * (1 - in_bounds)
+            tok_idx = ops.reshape(b_idx[:, None] * r + ctx.ar[:r][None, :], (n_upd * r,))
+            upd_raw = keys[:, :, tok_idx]
+            starts = b_idx * r
+            upd_kb = self._block_keys(ops, upd_raw, n_upd, ctx.cos_tab[starts], ctx.sin_tab[starts])
+            for j in range(n_upd):
+                block_keys = ops.kv_write(block_keys, b_idx[j], upd_kb[:, :, j:j + 1])
+
         if nb <= self.topk:
             # Every complete block in the buffer fits inside the top-k budget: QSA is identical to causal attention
-            # over 0..qpos (avoids recomputing all block keys and gathering `budget + ratio` KV rows every step).
+            # over 0..qpos (avoids scoring and gathering `budget + ratio` KV rows every step).
             if ctx.bucket and ctx.bucket < ops.kv_len(kv):
                 o = ops.sdpa_static_state(q, ops.kv_window(kv, ctx.bucket), ctx.pos, ctx.ar[:ctx.bucket], self.scale)
             else:
                 o = ops.sdpa_static_state(q, kv, ctx.pos, ctx.ar, self.scale)
         else:
-            starts = ctx.ar[:nb] * self.ratio
-            kb = self._block_keys(ops, keys, nb, ctx.cos_tab[starts], ctx.sin_tab[starts])
             qpos = ops.reshape(ctx.pos, (1,)) + ctx.ar[:T]
-            o = self._gathered(ops, q, iq, kb, qpos, kv, ctx.ar)
+            o = self._gathered(ops, q, iq, block_keys, qpos, kv, ctx.ar)
 
-        return self._out(ops, o, gate), (*kv, keys)
+        return self._out(ops, o, gate), (*kv, keys, block_keys)
 
     def _gathered(self, ops: Ops, q: Array, iq: Array, kb: Array, qpos: Array, kv: ta.Any, ar: Array) -> Array:
         """
@@ -334,9 +397,15 @@ class IndexedAttention(Attention):
         return ops.sdpa_gathered(q, kv, pos, ok, self.scale)
 
 
-def block_start_tables(ops: Ops, cfg: Qwen4ExpConfig, nb: int, dtype: ta.Any) -> tuple[Array, Array]:
-    """(cos, sin) rows at positions 0, ratio, 2 ratio, ... (nb of them)."""
+def block_start_tables(
+        ops: Ops,
+        cfg: Qwen4ExpConfig,
+        nb: int,
+        dtype: ta.Any,
+        start: int = 0,
+) -> tuple[Array, Array]:
+    """(cos, sin) rows at block-start positions start*ratio, (start+1)*ratio, ... (nb of them)."""
 
     r = cfg.indexer_compress_ratio
-    cos_np, sin_np = ops.rope_tables(0, nb * r, cfg.rope_dim, cfg.rope_theta)
+    cos_np, sin_np = ops.rope_tables(start * r, nb * r, cfg.rope_dim, cfg.rope_theta)
     return ops.array(np.ascontiguousarray(cos_np[::r]), dtype), ops.array(np.ascontiguousarray(sin_np[::r]), dtype)

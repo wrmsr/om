@@ -3,6 +3,7 @@
 from omcore import check
 
 from ....backends.torch import TorchOps
+from ....backends.torch_fused import is_pow2
 from ....ops.base import Ops
 from . import torchkernels
 from .base import QwenOps
@@ -19,6 +20,7 @@ class TorchQwenOps(QwenOps):
 
         self.gdn_block_dv = 16  # the fused step's value-dim slice per program (a state tile [dk, block_dv] float32)
         self.gdn_num_warps = 1
+        self.qsa_fused_gather = bool(self._torch.fused)
 
         # the Triton kernel runs the recurrence for any number of tokens, so the model's fused path (`gdn_step`)
         # serves prefill chunks too; without it, only the few tokens of a decode / verify step (the composed step)
@@ -71,3 +73,16 @@ class TorchQwenOps(QwenOps):
             all_states,
             eps,
         )
+
+    def qsa_scores(self, iq, kb, qpos, ar, ratio, scale):
+        if (
+                self._torch.fused and
+                iq.is_cuda and
+                iq.shape[0] == 1 and
+                kb.shape[1] == 1 and
+                iq.shape[1] <= 16 and
+                iq.shape[-1] >= 16 and
+                is_pow2(iq.shape[-1])
+        ):
+            return torchkernels.qsa_scores(iq, kb, qpos, ratio, scale)
+        return super().qsa_scores(iq, kb, qpos, ar, ratio, scale)

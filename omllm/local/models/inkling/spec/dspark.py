@@ -177,7 +177,7 @@ class DsparkDraftSource(DraftSource):
         for a in range(0, R, self.START_ROWS):
             b = min(a + self.START_ROWS, R)
             cos, sin = d.rope_rows(start + a, b - a)
-            for i, kv in enumerate(d.remember(d.taps(hidden[:, a:b]), cos, sin)):
+            for i, kv in enumerate(d.remember(d.taps(ops.transfer(hidden[:, a:b])), cos, sin)):
                 chunks[i].append(kv)
 
         # ... in buffers of the target's capacity: the last generation's, when it left them, and then its captured
@@ -207,7 +207,7 @@ class DsparkDraftSource(DraftSource):
             weakref.finalize(self, d.put_slab, self._leaves).atexit = False
 
         # (a copy: a view would hold every prompt position's hidden output until the first commit)
-        self._last = ops.copy(hidden[:, -1:])
+        self._last = ops.copy(ops.transfer(hidden[:, -1:]))
 
     def _bucket(self, n: int) -> int:
         """The memory positions scored by a layer that sees all of them, for a block ending below n: a power of two."""

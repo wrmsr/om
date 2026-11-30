@@ -248,6 +248,11 @@ class TensorSource:
     def has(self, name: str) -> bool:
         return name in set(self.names())
 
+    def shape(self, name: str) -> tuple[int, ...] | None:
+        """Tensor shape from file headers without reading tensor data, or None if unknown."""
+
+        return None
+
 
 def find_hf_checkpoint(p: str | os.PathLike[str]) -> str:
     """
