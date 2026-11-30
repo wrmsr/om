@@ -42,7 +42,7 @@ mypy==2.4.1
 astpretty==3.0.0
 
 gprof2dot==2025.4.14
-guppy3==3.2.0  # @om-venv !14t !14dt !15 !15t  # TODO: abandoned?
+guppy3==3.2.0  # @om-venv !14t !14dt !15t
 objgraph==3.7.0
 memray==1.21.0
 
@@ -140,7 +140,7 @@ pyzmq==27.3.0
 datasets==5.2.0
 
 transformers==5.24.1
-sentence-transformers==6.3.0  # @om-venv !15 !15t
+sentence-transformers==6.3.0  # @om-venv !15t
 
 sentencepiece==0.2.3
 tiktoken==0.14.0
@@ -162,7 +162,7 @@ pynacl==1.6.2
 bcrypt==5.0.0  # @om-venv !15t
 
 mlx==0.32.5; sys_platform == "darwin"
-mlx-lm==0.32.2; sys_platform == "darwin"  # @om-venv !14t !14dt !15 !15t
+mlx-lm==0.32.2; sys_platform == "darwin"  # @om-venv !14t !14dt !15t
 
 apsw==3.54.1.0
 
@@ -172,11 +172,11 @@ omegaconf==2.4.0
 
 pillow==13.0.0
 
-# peft==0.21.2  # @om-venv !15 !15t
-# accelerate==1.15.0 "linux"  # @omlish-venv !15 !15t
+# peft==0.21.2  # @om-venv !15t
+# accelerate==1.15.0 "linux"  # @omlish-venv !15t
 # # causal-conv1d==1.7.0; sys_platform == "linux"  # @omlish-venv !15 !15t
 
-bitsandbytes==0.50.2  # @om-venv !15 !15t
+bitsandbytes==0.50.2  # @om-venv !15t
 
 regex==2026.11.25
 
