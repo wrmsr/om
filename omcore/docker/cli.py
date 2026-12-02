@@ -101,7 +101,12 @@ def has_cli() -> bool:
         return False
 
     try:
-        proc = subprocess.run(['docker', '--version'])  # noqa
+        proc = subprocess.run(
+            ['docker', '--version'],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     except (FileNotFoundError, subprocess.CalledProcessError):
         return False
     else:
