@@ -4,7 +4,7 @@ import sys
 ##
 
 
-REQUIRED_PYTHON_VERSION = (3, 14)
+REQUIRED_PYTHON_VERSION = (3, 15)
 
 
 def check_runtime_version() -> None:

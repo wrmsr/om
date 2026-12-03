@@ -35,6 +35,9 @@ use_uv = true
 [tool.om.pyproject.venvs.default]
 alias_for = '15'
 
+[tool.om.pyproject.venvs.ft]
+alias_for = '15t'
+
 [tool.om.pyproject.venvs.debug]
 alias_for = '15d'
 

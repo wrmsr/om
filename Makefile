@@ -312,7 +312,7 @@ precheck: venv
 
 BUILD_ALL_VENVS=\
 	default \
-	15t \
+	ft \
 
 .PHONY: build-all
 build-all:
@@ -540,7 +540,7 @@ test-debug:
 
 .PHONY: venvs
 venvs:
-	${SYSTEM_PYTHON} -m omdev.doall -e VENV=default -e VENV=15t -e VENV=8 -- ${MAKE} venv
+	${SYSTEM_PYTHON} -m omdev.doall -e VENV=default -e VENV=ft -e VENV=8 -- ${MAKE} venv
 
 ### Docker
 
