@@ -13,7 +13,7 @@ urls = {source = 'https://github.com/wrmsr/om'}
 license = 'BSD-3-Clause'
 readme = 'README.md'
 requires-python = '>=3.15'
-version = '0.0.76'
+version = '0.0.77'
 classifiers = [
     'Intended Audience :: Developers',
     'Operating System :: OS Independent',
@@ -23,15 +23,15 @@ classifiers = [
 ]
 description = 'omxtra'
 dependencies = [
-    'omcore == 0.0.76',
+    'omcore == 0.0.77',
 ]
 
 [project.optional-dependencies]
 omdev = [
-    'omdev == 0.0.76',
+    'omdev == 0.0.77',
 ]
 ominfra = [
-    'ominfra == 0.0.76',
+    'ominfra == 0.0.77',
 ]
 ssh = [
     'asyncssh ~= 2.24',
@@ -45,8 +45,8 @@ zmq = [
     'pyzmq ~= 27.3',
 ]
 all = [
-    'omdev == 0.0.76',
-    'ominfra == 0.0.76',
+    'omdev == 0.0.77',
+    'ominfra == 0.0.77',
     'asyncssh ~= 2.24',
     'paramiko ~= 5.1',
     'mwparserfromhell ~= 0.7',
