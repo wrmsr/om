@@ -312,8 +312,6 @@ precheck: venv
 
 BUILD_ALL_VENVS=\
 	default \
-	14t \
-	15 \
 	15t \
 
 .PHONY: build-all
@@ -390,7 +388,7 @@ pre-commit:
 PYTEST_OPTS=
 
 .PHONY: test-all
-test-all: test test-docker test-14t test-lite
+test-all: test test-docker test-15t test-lite
 
 .PHONY: test
 test:
@@ -411,49 +409,37 @@ test:
 
 # all
 .PHONY: venv-all
-venv-all: venv venv-14d venv-14t venv-lite
+venv-all: venv venv-15d venv-15t venv-lite
 
-# 14d
+# 15d
 
-.PHONY: venv-14d
-venv-14d:
-	${PYPROJECT} venv 14d exe
+.PHONY: venv-15d
+venv-15d:
+	${PYPROJECT} venv 15d exe
 
-.PHONY: test-14d
-test-14d:
-	${PYPROJECT} venv 14d test -- ${PYTEST_OPTS} --ignore=omcore/sql
-
-# 14t
-
-.PHONY: venv-14t
-venv-14t:
-	${PYPROJECT} venv 14t exe
-
-.PHONY: test-14t
-test-14t:
-	VENV=14t ${MAKE} test
-
-# 14dt
-
-.PHONY: venv-14dt
-venv-14dt:
-	${PYPROJECT} venv 14dt exe
-
-.PHONY: test-14dt
-test-14dt:
-	${PYPROJECT} venv 14dt test -- ${PYTEST_OPTS} --ignore=omcore/sql
-
-# 15
-
-.PHONY: venv-15
-venv-15:
-	${PYPROJECT} venv 15 exe
+.PHONY: test-15d
+test-15d:
+	${PYPROJECT} venv 15d test -- ${PYTEST_OPTS} --ignore=omcore/sql
 
 # 15t
 
 .PHONY: venv-15t
 venv-15t:
 	${PYPROJECT} venv 15t exe
+
+.PHONY: test-15t
+test-15t:
+	VENV=15t ${MAKE} test
+
+# 15dt
+
+.PHONY: venv-15dt
+venv-15dt:
+	${PYPROJECT} venv 15dt exe
+
+.PHONY: test-15dt
+test-15dt:
+	${PYPROJECT} venv 15dt test -- ${PYTEST_OPTS} --ignore=omcore/sql
 
 # 8
 
@@ -554,7 +540,7 @@ test-debug:
 
 .PHONY: venvs
 venvs:
-	${SYSTEM_PYTHON} -m omdev.doall -e VENV=default -e VENV=14t -e VENV=8 -- ${MAKE} venv
+	${SYSTEM_PYTHON} -m omdev.doall -e VENV=default -e VENV=15t -e VENV=8 -- ${MAKE} venv
 
 ### Docker
 
@@ -613,8 +599,8 @@ DOCKER_WHEEL_ARCHS?=\
 	arm64 \
 
 DOCKER_WHEEL_PYTHONS?=\
-	cp314-cp314 \
-	cp314-cp314t \
+	cp315-cp315 \
+	cp315-cp315t \
 
 # FIXME: pyproject ugh
 DOCKER_WHEEL_PKGS?=\
@@ -703,8 +689,8 @@ MACOSX_DEPLOYMENT_TARGET=26.0
 .PHONY: package
 package: gen check
 	${MAKE} clean-package
-	VENV=14 ${MAKE} _package
-	VENV=14t ${MAKE} _package
+	VENV=15 ${MAKE} _package
+	VENV=15t ${MAKE} _package
 	${MAKE} docker-build-wheels
 
 .PHONY: _package
