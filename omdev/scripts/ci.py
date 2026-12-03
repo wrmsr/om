@@ -91,7 +91,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '1e8c25e16d0d7f05aa55f2d115649fa10f619044'
+__om_amalg_sha1__ = '28ba838c7264bf60077805712865aa70a320272c'
 
 
 def __om_amalg__():  # noqa
@@ -143,10 +143,10 @@ def __om_amalg__():  # noqa
             dict(sha1='4b0061643d8b8818651695761faf4c19459a6421', mod='omcore.io.pipelines.core', path='../../omcore/io/pipelines/core.py'),  # noqa
             dict(sha1='b076ec9bfd9618c4a9fc9b55a8282066e8ade799', mod='omcore.io.pipelines.yielding', path='../../omcore/io/pipelines/yielding.py'),  # noqa
             dict(sha1='b4bb4d4128321c01c58f01bf20397731509e5927', mod='omcore.io.streambufs.types', path='../../omcore/io/streambufs/types.py'),  # noqa
+            dict(sha1='39367eae139fd6fd23fc51edb926ffdee859b981', mod='omcore.lite.debug', path='../../omcore/lite/debug.py'),  # noqa
             dict(sha1='01124e62093ebd4078602f16df0ec04cb724a612', mod='omcore.lite.json', path='../../omcore/lite/json.py'),  # noqa
             dict(sha1='9b3f4ff802344313147f412f8f028922afc52b2f', mod='omcore.lite.marshal', path='../../omcore/lite/marshal.py'),  # noqa
             dict(sha1='627d486a678e9dd2dfdba3acfc015a5aa026f95f', mod='omcore.lite.maybes', path='../../omcore/lite/maybes.py'),  # noqa
-            dict(sha1='2e752a27ae2bf89b1bb79b4a2da522a3ec360c70', mod='omcore.lite.runtime', path='../../omcore/lite/runtime.py'),  # noqa
             dict(sha1='f534acc131c6506d485f4d29e9597dfd3f0fb072', mod='omcore.lite.timeouts', path='../../omcore/lite/timeouts.py'),  # noqa
             dict(sha1='c6a4599ad727fbee7c3d8eb1bce80846f8106079', mod='omcore.logs.infos', path='../../omcore/logs/infos.py'),  # noqa
             dict(sha1='38429b7e804533da9a1dd356cf563ac4cff82aa2', mod='omcore.logs.metrics.base', path='../../omcore/logs/metrics/base.py'),  # noqa
@@ -182,7 +182,7 @@ def __om_amalg__():  # noqa
             dict(sha1='0db09b2095b8ee3b4eb401750f88ea75d3071ab9', mod='omcore.sockets.handlers.ssl', path='../../omcore/sockets/handlers/ssl.py'),  # noqa
             dict(sha1='511b07f34fb198371c3fcc86c428198816d3044b', mod='omcore.sockets.handlers.threading', path='../../omcore/sockets/handlers/threading.py'),  # noqa
             dict(sha1='425596d73f3b5cbe1ab936718c77e39a88283350', mod='omcore.subprocesses.run', path='../../omcore/subprocesses/run.py'),  # noqa
-            dict(sha1='12d94dc2357951cd0fed1c50a46817d30d628927', mod='omcore.subprocesses.wrap', path='../../omcore/subprocesses/wrap.py'),  # noqa
+            dict(sha1='1333311c9387bfdb8e210f2e4a6d62c733ad6269', mod='omcore.subprocesses.wrap', path='../../omcore/subprocesses/wrap.py'),  # noqa
             dict(sha1='ce67eead8f86eb09dd8f5fd6056ea126401fd60d', mod='omdev.dataserver.targets', path='../dataserver/targets.py'),  # noqa
             dict(sha1='2509b4754bd1eb14e310e28da15a6fc35d4ad869', mod='omdev.specs.oci.data', path='../specs/oci/data.py'),  # noqa
             dict(sha1='8fe374dd6959417d8908430901ff07f4175d3e84', mod='omdev.specs.oci.repositories', path='../specs/oci/repositories.py'),  # noqa
@@ -10218,6 +10218,18 @@ class MutableByteStreamBuffer(ByteStreamBuffer, Abstract):
 
 
 ########################################
+# ../../../omcore/lite/debug.py
+
+
+##
+
+
+@cached_nullary
+def is_debugger_attached() -> bool:
+    return any(frame[1].endswith(('pydevd.py', 'pydevd_runpy.py')) for frame in inspect.stack())
+
+
+########################################
 # ../../../omcore/lite/json.py
 
 
@@ -11346,26 +11358,6 @@ Maybe._nothing = _NothingMaybe()  # noqa
 
 setattr(Maybe, 'just', _JustMaybe)  # noqa
 setattr(Maybe, 'nothing', functools.partial(operator.attrgetter('_nothing'), Maybe))
-
-
-########################################
-# ../../../omcore/lite/runtime.py
-
-
-##
-
-
-@cached_nullary
-def is_debugger_attached() -> bool:
-    return any(frame[1].endswith('pydevd.py') for frame in inspect.stack())
-
-
-LITE_REQUIRED_PYTHON_VERSION = (3, 8)
-
-
-def check_lite_runtime_version() -> None:
-    if sys.version_info < LITE_REQUIRED_PYTHON_VERSION:
-        raise OSError(f'Requires python {LITE_REQUIRED_PYTHON_VERSION}, got {sys.version_info} from {sys.executable}')  # noqa
 
 
 ########################################

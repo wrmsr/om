@@ -8,7 +8,7 @@ This bypasses debuggers attaching to spawned subprocess children that look like 
 import shlex
 import typing as ta
 
-from ..lite.runtime import is_debugger_attached
+from ..lite.debug import is_debugger_attached
 
 
 ##

@@ -58,7 +58,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = 'c6200bb33e393cd0ee6e2c2a7bc7b4cebb77a1ba'
+__om_amalg_sha1__ = 'd300313c7e0963aac5d1b91fd5899b2429f5a2d8'
 
 
 def __om_amalg__():  # noqa
@@ -89,9 +89,9 @@ def __om_amalg__():  # noqa
             dict(sha1='afd0766eb141c12e41b2781a9cff667484017e56', mod='omcore.formats.toml.writer', path='../../../../omcore/formats/toml/writer.py'),  # noqa
             dict(sha1='52ac78eaf9285fcfcaf12b7a4ce1f706b66f1a92', mod='omcore.formats.yaml.backends', path='../../../../omcore/formats/yaml/backends.py'),  # noqa
             dict(sha1='b4bb4d4128321c01c58f01bf20397731509e5927', mod='omcore.io.streambufs.types', path='../../../../omcore/io/streambufs/types.py'),  # noqa
+            dict(sha1='39367eae139fd6fd23fc51edb926ffdee859b981', mod='omcore.lite.debug', path='../../../../omcore/lite/debug.py'),  # noqa
             dict(sha1='01124e62093ebd4078602f16df0ec04cb724a612', mod='omcore.lite.json', path='../../../../omcore/lite/json.py'),  # noqa
             dict(sha1='9b3f4ff802344313147f412f8f028922afc52b2f', mod='omcore.lite.marshal', path='../../../../omcore/lite/marshal.py'),  # noqa
-            dict(sha1='2e752a27ae2bf89b1bb79b4a2da522a3ec360c70', mod='omcore.lite.runtime', path='../../../../omcore/lite/runtime.py'),  # noqa
             dict(sha1='c6a4599ad727fbee7c3d8eb1bce80846f8106079', mod='omcore.logs.infos', path='../../../../omcore/logs/infos.py'),  # noqa
             dict(sha1='38429b7e804533da9a1dd356cf563ac4cff82aa2', mod='omcore.logs.metrics.base', path='../../../../omcore/logs/metrics/base.py'),  # noqa
             dict(sha1='d2bd2af8942707e31929ae8253b92606b658f40b', mod='ominfra.clouds.aws.auth', path='../auth.py'),
@@ -101,7 +101,7 @@ def __om_amalg__():  # noqa
             dict(sha1='cd3956ccfc59c3e60098225af3e7c19a8dc638f4', mod='omcore.io.streambufs.utils', path='../../../../omcore/io/streambufs/utils.py'),  # noqa
             dict(sha1='529adb527492309bf8cde342271ac6ea2ebbf8a1', mod='omcore.logs.contexts', path='../../../../omcore/logs/contexts.py'),  # noqa
             dict(sha1='d1ff35ac871de63efec2b64ae5c63e63d295a8d5', mod='omcore.logs.std.json', path='../../../../omcore/logs/std/json.py'),  # noqa
-            dict(sha1='12d94dc2357951cd0fed1c50a46817d30d628927', mod='omcore.subprocesses.wrap', path='../../../../omcore/subprocesses/wrap.py'),  # noqa
+            dict(sha1='1333311c9387bfdb8e210f2e4a6d62c733ad6269', mod='omcore.subprocesses.wrap', path='../../../../omcore/subprocesses/wrap.py'),  # noqa
             dict(sha1='d6773b6e7b0b84e14d49dbe8c0ebc29a3ddab4a6', mod='ominfra.clouds.aws.logs', path='../logs.py'),
             dict(sha1='417d6f20e64dc1088a4a065a549b532bd9be389c', mod='omcore.io.streambufs.direct', path='../../../../omcore/io/streambufs/direct.py'),  # noqa
             dict(sha1='5189edf484ef79bcea92069a55e0aafbdcff83bf', mod='omcore.io.streambufs.scanning', path='../../../../omcore/io/streambufs/scanning.py'),  # noqa
@@ -118,7 +118,7 @@ def __om_amalg__():  # noqa
             dict(sha1='3ecad2a49598539a113d0ef2a97b632871ecb400', mod='ominfra.threadworkers', path='../../../threadworkers.py'),  # noqa
             dict(sha1='c08f413405f6e410bd060536b4a55d060bfa5080', mod='ominfra.clouds.aws.journald2aws.poster', path='poster.py'),  # noqa
             dict(sha1='ece26cf4d19b819a87d1f3393f92c2f2da439dc2', mod='ominfra.journald.tailer', path='../../../journald/tailer.py'),  # noqa
-            dict(sha1='456aec1a6b219acfc720b74800e27cf00999e294', mod='ominfra.clouds.aws.journald2aws.driver', path='driver.py'),  # noqa
+            dict(sha1='69fa083214a89b1f5fe556779de64e18e1dc799a', mod='ominfra.clouds.aws.journald2aws.driver', path='driver.py'),  # noqa
             dict(sha1='a32f5780a5a399084020622fc444d8602c605293', mod='-', path='main.py'),
         ],
     )
@@ -5619,6 +5619,18 @@ class MutableByteStreamBuffer(ByteStreamBuffer, Abstract):
 
 
 ########################################
+# ../../../../../omcore/lite/debug.py
+
+
+##
+
+
+@cached_nullary
+def is_debugger_attached() -> bool:
+    return any(frame[1].endswith(('pydevd.py', 'pydevd_runpy.py')) for frame in inspect.stack())
+
+
+########################################
 # ../../../../../omcore/lite/json.py
 
 
@@ -6529,26 +6541,6 @@ get_obj_marshaler = OBJ_MARSHALER_MANAGER.get_obj_marshaler
 
 marshal_obj = OBJ_MARSHALER_MANAGER.marshal_obj
 unmarshal_obj = OBJ_MARSHALER_MANAGER.unmarshal_obj
-
-
-########################################
-# ../../../../../omcore/lite/runtime.py
-
-
-##
-
-
-@cached_nullary
-def is_debugger_attached() -> bool:
-    return any(frame[1].endswith('pydevd.py') for frame in inspect.stack())
-
-
-LITE_REQUIRED_PYTHON_VERSION = (3, 8)
-
-
-def check_lite_runtime_version() -> None:
-    if sys.version_info < LITE_REQUIRED_PYTHON_VERSION:
-        raise OSError(f'Requires python {LITE_REQUIRED_PYTHON_VERSION}, got {sys.version_info} from {sys.executable}')  # noqa
 
 
 ########################################

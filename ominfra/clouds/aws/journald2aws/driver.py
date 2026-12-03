@@ -40,7 +40,7 @@ import typing as ta
 from omcore.lite.cached import cached_nullary
 from omcore.lite.check import check
 from omcore.lite.contextmanagers import ExitStacked
-from omcore.lite.runtime import is_debugger_attached
+from omcore.lite.debug import is_debugger_attached
 from omcore.logs.modules import get_module_logger
 from omcore.os.pidfiles.pidfile import Pidfile
 

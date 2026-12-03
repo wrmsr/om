@@ -470,9 +470,13 @@ LITE_VENVS=\
 	11 \
 	12 \
 	13 \
+	13t \
+	14 \
+	14t \
 
 .PHONY: venv-lite
 venv-lite:
+	set -eu ; \
 	for V in ${LITE_VENVS} ; do \
 		${PYPROJECT} venv $$V exe ; \
 	done

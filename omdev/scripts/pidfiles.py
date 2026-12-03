@@ -51,7 +51,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = 'e02077cafc8a1dbdb3a509055b62dfd06cbeacee'
+__om_amalg_sha1__ = '93a14a3ac9bad7025184c561957963407e035748'
 
 
 def __om_amalg__():  # noqa
@@ -69,15 +69,15 @@ def __om_amalg__():  # noqa
             dict(sha1='1082f109ec1272d7c281707b9620ae6a9a241a9f', mod='omcore.os.pidfiles.pidfile', path='pidfile.py'),
             dict(sha1='03690b977dc4ef5545ee4279c0016a9c11f21f92', mod='omcore.os.signals', path='../signals.py'),
             dict(sha1='a329fdf481e5bbd9cafb54bc4430410e865a7223', mod='omcore.argparse.parsers', path='../../argparse/parsers.py'),  # noqa
+            dict(sha1='39367eae139fd6fd23fc51edb926ffdee859b981', mod='omcore.lite.debug', path='../../lite/debug.py'),
             dict(sha1='9b3f4ff802344313147f412f8f028922afc52b2f', mod='omcore.lite.marshal', path='../../lite/marshal.py'),  # noqa
             dict(sha1='627d486a678e9dd2dfdba3acfc015a5aa026f95f', mod='omcore.lite.maybes', path='../../lite/maybes.py'),  # noqa
-            dict(sha1='2e752a27ae2bf89b1bb79b4a2da522a3ec360c70', mod='omcore.lite.runtime', path='../../lite/runtime.py'),  # noqa
             dict(sha1='f534acc131c6506d485f4d29e9597dfd3f0fb072', mod='omcore.lite.timeouts', path='../../lite/timeouts.py'),  # noqa
             dict(sha1='2e13388c65699c4aa89f32b78be8496b94fc40bb', mod='omcore.logs.protocols', path='../../logs/protocols.py'),  # noqa
             dict(sha1='643ea018c916268b80efe227a13979c84c59be3c', mod='omcore.argparse.cli', path='../../argparse/cli.py'),  # noqa
             dict(sha1='ae96b0baeb376617a63c0e64632ab2c5ff4171a8', mod='omcore.lite.args', path='../../lite/args.py'),
             dict(sha1='425596d73f3b5cbe1ab936718c77e39a88283350', mod='omcore.subprocesses.run', path='../../subprocesses/run.py'),  # noqa
-            dict(sha1='12d94dc2357951cd0fed1c50a46817d30d628927', mod='omcore.subprocesses.wrap', path='../../subprocesses/wrap.py'),  # noqa
+            dict(sha1='1333311c9387bfdb8e210f2e4a6d62c733ad6269', mod='omcore.subprocesses.wrap', path='../../subprocesses/wrap.py'),  # noqa
             dict(sha1='46725d80fd8e016d2d13a4b5c1ad1352b982841e', mod='omcore.diag.cmds.lslocks', path='../../diag/cmds/lslocks.py'),  # noqa
             dict(sha1='cdb2aaaed6f7c6fbddbd8cc165fd82c1f8f2ebb3', mod='omcore.diag.cmds.lsof', path='../../diag/cmds/lsof.py'),  # noqa
             dict(sha1='9c2f2d0a7627a255953315ae429224822407c597', mod='omcore.subprocesses.base', path='../../subprocesses/base.py'),  # noqa
@@ -2275,6 +2275,18 @@ class ArgparseParserClass(Abstract):
 
 
 ########################################
+# ../../../lite/debug.py
+
+
+##
+
+
+@cached_nullary
+def is_debugger_attached() -> bool:
+    return any(frame[1].endswith(('pydevd.py', 'pydevd_runpy.py')) for frame in inspect.stack())
+
+
+########################################
 # ../../../lite/marshal.py
 """
 TODO:
@@ -3310,26 +3322,6 @@ Maybe._nothing = _NothingMaybe()  # noqa
 
 setattr(Maybe, 'just', _JustMaybe)  # noqa
 setattr(Maybe, 'nothing', functools.partial(operator.attrgetter('_nothing'), Maybe))
-
-
-########################################
-# ../../../lite/runtime.py
-
-
-##
-
-
-@cached_nullary
-def is_debugger_attached() -> bool:
-    return any(frame[1].endswith('pydevd.py') for frame in inspect.stack())
-
-
-LITE_REQUIRED_PYTHON_VERSION = (3, 8)
-
-
-def check_lite_runtime_version() -> None:
-    if sys.version_info < LITE_REQUIRED_PYTHON_VERSION:
-        raise OSError(f'Requires python {LITE_REQUIRED_PYTHON_VERSION}, got {sys.version_info} from {sys.executable}')  # noqa
 
 
 ########################################
