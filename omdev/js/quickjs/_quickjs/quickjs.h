@@ -315,9 +315,8 @@ static inline bool JS_VALUE_IS_NAN(JSValue v)
 #else /* !JS_NAN_BOXING */
 
 typedef union JSValueUnion {
-    /* JS_MKVAL() writes all 64 bits even though only 32 are needed:
-       leaving the upper half uninitialized makes GCC 14+ generate much
-       slower code on x86-64 */
+    // leaving the upper 32 bits uninitialized makes GCC 14+ generate much
+    // slower code on x86-64
     uint64_t uint64;
     double float64;
     void *ptr;
@@ -477,6 +476,22 @@ typedef struct JSMallocFunctions {
     size_t (*js_malloc_usable_size)(const void *ptr);
 } JSMallocFunctions;
 
+// Fills |buf| with |len| random bytes. Returns zero on success, non-zero
+// on failure. The bytes seed hash tables and Math.random(); they should
+// be unpredictable unless reproducible runs are wanted.
+typedef int JSRandomBytesFunc(void *opaque, uint8_t *buf, size_t len);
+
+#define JS_RUNTIME_OPTIONS_VERSION 1
+
+typedef struct JSRuntimeOptions {
+    int version;
+    const JSMallocFunctions *malloc_functions;  // NULL == default allocator
+    void *malloc_opaque;
+    JSRandomBytesFunc *random_bytes;            // NULL == OS entropy source
+    void *random_opaque;
+    // can add new fields in ABI-compatible manner by incrementing JS_RUNTIME_OPTIONS_VERSION
+} JSRuntimeOptions;
+
 // Debug trace system: the debug output will be produced to the dump stream (currently
 // stdout) if dumps are enabled and JS_SetDumpFlags is invoked with the corresponding
 // bit set.
@@ -523,6 +538,9 @@ JS_EXTERN void JS_SetMaxStackSize(JSRuntime *rt, size_t stack_size);
    used to check stack overflow. */
 JS_EXTERN void JS_UpdateStackTop(JSRuntime *rt);
 JS_EXTERN JSRuntime *JS_NewRuntime2(const JSMallocFunctions *mf, void *opaque);
+// |options| can be NULL. Returns NULL when the version of |options| is not
+// JS_RUNTIME_OPTIONS_VERSION, and when no random bytes can be obtained.
+JS_EXTERN JSRuntime *JS_NewRuntime3(const JSRuntimeOptions *options);
 JS_EXTERN void JS_FreeRuntime(JSRuntime *rt);
 JS_EXTERN void *JS_GetRuntimeOpaque(JSRuntime *rt);
 JS_EXTERN void JS_SetRuntimeOpaque(JSRuntime *rt, void *opaque);
@@ -531,6 +549,7 @@ JS_EXTERN int JS_AddRuntimeFinalizer(JSRuntime *rt,
 typedef void JS_MarkFunc(JSRuntime *rt, JSGCObjectHeader *gp);
 JS_EXTERN void JS_MarkValue(JSRuntime *rt, JSValueConst val,
                             JS_MarkFunc *mark_func);
+// not re-entrant, don't call from class finalizers
 JS_EXTERN void JS_RunGC(JSRuntime *rt);
 JS_EXTERN bool JS_IsLiveObject(JSRuntime *rt, JSValueConst obj);
 
@@ -902,11 +921,14 @@ JS_EXTERN JSValue JS_NewStringUTF16(JSContext *ctx, const uint16_t *buf,
 JS_EXTERN JSValue JS_NewAtomString(JSContext *ctx, const char *str);
 JS_EXTERN JSValue JS_ToString(JSContext *ctx, JSValueConst val);
 JS_EXTERN JSValue JS_ToPropertyKey(JSContext *ctx, JSValueConst val);
+// returns WTF-8 or CESU-8
 JS_EXTERN const char *JS_ToCStringLen2(JSContext *ctx, size_t *plen, JSValueConst val1, bool cesu8);
+// returns WTF-8
 static inline const char *JS_ToCStringLen(JSContext *ctx, size_t *plen, JSValueConst val1)
 {
     return JS_ToCStringLen2(ctx, plen, val1, 0);
 }
+// returns WTF-8
 static inline const char *JS_ToCString(JSContext *ctx, JSValueConst val1)
 {
     return JS_ToCStringLen2(ctx, NULL, val1, 0);
@@ -1078,20 +1100,14 @@ JS_EXTERN JSValue JS_ParseJSON(JSContext *ctx, const char *buf, size_t buf_len,
 JS_EXTERN JSValue JS_JSONStringify(JSContext *ctx, JSValueConst obj,
                                    JSValueConst replacer, JSValueConst space0);
 
-/* Manages the backing memory of an externally created ArrayBuffer.
-   When 'size' is zero, 'ptr' must be freed and NULL returned. Otherwise the
-   block must be resized to 'size' bytes and the new pointer returned, or NULL
-   if that is not possible, indicating a memory error, in which case 'ptr' must
-   stay valid and the ArrayBuffer keeps its current size. */
+// frees 'ptr' and returns NULL if 'size' is zero, else resizes the block;
+// on failure, returns NULL and 'ptr' stays valid
 typedef void *JSReallocArrayBufferDataFunc(JSRuntime *rt, void *opaque,
                                            void *ptr, size_t size);
-/* Creates an ArrayBuffer backed by 'buf'. Pass a zero 'max_len' for a regular,
-   fixed length ArrayBuffer; a non-zero 'max_len' makes it resizable and is its
-   maxByteLength. 'realloc_func' may be NULL if the memory must not be managed
-   by quickjs at all; such an ArrayBuffer can neither be resized nor
-   transferred to a different length. It is required for resizable
-   ArrayBuffers, except for SharedArrayBuffers: those commit their maximum size
-   upfront and therefore need 'buf' to be at least 'max_len' bytes big. */
+// resizable if 'max_len' > 0. Without 'realloc_func', quickjs doesn't
+// manage 'buf' and the ArrayBuffer can't be resized or transferred to a
+// different length. Resizable ArrayBuffers need 'realloc_func', resizable
+// SharedArrayBuffers don't but their 'buf' must be 'max_len' bytes big.
 JS_EXTERN JSValue JS_NewArrayBuffer(JSContext *ctx, uint8_t *buf, size_t len,
                                     size_t max_len,
                                     JSReallocArrayBufferDataFunc *realloc_func,
@@ -1310,16 +1326,11 @@ JS_EXTERN uint8_t *JS_WriteObject(JSContext *ctx, size_t *psize, JSValueConst ob
 JS_EXTERN uint8_t *JS_WriteObject2(JSContext *ctx, size_t *psize, JSValueConst obj,
                                    int flags, JSSABTab *psab_tab);
 
-/* WARNING: only enable JS_READ_OBJ_BYTECODE on input from a trusted
-   writer. The bytecode format is not designed to resist a hostile
-   producer; loading adversarial bytecode can lead to memory corruption. */
 #define JS_READ_OBJ_BYTECODE  (1 << 0) /* allow function/module */
 #define JS_READ_OBJ_ROM_DATA  (0)      /* avoid duplicating 'buf' data (obsolete, broken by ICs) */
-/* WARNING: serialized SharedArrayBuffers carry a literal host pointer in
-   the blob; only enable JS_READ_OBJ_SAB on input produced by a trusted
-   writer in the same process (e.g. another Worker on the same runtime). */
 #define JS_READ_OBJ_SAB       (1 << 2) /* allow SharedArrayBuffer */
 #define JS_READ_OBJ_REFERENCE (1 << 3) /* allow object references */
+// IMPORTANT: don't pass untrusted input to JS_ReadObject or JS_ReadObject2
 JS_EXTERN JSValue JS_ReadObject(JSContext *ctx, const uint8_t *buf, size_t buf_len, int flags);
 JS_EXTERN JSValue JS_ReadObject2(JSContext *ctx, const uint8_t *buf, size_t buf_len,
                                  int flags, JSSABTab *psab_tab);
