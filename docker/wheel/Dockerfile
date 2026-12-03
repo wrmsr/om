@@ -21,8 +21,8 @@ FROM base-${TARGETARCH} AS build
 
 ARG TARGETARCH
 
-# Interpreters to wheel for, as /opt/python/ dirnames. cp314-cp314t is the freethreaded build.
-ARG PYTHONS="cp314-cp314 cp314-cp314t"
+# Interpreters to wheel for, as /opt/python/ dirnames. cp315-cp315t is the freethreaded build.
+ARG PYTHONS="cp315-cp315 cp315-cp315t"
 
 WORKDIR /src
 COPY . .
@@ -101,7 +101,7 @@ RUN set -eux; \
 # t wheels only get the build-stage check above.
 FROM ${TEST_IMAGE} AS test
 
-ARG TEST_TAG=cp314-cp314
+ARG TEST_TAG=cp315-cp315
 
 COPY --from=build /check.py /check.py
 COPY --from=build /out /wheels
