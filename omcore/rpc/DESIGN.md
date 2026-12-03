@@ -8,7 +8,7 @@ It is written for a reader who knows the repo but did not sit through the discus
 motivated the work, section 2 the goals that came out of discussing it, sections 3 through 6 the design, section 7 the
 roads deliberately not taken, and sections 8 through 10 the testing, migration, and implementation plans.
 
-Status: the core is implemented, tested under 3.8, 3.14, and 3.14t, and promoted to `omcore/rpc` (section 11 records
+Status: the core is implemented, tested under 3.8, 3.15, and 3.15t, and promoted to `omcore/rpc` (section 11 records
 what was built, section 12 what implementation taught). omllm, JSON-RPC, `ominfra.manage`, and `omxtra.daemons` are
 migrated (12.9 through 12.15), and `omxtra.blobs` has a remote store built on it (12.16).
 
@@ -175,7 +175,7 @@ Stated by the user over the course of the discussion, in roughly the order they 
 15. **Amenable to asyncio cancellation**: at least give a nod to a handler task raising `CancelledError`.
 16. **A demo** combining polymorphic serde with `omcore.dispatch.Method` and/or `omcore.collections.AttrRegistry`,
     outside the core.
-17. **Tests are unittest-style like `io/pipelines`, and actually run under `VENV=8`**; test continuously under 14, 14t,
+17. **Tests are unittest-style like `io/pipelines`, and actually run under `VENV=8`**; test continuously under 15, 15t,
     and 8. This mandates no code in the package's `__init__.py` files.
 18. **Migration order**: core, omllm, jsonrpc, manage, daemons, blobs (blobs is a stretch goal for the first session;
     the first two alone are "a big win").
@@ -491,7 +491,7 @@ Per-direction scoping means the two ends never coordinate.
 
 A non-lite `all.py` with `auto_proxy_init` and a recommended import alias, exporting the lite classes under short
 names (`Connection`, `Config`, `Handler`, `MethodTableHandler`, `SyncConnections`, `AsyncioConnections`, ...) plus the
-standard-only pieces: the `omcore.marshal` serde adapter and anything else that needs 3.14. The demo combining
+standard-only pieces: the `omcore.marshal` serde adapter and anything else that needs 3.15. The demo combining
 polymorphic marshal with `dispatch.Method` lives next to it, in standard code, outside the core.
 
 ### 6.6 Polymorphic commands as a recipe
@@ -616,8 +616,8 @@ every cancellation path), `test_serde`, `test_stress` (seeded randomized traffic
 traffic on both runtimes, checking invariants), and two standard-code modules: `test_examples` (the demos) and
 `test_jsonrpc_seam` (12.1). The plan, as written beforehand:
 
-- All core tests are `unittest.TestCase` modules under `tests/`, lite-marked, and run under `VENV=8`, `VENV=14`, and
-  `VENV=14t` throughout development; under 8 via `omcore.testing.unittest` by dotted module name, under 14 and 14t via
+- All core tests are `unittest.TestCase` modules under `tests/`, lite-marked, and run under `VENV=8`, `VENV=15`, and
+  `VENV=15t` throughout development; under 8 via `omcore.testing.unittest` by dotted module name, under 15 and 15t via
   pytest.
 - The primary harness is two pure drivers over a `PureLink`, each wrapped in a sync runtime variant which pumps the
   link between steps and can advance both manual clocks. This makes every protocol behavior deterministic: request
@@ -635,7 +635,7 @@ traffic on both runtimes, checking invariants), and two standard-code modules: `
 - Amalgamation is exercised by the omllm migration's existing `.venvs/8` integration test once omllm is migrated.
 
 Beyond the suite, wider ad hoc sweeps (hundreds of pure-link seeds, dozens of asyncio close-racing seeds, a sync sweep
-over real sockets under 3.14t) were run during development; one found the `wait_closed` bookkeeping race of 12.6.
+over real sockets under 3.15t) were run during development; one found the `wait_closed` bookkeeping race of 12.6.
 
 
 ## 10. Migration and promotion plan
@@ -643,7 +643,7 @@ over real sockets under 3.14t) were run during development; one found the `wait_
 Order: core, omllm, jsonrpc, manage, daemons, blobs. Promotion to `omcore/rpc` sits between core and omllm, because
 omllm depends only on omcore and cannot import omxtra.
 
-1. **Core complete in `omxtra/rpc`** with the tests of section 9 green under 8, 14, and 14t, plus omllm-shaped and
+1. **Core complete in `omxtra/rpc`** with the tests of section 9 green under 8, 15, and 15t, plus omllm-shaped and
    jsonrpc-shaped exercises in the tests (a filesystem-style handle-plus-chunk concern and a process-style inline
    notification stream; a connection driven through the jsonrpc-like `pause` policy) so that no new machinery is
    expected for the first two migrations.
@@ -652,7 +652,7 @@ omllm depends only on omcore and cannot import omxtra.
 3. **omllm**: replace `omllm/core/rpc` with imports of the new package; port `omllm/agent/remote` (`_main.py` builds an
    asyncio connection over the bootstrap's stdio streams; `server.py` merges concern tables into a table handler;
    `client.py` becomes a connection plus the inline-notification router plus the typed concern clients); port the fs
-   and process concerns onto the serde helpers; regenerate the amalgam; run the omllm tests under 14 and 14t and the
+   and process concerns onto the serde helpers; regenerate the amalgam; run the omllm tests under 15 and 15t and the
    `.venvs/8` integration test. Colliding names are replaced outright.
 4. **jsonrpc**: rebase its connection layer onto the shared connection core and runtimes. Its session stays. Either it
    adopts the shared session message set directly or its connection subclass translates `Jpm` events; decide on
@@ -848,7 +848,7 @@ Medians per second, `tests/bench.py`, client and server pinned to two cores and 
 With 1 KiB payloads the gains are slightly smaller (256 callers 2,330 to 5,700, 64 notifiers 3,440 to 9,250), the
 outbound buffer flushing on its own once 8 KiB accumulate. A burst of 20,000 notifications from 64 senders took 1,030
 socket writes rather than 20,374, and 6,202 event loop polls rather than 71,194. Every test here, and every migrated
-user's, passes with it on, under 3.8, 3.14, and 3.14t. It is off by default for now.
+user's, passes with it on, under 3.8, 3.15, and 3.15t. It is off by default for now.
 
 ### 12.8 Sync connections move only while called
 

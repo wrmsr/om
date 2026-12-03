@@ -33,34 +33,34 @@ srcs = ['@main']
 use_uv = true
 
 [tool.om.pyproject.venvs.default]
-alias_for = '14'
+alias_for = '15'
 
 [tool.om.pyproject.venvs.debug]
-alias_for = '14d'
-
-[tool.om.pyproject.venvs.'14']
-inherits = ['_defaults']
-interp = '@14'
-
-[tool.om.pyproject.venvs.'14d']
-inherits = ['_defaults']
-interp = '@14d'
-
-[tool.om.pyproject.venvs.'14t']
-inherits = ['_defaults']
-interp = '@14t'
-
-[tool.om.pyproject.venvs.'14dt']
-inherits = ['_defaults']
-interp = '@14dt'
+alias_for = '15d'
 
 [tool.om.pyproject.venvs.'15']
 inherits = ['_defaults']
 interp = '@15'
 
+[tool.om.pyproject.venvs.'15d']
+inherits = ['_defaults']
+interp = '@15d'
+
 [tool.om.pyproject.venvs.'15t']
 inherits = ['_defaults']
 interp = '@15t'
+
+[tool.om.pyproject.venvs.'15dt']
+inherits = ['_defaults']
+interp = '@15dt'
+
+[tool.om.pyproject.venvs.'14']
+inherits = ['_defaults']
+interp = '@14'
+
+[tool.om.pyproject.venvs.'14t']
+inherits = ['_defaults']
+interp = '@14t'
 
 
 #
@@ -97,19 +97,19 @@ interp = '@13'
 
 [tool.om.pyproject.venvs.docker]
 inherits = ['_defaults']
-interp = '@14'
+interp = '@15'
 docker_service = 'om-dev'
 
 [tool.om.pyproject.venvs.docker-amd64]
 inherits = ['_defaults']
-interp = '@14'
+interp = '@15'
 docker_service = 'om-dev-amd64'
 
 #
 
 [tool.om.pyproject.venvs.check]
 inherits = ['_defaults']
-interp = '@14'
+interp = '@15'
 requires_pats = [
     'flake8(-.*)?',
     'ruff',
@@ -119,7 +119,7 @@ requires_pats = [
 #
 
 [tool.om.pyproject.venvs.deploy]
-interp = '3.14'
+interp = '3.15'
 requires = ['-rrequirements.txt']
 
 
@@ -493,7 +493,7 @@ venv = '.venv'
 
 # venvPath/venv only drive import resolution - without this pyright infers the language version from whatever python3 it
 # finds on PATH (observed: system 3.12), breaking pep-649 deferred annotations among much else.
-pythonVersion = '3.14'
+pythonVersion = '3.15'
 
 # basedpyright defaults this off - the codebase's `# type: ignore` comments (including whole-file headers on generated
 # scripts) are load-bearing and mypy-validated (warn_unused_ignores).

@@ -109,9 +109,9 @@ CLI.
 Normal uv dependency caching is left enabled. The default interpreter request is `cpython@3.12`, not the parent
 interpreter.
 The invocation uses `--no-project --isolated --no-config` and `python -I`. Override it with `--uv-python`, for example
-`--uv-python '3.14+gil'` with a recent uv and compatible dependencies.
+`--uv-python '3.15+gil'` with a recent uv and compatible dependencies.
 
-The generated workers target ordinary Python 3.12+, independently of the containing repository's Python 3.14 target.
+The generated workers target ordinary Python 3.12+, independently of the containing repository's Python 3.15 target.
 Source extraction requires the worker's source to be available through its loader.
 
 ## Apple Vision

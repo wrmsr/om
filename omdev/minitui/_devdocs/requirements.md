@@ -35,7 +35,7 @@ tiny fullscreen vim clone demo app.
   Spurious invalidations must be cheap (re-render + empty diff), not visible.
 - **Sync core, async rind**: everything inside (text, layout, controls, diff, vim engine) is synchronous and
   single-threaded, driven by an explicit frame loop. One asyncio outer driver: fd reader, thread-safe op queue (the
-  sole thread-safe entry point), coalescing invalidate, timers. Freethreaded (3.14t) kept in mind for the queue.
+  sole thread-safe entry point), coalescing invalidate, timers. Freethreaded (3.15t) kept in mind for the queue.
 - **Input textarea = a scrolled vim window**: full width, min height 1, grows with content to a max-height knob
   (default ~1/3 of terminal height), then scrolls like a vim viewport - all pasted content motion/search-accessible,
   never `[123 additional lines]` truncation. Keyboard-only scrolling (no wheel).

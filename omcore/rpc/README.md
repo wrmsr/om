@@ -135,7 +135,7 @@ point = await caller.call('bounds', box, Point)
 
 ## Tests
 
-Unittest-style and lite, run under 3.8 as well as 3.14 and 3.14t:
+Unittest-style and lite, run under 3.8 as well as 3.15 and 3.15t:
 
 ```
 ./python -m pytest omcore/rpc

@@ -1,4 +1,4 @@
-FROM python:3.14.7-trixie
+FROM python:3.15.2-trixie
 
 RUN ( \
   rm -f /etc/apt/apt.conf.d/docker-clean && \

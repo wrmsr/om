@@ -1,6 +1,6 @@
 # minify
 
-A whitespace / comment / docstring minifier for lite (python 3.8) source, written as standard (3.14) code. It is a
+A whitespace / comment / docstring minifier for lite (python 3.8) source, written as standard (3.15) code. It is a
 single-purpose unparser: it reads a module with the host `ast`, drops bare literal statements, and prints the tree back
 with no optional whitespace, one-character indentation, `;`-joined simple statements, and only the parentheses needed
 to preserve the tree. Nothing is renamed and no other transform is applied - on gzipped output those were measured to

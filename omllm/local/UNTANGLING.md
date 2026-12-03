@@ -539,7 +539,7 @@ mechanism, dtype tables as functions, no third-party default arguments, no decor
 (the Triton kernels are jitted into module globals on first use by `ensure_kernels`, which also replaces the
 `triton` / `tl` proxies with the real modules because Triton resolves `tl` through the kernel's globals).
 A probe that imports every module with numpy/torch/mlx/tinygrad/triton blocked exists in the lazy-imports work
-and should stay runnable; annotations are lazy on 3.14, which this package targets, so do not add
+and should stay runnable; annotations are lazy on 3.15, which this package targets, so do not add
 `from __future__ import annotations`.
 
 ### 5.6 The quantizer is canonical

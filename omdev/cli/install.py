@@ -18,7 +18,7 @@ import typing as ta
 
 
 DEFAULT_CLI_PKG = 'omdev-cli'
-DEFAULT_PY_VER = '3.14'
+DEFAULT_PY_VER = '3.15'
 
 
 @dc.dataclass(frozen=True)

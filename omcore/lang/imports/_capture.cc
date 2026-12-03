@@ -10,8 +10,8 @@
 #endif
 #undef Py_BUILD_CORE
 
-#if PY_VERSION_HEX < 0x030E0000
-#error "This extension requires CPython 3.14+"
+#if PY_VERSION_HEX < 0x030F0000
+#error "This extension requires CPython 3.15+"
 #endif
 
 //

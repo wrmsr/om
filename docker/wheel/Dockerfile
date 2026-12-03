@@ -9,7 +9,7 @@
 # settled, pin these by digest:
 #   FROM quay.io/pypa/manylinux_2_28_x86_64@sha256:... AS base-amd64
 
-ARG TEST_IMAGE=python:3.14-slim
+ARG TEST_IMAGE=python:3.15-slim
 
 FROM quay.io/pypa/manylinux_2_28_x86_64 AS base-amd64
 FROM quay.io/pypa/manylinux_2_28_aarch64 AS base-arm64

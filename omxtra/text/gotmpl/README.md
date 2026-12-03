@@ -1,6 +1,6 @@
 # gotmpl
 
-`gotmpl` is a Python 3.14 translation of Go's `text/template` and `text/template/parse` packages. Its lexer, parser,
+`gotmpl` is a Python 3.15 translation of Go's `text/template` and `text/template/parse` packages. Its lexer, parser,
 parse nodes, template namespace, execution state, and builtin functions intentionally follow the order and behavior of
 the corresponding Go sources.
 

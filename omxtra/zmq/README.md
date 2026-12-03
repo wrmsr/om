@@ -122,5 +122,5 @@ Both backends implement the contract above; they differ in what is beneath it.
 
 - No REQ/REP, PUSH/PULL, PAIR, XPUB/XSUB sockets, inproc transport, heartbeats, CURVE/PLAIN security, or monitor API.
 - The in-house backend speaks ZMTP 3.0 only (a 3.1 peer falls back to it), and runs only under asyncio.
-- Verified on Linux with Python 3.14 (including free-threaded 3.14), pyzmq 27.2.0, and libzmq 4.3.5. macOS is
+- Verified on Linux with Python 3.15 (including free-threaded 3.15), pyzmq 27.2.0, and libzmq 4.3.5. macOS is
   supported in principle but not yet verified.

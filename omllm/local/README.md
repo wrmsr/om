@@ -158,7 +158,7 @@ third-party may be evaluated at import time -- no module-level dtype tables (the
 replacing the `triton` / `tl` proxies in the module globals with the real modules then, because Triton resolves
 `tl` through the kernel's globals; and they must be plain module globals, not a factory's return value, or
 torch.compile traces Triton's launcher as Python instead of lowering the launch as a user-defined kernel). Annotations
-are fine: they are lazy on 3.14, which this package targets (no `from __future__ import annotations`). The vendored
+are fine: they are lazy on 3.15, which this package targets (no `from __future__ import annotations`). The vendored
 `gguf/` package still imports numpy eagerly and is itself imported lazily, inside the functions that read a GGUF.
 
 The tests keep to the same where it matters: Triton has no macOS build and CI's image has none, so the suite has to
