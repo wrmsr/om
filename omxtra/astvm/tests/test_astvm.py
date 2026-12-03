@@ -4800,6 +4800,11 @@ def test_step_limit_cannot_be_reset_by_checkpoint():
     'from x import *',
     'import x.y',
     '{**d for d in []}',
+    '[*xs for xs in []]',
+    '{*xs for xs in []}',
+    '(*xs for xs in [])',
+    'lazy import x',
+    'lazy from x import y',
 ])
 def test_unsupported_syntax_rejected_before_side_effects(source):
     calls = []  # type: ignore[var-annotated]

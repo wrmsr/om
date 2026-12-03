@@ -1913,6 +1913,10 @@ class MonitoringState(_base.Enum):
     PENDING = 'pending'
 
 
+class MultiAzConfigurationType(_base.Enum):
+    MULTI_AZ_1 = 'multi-az-1'
+
+
 NatGatewayId = _ta.NewType('NatGatewayId', str)
 
 
@@ -2277,6 +2281,11 @@ class SubnetState(_base.Enum):
     FAILED_INSUFFICIENT_CAPACITY = 'failed-insufficient-capacity'
 
 
+SupplementaryAvailabilityZoneId = _ta.NewType('SupplementaryAvailabilityZoneId', str)
+
+SupplementaryAvailabilityZoneName = _ta.NewType('SupplementaryAvailabilityZoneName', str)
+
+
 class SupportedAdditionalProcessorFeature(_base.Enum):
     AMD_SEV_SNP = 'amd-sev-snp'
     NESTED_VIRTUALIZATION = 'nested-virtualization'
@@ -2305,6 +2314,11 @@ class TpmSupportValues(_base.Enum):
 TransitGatewayId = _ta.NewType('TransitGatewayId', str)
 
 
+class TrimState(_base.Enum):
+    ENABLED = 'enabled'
+    DISABLED = 'disabled'
+
+
 class UsageClassType(_base.Enum):
     SPOT = 'spot'
     ON_DEMAND = 'on-demand'
@@ -2327,6 +2341,8 @@ class VolumeType(_base.Enum):
     SC1 = 'sc1'
     ST1 = 'st1'
     GP3 = 'gp3'
+    GP3A = 'gp3a'
+    IO2A = 'io2a'
 
 
 class VpcCidrBlockStateCode(_base.Enum):
@@ -2978,87 +2994,6 @@ class DiskInfo(
         member_name='Type',
         serialization_name='type',
         shape_name='DiskType',
-    ))
-
-
-@_dc.dataclass(frozen=True, kw_only=True)
-class EbsBlockDevice(
-    _base.Shape,
-    shape_name='EbsBlockDevice',
-):
-    delete_on_termination: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DeleteOnTermination',
-        serialization_name='deleteOnTermination',
-        shape_name='Boolean',
-    ))
-
-    iops: int | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Iops',
-        serialization_name='iops',
-        shape_name='Integer',
-    ))
-
-    snapshot_id: SnapshotId | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SnapshotId',
-        serialization_name='snapshotId',
-        shape_name='SnapshotId',
-    ))
-
-    volume_size: int | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='VolumeSize',
-        serialization_name='volumeSize',
-        shape_name='Integer',
-    ))
-
-    volume_type: VolumeType | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='VolumeType',
-        serialization_name='volumeType',
-        shape_name='VolumeType',
-    ))
-
-    kms_key_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='KmsKeyId',
-        serialization_name='kmsKeyId',
-        shape_name='String',
-    ))
-
-    throughput: int | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Throughput',
-        serialization_name='throughput',
-        shape_name='Integer',
-    ))
-
-    outpost_arn: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='OutpostArn',
-        serialization_name='outpostArn',
-        shape_name='String',
-    ))
-
-    availability_zone: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='AvailabilityZone',
-        serialization_name='availabilityZone',
-        shape_name='String',
-    ))
-
-    encrypted: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Encrypted',
-        serialization_name='encrypted',
-        shape_name='Boolean',
-    ))
-
-    volume_initialization_rate: int | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='VolumeInitializationRate',
-        shape_name='Integer',
-    ))
-
-    availability_zone_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='AvailabilityZoneId',
-        shape_name='String',
-    ))
-
-    ebs_card_index: int | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='EbsCardIndex',
-        shape_name='Integer',
     ))
 
 
@@ -4554,6 +4489,24 @@ class SpotMarketOptions(
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
+class StandbyVolumeAvailabilityZone(
+    _base.Shape,
+    shape_name='StandbyVolumeAvailabilityZone',
+):
+    availability_zone: SupplementaryAvailabilityZoneName | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='AvailabilityZone',
+        serialization_name='availabilityZone',
+        shape_name='SupplementaryAvailabilityZoneName',
+    ))
+
+    availability_zone_id: SupplementaryAvailabilityZoneId | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='AvailabilityZoneId',
+        serialization_name='availabilityZoneId',
+        shape_name='SupplementaryAvailabilityZoneId',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
 class StateReason(
     _base.Shape,
     shape_name='StateReason',
@@ -4734,36 +4687,6 @@ class AttachmentEnaSrdSpecification(
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
-class BlockDeviceMapping(
-    _base.Shape,
-    shape_name='BlockDeviceMapping',
-):
-    ebs: EbsBlockDevice | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Ebs',
-        serialization_name='ebs',
-        shape_name='EbsBlockDevice',
-    ))
-
-    no_device: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='NoDevice',
-        serialization_name='noDevice',
-        shape_name='String',
-    ))
-
-    device_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DeviceName',
-        serialization_name='deviceName',
-        shape_name='String',
-    ))
-
-    virtual_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='VirtualName',
-        serialization_name='virtualName',
-        shape_name='String',
-    ))
-
-
-@_dc.dataclass(frozen=True, kw_only=True)
 class CapacityReservationSpecification(
     _base.Shape,
     shape_name='CapacityReservationSpecification',
@@ -4800,61 +4723,6 @@ class CapacityReservationSpecificationResponse(
 DiskInfoList: _ta.TypeAlias = _ta.Sequence[DiskInfo]
 
 EbsCardInfoList: _ta.TypeAlias = _ta.Sequence[EbsCardInfo]
-
-
-@_dc.dataclass(frozen=True, kw_only=True)
-class EbsInstanceBlockDevice(
-    _base.Shape,
-    shape_name='EbsInstanceBlockDevice',
-):
-    attach_time: _base.DateTime | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='AttachTime',
-        serialization_name='attachTime',
-        shape_name='DateTime',
-    ))
-
-    delete_on_termination: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DeleteOnTermination',
-        serialization_name='deleteOnTermination',
-        shape_name='Boolean',
-    ))
-
-    status: AttachmentStatus | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Status',
-        serialization_name='status',
-        shape_name='AttachmentStatus',
-    ))
-
-    volume_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='VolumeId',
-        serialization_name='volumeId',
-        shape_name='String',
-    ))
-
-    associated_resource: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='AssociatedResource',
-        serialization_name='associatedResource',
-        shape_name='String',
-    ))
-
-    volume_owner_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='VolumeOwnerId',
-        serialization_name='volumeOwnerId',
-        shape_name='String',
-    ))
-
-    operator: OperatorResponse | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Operator',
-        serialization_name='operator',
-        shape_name='OperatorResponse',
-    ))
-
-    ebs_card_index: int | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='EbsCardIndex',
-        serialization_name='ebsCardIndex',
-        shape_name='Integer',
-    ))
-
 
 ElasticGpuAssociationList: _ta.TypeAlias = _ta.Sequence[ElasticGpuAssociation]
 
@@ -5603,6 +5471,9 @@ class RunInstancesMonitoringEnabled(
     ))
 
 
+StandbyVolumeAvailabilityZoneList: _ta.TypeAlias = _ta.Sequence[StandbyVolumeAvailabilityZone]
+
+
 @_dc.dataclass(frozen=True, kw_only=True)
 class StartInstancesRequest(
     _base.Shape,
@@ -5919,11 +5790,6 @@ class VpcIpv6CidrBlockAssociation(
     ))
 
 
-BlockDeviceMappingList: _ta.TypeAlias = _ta.Sequence[BlockDeviceMapping]
-
-BlockDeviceMappingRequestList: _ta.TypeAlias = _ta.Sequence[BlockDeviceMapping]
-
-
 @_dc.dataclass(frozen=True, kw_only=True)
 class CreateRouteTableRequest(
     _base.Shape,
@@ -6082,24 +5948,6 @@ FpgaDeviceInfoList: _ta.TypeAlias = _ta.Sequence[FpgaDeviceInfo]
 GpuDeviceInfoList: _ta.TypeAlias = _ta.Sequence[GpuDeviceInfo]
 
 InferenceDeviceInfoList: _ta.TypeAlias = _ta.Sequence[InferenceDeviceInfo]
-
-
-@_dc.dataclass(frozen=True, kw_only=True)
-class InstanceBlockDeviceMapping(
-    _base.Shape,
-    shape_name='InstanceBlockDeviceMapping',
-):
-    device_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DeviceName',
-        serialization_name='deviceName',
-        shape_name='String',
-    ))
-
-    ebs: EbsInstanceBlockDevice | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Ebs',
-        serialization_name='ebs',
-        shape_name='EbsInstanceBlockDevice',
-    ))
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
@@ -6601,6 +6449,27 @@ class IpPermission(
 
 
 MediaDeviceInfoList: _ta.TypeAlias = _ta.Sequence[MediaDeviceInfo]
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
+class MultiAvailabilityZoneVolumeConfiguration(
+    _base.Shape,
+    shape_name='MultiAvailabilityZoneVolumeConfiguration',
+):
+    configuration_type: MultiAzConfigurationType | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ConfigurationType',
+        serialization_name='configurationType',
+        shape_name='MultiAzConfigurationType',
+    ))
+
+    standby_availability_zones: StandbyVolumeAvailabilityZoneList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='StandbyAvailabilityZones',
+        serialization_name='standbyAvailabilityZoneSet',
+        list_member_name='item',
+        value_type=_base.ListValueType(StandbyVolumeAvailabilityZone),
+        shape_name='StandbyVolumeAvailabilityZoneList',
+    ))
+
 
 NetworkCardInfoList: _ta.TypeAlias = _ta.Sequence[NetworkCardInfo]
 
@@ -7206,6 +7075,159 @@ class DescribeVpcsRequest(
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
+class EbsBlockDevice(
+    _base.Shape,
+    shape_name='EbsBlockDevice',
+):
+    delete_on_termination: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DeleteOnTermination',
+        serialization_name='deleteOnTermination',
+        shape_name='Boolean',
+    ))
+
+    iops: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Iops',
+        serialization_name='iops',
+        shape_name='Integer',
+    ))
+
+    snapshot_id: SnapshotId | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SnapshotId',
+        serialization_name='snapshotId',
+        shape_name='SnapshotId',
+    ))
+
+    volume_size: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VolumeSize',
+        serialization_name='volumeSize',
+        shape_name='Integer',
+    ))
+
+    volume_type: VolumeType | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VolumeType',
+        serialization_name='volumeType',
+        shape_name='VolumeType',
+    ))
+
+    kms_key_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='KmsKeyId',
+        serialization_name='kmsKeyId',
+        shape_name='String',
+    ))
+
+    throughput: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Throughput',
+        serialization_name='throughput',
+        shape_name='Integer',
+    ))
+
+    outpost_arn: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='OutpostArn',
+        serialization_name='outpostArn',
+        shape_name='String',
+    ))
+
+    availability_zone: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='AvailabilityZone',
+        serialization_name='availabilityZone',
+        shape_name='String',
+    ))
+
+    multi_availability_zone_configuration: MultiAvailabilityZoneVolumeConfiguration | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='MultiAvailabilityZoneConfiguration',
+        serialization_name='multiAvailabilityZoneConfiguration',
+        shape_name='MultiAvailabilityZoneVolumeConfiguration',
+    ))
+
+    encrypted: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Encrypted',
+        serialization_name='encrypted',
+        shape_name='Boolean',
+    ))
+
+    volume_initialization_rate: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VolumeInitializationRate',
+        shape_name='Integer',
+    ))
+
+    availability_zone_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='AvailabilityZoneId',
+        shape_name='String',
+    ))
+
+    ebs_card_index: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EbsCardIndex',
+        shape_name='Integer',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
+class EbsInstanceBlockDevice(
+    _base.Shape,
+    shape_name='EbsInstanceBlockDevice',
+):
+    attach_time: _base.DateTime | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='AttachTime',
+        serialization_name='attachTime',
+        shape_name='DateTime',
+    ))
+
+    delete_on_termination: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DeleteOnTermination',
+        serialization_name='deleteOnTermination',
+        shape_name='Boolean',
+    ))
+
+    status: AttachmentStatus | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Status',
+        serialization_name='status',
+        shape_name='AttachmentStatus',
+    ))
+
+    volume_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VolumeId',
+        serialization_name='volumeId',
+        shape_name='String',
+    ))
+
+    associated_resource: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='AssociatedResource',
+        serialization_name='associatedResource',
+        shape_name='String',
+    ))
+
+    volume_owner_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VolumeOwnerId',
+        serialization_name='volumeOwnerId',
+        shape_name='String',
+    ))
+
+    operator: OperatorResponse | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Operator',
+        serialization_name='operator',
+        shape_name='OperatorResponse',
+    ))
+
+    ebs_card_index: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EbsCardIndex',
+        serialization_name='ebsCardIndex',
+        shape_name='Integer',
+    ))
+
+    multi_availability_zone_configuration: MultiAvailabilityZoneVolumeConfiguration | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='MultiAvailabilityZoneConfiguration',
+        serialization_name='multiAvailabilityZoneConfiguration',
+        shape_name='MultiAvailabilityZoneVolumeConfiguration',
+    ))
+
+    trim_state: TrimState | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='TrimState',
+        serialization_name='trimState',
+        shape_name='TrimState',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
 class FpgaInfo(
     _base.Shape,
     shape_name='FpgaInfo',
@@ -7246,266 +7268,6 @@ class GpuInfo(
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
-class Image(
-    _base.Shape,
-    shape_name='Image',
-):
-    platform_details: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='PlatformDetails',
-        serialization_name='platformDetails',
-        shape_name='String',
-    ))
-
-    usage_operation: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='UsageOperation',
-        serialization_name='usageOperation',
-        shape_name='String',
-    ))
-
-    block_device_mappings: BlockDeviceMappingList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='BlockDeviceMappings',
-        serialization_name='blockDeviceMapping',
-        list_member_name='item',
-        value_type=_base.ListValueType(BlockDeviceMapping),
-        shape_name='BlockDeviceMappingList',
-    ))
-
-    description: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Description',
-        serialization_name='description',
-        shape_name='String',
-    ))
-
-    ena_support: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='EnaSupport',
-        serialization_name='enaSupport',
-        shape_name='Boolean',
-    ))
-
-    hypervisor: HypervisorType | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Hypervisor',
-        serialization_name='hypervisor',
-        shape_name='HypervisorType',
-    ))
-
-    image_owner_alias: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImageOwnerAlias',
-        serialization_name='imageOwnerAlias',
-        shape_name='String',
-    ))
-
-    name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Name',
-        serialization_name='name',
-        shape_name='String',
-    ))
-
-    root_device_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='RootDeviceName',
-        serialization_name='rootDeviceName',
-        shape_name='String',
-    ))
-
-    root_device_type: DeviceType | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='RootDeviceType',
-        serialization_name='rootDeviceType',
-        shape_name='DeviceType',
-    ))
-
-    sriov_net_support: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SriovNetSupport',
-        serialization_name='sriovNetSupport',
-        shape_name='String',
-    ))
-
-    state_reason: StateReason | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='StateReason',
-        serialization_name='stateReason',
-        shape_name='StateReason',
-    ))
-
-    tags: _base.TagList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Tags',
-        serialization_name='tagSet',
-        list_member_name='item',
-        value_type=_base.ListValueType(_base.Tag),
-        shape_name='TagList',
-    ))
-
-    virtualization_type: VirtualizationType | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='VirtualizationType',
-        serialization_name='virtualizationType',
-        shape_name='VirtualizationType',
-    ))
-
-    boot_mode: BootModeValues | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='BootMode',
-        serialization_name='bootMode',
-        shape_name='BootModeValues',
-    ))
-
-    tpm_support: TpmSupportValues | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='TpmSupport',
-        serialization_name='tpmSupport',
-        shape_name='TpmSupportValues',
-    ))
-
-    deprecation_time: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DeprecationTime',
-        serialization_name='deprecationTime',
-        shape_name='String',
-    ))
-
-    imds_support: ImdsSupportValues | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImdsSupport',
-        serialization_name='imdsSupport',
-        shape_name='ImdsSupportValues',
-    ))
-
-    source_instance_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SourceInstanceId',
-        serialization_name='sourceInstanceId',
-        shape_name='String',
-    ))
-
-    deregistration_protection: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DeregistrationProtection',
-        serialization_name='deregistrationProtection',
-        shape_name='String',
-    ))
-
-    last_launched_time: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='LastLaunchedTime',
-        serialization_name='lastLaunchedTime',
-        shape_name='String',
-    ))
-
-    image_allowed: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImageAllowed',
-        serialization_name='imageAllowed',
-        shape_name='Boolean',
-    ))
-
-    source_image_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SourceImageId',
-        serialization_name='sourceImageId',
-        shape_name='String',
-    ))
-
-    source_image_region: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SourceImageRegion',
-        serialization_name='sourceImageRegion',
-        shape_name='String',
-    ))
-
-    free_tier_eligible: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='FreeTierEligible',
-        serialization_name='freeTierEligible',
-        shape_name='Boolean',
-    ))
-
-    public_ssm_parameter_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='PublicSsmParameterName',
-        serialization_name='publicSsmParameterName',
-        shape_name='String',
-    ))
-
-    image_watermarks: ImageWatermarkList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImageWatermarks',
-        serialization_name='imageWatermarkSet',
-        list_member_name='item',
-        value_type=_base.ListValueType(ImageWatermark),
-        shape_name='ImageWatermarkList',
-    ))
-
-    scan_results: ScanResults | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ScanResults',
-        serialization_name='scanResults',
-        shape_name='ScanResults',
-    ))
-
-    instance_type_specification: InstanceTypeSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='InstanceTypeSpecification',
-        serialization_name='instanceTypeSpecification',
-        shape_name='InstanceTypeSpecification',
-    ))
-
-    image_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImageId',
-        serialization_name='imageId',
-        shape_name='String',
-    ))
-
-    image_location: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImageLocation',
-        serialization_name='imageLocation',
-        shape_name='String',
-    ))
-
-    state: ImageState | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='State',
-        serialization_name='imageState',
-        shape_name='ImageState',
-    ))
-
-    owner_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='OwnerId',
-        serialization_name='imageOwnerId',
-        shape_name='String',
-    ))
-
-    creation_date: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='CreationDate',
-        serialization_name='creationDate',
-        shape_name='String',
-    ))
-
-    public: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Public',
-        serialization_name='isPublic',
-        shape_name='Boolean',
-    ))
-
-    product_codes: ProductCodeList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ProductCodes',
-        serialization_name='productCodes',
-        list_member_name='item',
-        value_type=_base.ListValueType(ProductCode),
-        shape_name='ProductCodeList',
-    ))
-
-    architecture: ArchitectureValues | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Architecture',
-        serialization_name='architecture',
-        shape_name='ArchitectureValues',
-    ))
-
-    image_type: ImageTypeValues | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImageType',
-        serialization_name='imageType',
-        shape_name='ImageTypeValues',
-    ))
-
-    kernel_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='KernelId',
-        serialization_name='kernelId',
-        shape_name='String',
-    ))
-
-    ramdisk_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='RamdiskId',
-        serialization_name='ramdiskId',
-        shape_name='String',
-    ))
-
-    platform: PlatformValues | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Platform',
-        serialization_name='platform',
-        shape_name='PlatformValues',
-    ))
-
-
-@_dc.dataclass(frozen=True, kw_only=True)
 class InferenceAcceleratorInfo(
     _base.Shape,
     shape_name='InferenceAcceleratorInfo',
@@ -7522,9 +7284,6 @@ class InferenceAcceleratorInfo(
         serialization_name='totalInferenceMemoryInMiB',
         shape_name='totalInferenceMemory',
     ))
-
-
-InstanceBlockDeviceMappingList: _ta.TypeAlias = _ta.Sequence[InstanceBlockDeviceMapping]
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
@@ -8395,6 +8154,36 @@ class Vpc(
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
+class BlockDeviceMapping(
+    _base.Shape,
+    shape_name='BlockDeviceMapping',
+):
+    ebs: EbsBlockDevice | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ebs',
+        serialization_name='ebs',
+        shape_name='EbsBlockDevice',
+    ))
+
+    no_device: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='NoDevice',
+        serialization_name='noDevice',
+        shape_name='String',
+    ))
+
+    device_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DeviceName',
+        serialization_name='deviceName',
+        shape_name='String',
+    ))
+
+    virtual_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VirtualName',
+        serialization_name='virtualName',
+        shape_name='String',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
 class CreateRouteTableResult(
     _base.Shape,
     shape_name='CreateRouteTableResult',
@@ -8432,7 +8221,23 @@ class DescribeInternetGatewaysResult(
     ))
 
 
-ImageList: _ta.TypeAlias = _ta.Sequence[Image]
+@_dc.dataclass(frozen=True, kw_only=True)
+class InstanceBlockDeviceMapping(
+    _base.Shape,
+    shape_name='InstanceBlockDeviceMapping',
+):
+    device_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DeviceName',
+        serialization_name='deviceName',
+        shape_name='String',
+    ))
+
+    ebs: EbsInstanceBlockDevice | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ebs',
+        serialization_name='ebs',
+        shape_name='EbsInstanceBlockDevice',
+    ))
+
 
 InstanceNetworkInterfaceList: _ta.TypeAlias = _ta.Sequence[InstanceNetworkInterface]
 
@@ -8649,269 +8454,6 @@ RouteTableList: _ta.TypeAlias = _ta.Sequence[RouteTable]
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
-class RunInstancesRequest(
-    _base.Shape,
-    shape_name='RunInstancesRequest',
-):
-    block_device_mappings: BlockDeviceMappingRequestList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='BlockDeviceMappings',
-        serialization_name='BlockDeviceMapping',
-        list_member_name='BlockDeviceMapping',
-        value_type=_base.ListValueType(BlockDeviceMapping),
-        shape_name='BlockDeviceMappingRequestList',
-    ))
-
-    image_id: ImageId | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ImageId',
-        shape_name='ImageId',
-    ))
-
-    instance_type: InstanceType | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='InstanceType',
-        shape_name='InstanceType',
-    ))
-
-    ipv6_address_count: int | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Ipv6AddressCount',
-        shape_name='Integer',
-    ))
-
-    ipv6_addresses: InstanceIpv6AddressList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Ipv6Addresses',
-        serialization_name='Ipv6Address',
-        list_member_name='item',
-        value_type=_base.ListValueType(InstanceIpv6Address),
-        shape_name='InstanceIpv6AddressList',
-    ))
-
-    kernel_id: KernelId | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='KernelId',
-        shape_name='KernelId',
-    ))
-
-    key_name: KeyPairName | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='KeyName',
-        shape_name='KeyPairName',
-    ))
-
-    max_count: int = _dc.field(metadata=_base.field_metadata(
-        member_name='MaxCount',
-        shape_name='Integer',
-    ))
-
-    min_count: int = _dc.field(metadata=_base.field_metadata(
-        member_name='MinCount',
-        shape_name='Integer',
-    ))
-
-    monitoring: RunInstancesMonitoringEnabled | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Monitoring',
-        shape_name='RunInstancesMonitoringEnabled',
-    ))
-
-    placement: Placement | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Placement',
-        shape_name='Placement',
-    ))
-
-    ramdisk_id: RamdiskId | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='RamdiskId',
-        shape_name='RamdiskId',
-    ))
-
-    security_group_ids: SecurityGroupIdStringList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SecurityGroupIds',
-        serialization_name='SecurityGroupId',
-        list_member_name='SecurityGroupId',
-        value_type=_base.ListValueType(SecurityGroupId),
-        shape_name='SecurityGroupIdStringList',
-    ))
-
-    security_groups: SecurityGroupStringList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SecurityGroups',
-        serialization_name='SecurityGroup',
-        list_member_name='SecurityGroup',
-        value_type=_base.ListValueType(SecurityGroupName),
-        shape_name='SecurityGroupStringList',
-    ))
-
-    subnet_id: SubnetId | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SubnetId',
-        shape_name='SubnetId',
-    ))
-
-    user_data: RunInstancesUserData | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='UserData',
-        shape_name='RunInstancesUserData',
-    ))
-
-    elastic_gpu_specification: ElasticGpuSpecifications | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ElasticGpuSpecification',
-        list_member_name='item',
-        value_type=_base.ListValueType(ElasticGpuSpecification),
-        shape_name='ElasticGpuSpecifications',
-    ))
-
-    elastic_inference_accelerators: ElasticInferenceAccelerators | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ElasticInferenceAccelerators',
-        serialization_name='ElasticInferenceAccelerator',
-        list_member_name='item',
-        value_type=_base.ListValueType(ElasticInferenceAccelerator),
-        shape_name='ElasticInferenceAccelerators',
-    ))
-
-    tag_specifications: TagSpecificationList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='TagSpecifications',
-        serialization_name='TagSpecification',
-        list_member_name='item',
-        value_type=_base.ListValueType(TagSpecification),
-        shape_name='TagSpecificationList',
-    ))
-
-    launch_template: LaunchTemplateSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='LaunchTemplate',
-        shape_name='LaunchTemplateSpecification',
-    ))
-
-    instance_market_options: InstanceMarketOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='InstanceMarketOptions',
-        shape_name='InstanceMarketOptionsRequest',
-    ))
-
-    credit_specification: CreditSpecificationRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='CreditSpecification',
-        shape_name='CreditSpecificationRequest',
-    ))
-
-    cpu_options: CpuOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='CpuOptions',
-        shape_name='CpuOptionsRequest',
-    ))
-
-    capacity_reservation_specification: CapacityReservationSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='CapacityReservationSpecification',
-        shape_name='CapacityReservationSpecification',
-    ))
-
-    hibernation_options: HibernationOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='HibernationOptions',
-        shape_name='HibernationOptionsRequest',
-    ))
-
-    license_specifications: LicenseSpecificationListRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='LicenseSpecifications',
-        serialization_name='LicenseSpecification',
-        list_member_name='item',
-        value_type=_base.ListValueType(LicenseConfigurationRequest),
-        shape_name='LicenseSpecificationListRequest',
-    ))
-
-    metadata_options: InstanceMetadataOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='MetadataOptions',
-        shape_name='InstanceMetadataOptionsRequest',
-    ))
-
-    enclave_options: EnclaveOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='EnclaveOptions',
-        shape_name='EnclaveOptionsRequest',
-    ))
-
-    private_dns_name_options: PrivateDnsNameOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='PrivateDnsNameOptions',
-        shape_name='PrivateDnsNameOptionsRequest',
-    ))
-
-    maintenance_options: InstanceMaintenanceOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='MaintenanceOptions',
-        shape_name='InstanceMaintenanceOptionsRequest',
-    ))
-
-    disable_api_stop: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DisableApiStop',
-        shape_name='Boolean',
-    ))
-
-    enable_primary_ipv6: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='EnablePrimaryIpv6',
-        shape_name='Boolean',
-    ))
-
-    network_performance_options: InstanceNetworkPerformanceOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='NetworkPerformanceOptions',
-        shape_name='InstanceNetworkPerformanceOptionsRequest',
-    ))
-
-    operator: OperatorRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Operator',
-        shape_name='OperatorRequest',
-    ))
-
-    secondary_interfaces: InstanceSecondaryInterfaceSpecificationListRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SecondaryInterfaces',
-        serialization_name='SecondaryInterface',
-        list_member_name='item',
-        value_type=_base.ListValueType(InstanceSecondaryInterfaceSpecificationRequest),
-        shape_name='InstanceSecondaryInterfaceSpecificationListRequest',
-    ))
-
-    dry_run: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DryRun',
-        serialization_name='dryRun',
-        shape_name='Boolean',
-    ))
-
-    disable_api_termination: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='DisableApiTermination',
-        serialization_name='disableApiTermination',
-        shape_name='Boolean',
-    ))
-
-    instance_initiated_shutdown_behavior: ShutdownBehavior | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='InstanceInitiatedShutdownBehavior',
-        serialization_name='instanceInitiatedShutdownBehavior',
-        shape_name='ShutdownBehavior',
-    ))
-
-    private_ip_address: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='PrivateIpAddress',
-        serialization_name='privateIpAddress',
-        shape_name='String',
-    ))
-
-    client_token: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='ClientToken',
-        serialization_name='clientToken',
-        shape_name='String',
-    ))
-
-    additional_info: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='AdditionalInfo',
-        serialization_name='additionalInfo',
-        shape_name='String',
-    ))
-
-    network_interfaces: InstanceNetworkInterfaceSpecificationList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='NetworkInterfaces',
-        serialization_name='networkInterface',
-        list_member_name='item',
-        value_type=_base.ListValueType(InstanceNetworkInterfaceSpecification),
-        shape_name='InstanceNetworkInterfaceSpecificationList',
-    ))
-
-    iam_instance_profile: IamInstanceProfileSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='IamInstanceProfile',
-        serialization_name='iamInstanceProfile',
-        shape_name='IamInstanceProfileSpecification',
-    ))
-
-    ebs_optimized: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='EbsOptimized',
-        serialization_name='ebsOptimized',
-        shape_name='Boolean',
-    ))
-
-
-@_dc.dataclass(frozen=True, kw_only=True)
 class SecurityGroup(
     _base.Shape,
     shape_name='SecurityGroup',
@@ -8981,25 +8523,9 @@ SubnetList: _ta.TypeAlias = _ta.Sequence[Subnet]
 
 VpcList: _ta.TypeAlias = _ta.Sequence[Vpc]
 
+BlockDeviceMappingList: _ta.TypeAlias = _ta.Sequence[BlockDeviceMapping]
 
-@_dc.dataclass(frozen=True, kw_only=True)
-class DescribeImagesResult(
-    _base.Shape,
-    shape_name='DescribeImagesResult',
-):
-    next_token: str | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='NextToken',
-        serialization_name='nextToken',
-        shape_name='String',
-    ))
-
-    images: ImageList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='Images',
-        serialization_name='imagesSet',
-        list_member_name='item',
-        value_type=_base.ListValueType(Image),
-        shape_name='ImageList',
-    ))
+BlockDeviceMappingRequestList: _ta.TypeAlias = _ta.Sequence[BlockDeviceMapping]
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
@@ -9079,6 +8605,313 @@ class DescribeVpcsResult(
         list_member_name='item',
         value_type=_base.ListValueType(Vpc),
         shape_name='VpcList',
+    ))
+
+
+InstanceBlockDeviceMappingList: _ta.TypeAlias = _ta.Sequence[InstanceBlockDeviceMapping]
+
+InstanceTypeInfoList: _ta.TypeAlias = _ta.Sequence[InstanceTypeInfo]
+
+SecurityGroupList: _ta.TypeAlias = _ta.Sequence[SecurityGroup]
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
+class DescribeInstanceTypesResult(
+    _base.Shape,
+    shape_name='DescribeInstanceTypesResult',
+):
+    instance_types: InstanceTypeInfoList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='InstanceTypes',
+        serialization_name='instanceTypeSet',
+        list_member_name='item',
+        value_type=_base.ListValueType(InstanceTypeInfo),
+        shape_name='InstanceTypeInfoList',
+    ))
+
+    next_token: NextToken | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='NextToken',
+        serialization_name='nextToken',
+        shape_name='NextToken',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
+class DescribeSecurityGroupsResult(
+    _base.Shape,
+    shape_name='DescribeSecurityGroupsResult',
+):
+    next_token: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='NextToken',
+        serialization_name='nextToken',
+        shape_name='String',
+    ))
+
+    security_groups: SecurityGroupList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SecurityGroups',
+        serialization_name='securityGroupInfo',
+        list_member_name='item',
+        value_type=_base.ListValueType(SecurityGroup),
+        shape_name='SecurityGroupList',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
+class Image(
+    _base.Shape,
+    shape_name='Image',
+):
+    platform_details: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='PlatformDetails',
+        serialization_name='platformDetails',
+        shape_name='String',
+    ))
+
+    usage_operation: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='UsageOperation',
+        serialization_name='usageOperation',
+        shape_name='String',
+    ))
+
+    block_device_mappings: BlockDeviceMappingList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='BlockDeviceMappings',
+        serialization_name='blockDeviceMapping',
+        list_member_name='item',
+        value_type=_base.ListValueType(BlockDeviceMapping),
+        shape_name='BlockDeviceMappingList',
+    ))
+
+    description: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Description',
+        serialization_name='description',
+        shape_name='String',
+    ))
+
+    ena_support: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EnaSupport',
+        serialization_name='enaSupport',
+        shape_name='Boolean',
+    ))
+
+    hypervisor: HypervisorType | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Hypervisor',
+        serialization_name='hypervisor',
+        shape_name='HypervisorType',
+    ))
+
+    image_owner_alias: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImageOwnerAlias',
+        serialization_name='imageOwnerAlias',
+        shape_name='String',
+    ))
+
+    name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Name',
+        serialization_name='name',
+        shape_name='String',
+    ))
+
+    root_device_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='RootDeviceName',
+        serialization_name='rootDeviceName',
+        shape_name='String',
+    ))
+
+    root_device_type: DeviceType | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='RootDeviceType',
+        serialization_name='rootDeviceType',
+        shape_name='DeviceType',
+    ))
+
+    sriov_net_support: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SriovNetSupport',
+        serialization_name='sriovNetSupport',
+        shape_name='String',
+    ))
+
+    state_reason: StateReason | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='StateReason',
+        serialization_name='stateReason',
+        shape_name='StateReason',
+    ))
+
+    tags: _base.TagList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Tags',
+        serialization_name='tagSet',
+        list_member_name='item',
+        value_type=_base.ListValueType(_base.Tag),
+        shape_name='TagList',
+    ))
+
+    virtualization_type: VirtualizationType | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VirtualizationType',
+        serialization_name='virtualizationType',
+        shape_name='VirtualizationType',
+    ))
+
+    boot_mode: BootModeValues | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='BootMode',
+        serialization_name='bootMode',
+        shape_name='BootModeValues',
+    ))
+
+    tpm_support: TpmSupportValues | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='TpmSupport',
+        serialization_name='tpmSupport',
+        shape_name='TpmSupportValues',
+    ))
+
+    deprecation_time: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DeprecationTime',
+        serialization_name='deprecationTime',
+        shape_name='String',
+    ))
+
+    imds_support: ImdsSupportValues | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImdsSupport',
+        serialization_name='imdsSupport',
+        shape_name='ImdsSupportValues',
+    ))
+
+    source_instance_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SourceInstanceId',
+        serialization_name='sourceInstanceId',
+        shape_name='String',
+    ))
+
+    deregistration_protection: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DeregistrationProtection',
+        serialization_name='deregistrationProtection',
+        shape_name='String',
+    ))
+
+    last_launched_time: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='LastLaunchedTime',
+        serialization_name='lastLaunchedTime',
+        shape_name='String',
+    ))
+
+    image_allowed: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImageAllowed',
+        serialization_name='imageAllowed',
+        shape_name='Boolean',
+    ))
+
+    source_image_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SourceImageId',
+        serialization_name='sourceImageId',
+        shape_name='String',
+    ))
+
+    source_image_region: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SourceImageRegion',
+        serialization_name='sourceImageRegion',
+        shape_name='String',
+    ))
+
+    free_tier_eligible: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='FreeTierEligible',
+        serialization_name='freeTierEligible',
+        shape_name='Boolean',
+    ))
+
+    public_ssm_parameter_name: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='PublicSsmParameterName',
+        serialization_name='publicSsmParameterName',
+        shape_name='String',
+    ))
+
+    image_watermarks: ImageWatermarkList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImageWatermarks',
+        serialization_name='imageWatermarkSet',
+        list_member_name='item',
+        value_type=_base.ListValueType(ImageWatermark),
+        shape_name='ImageWatermarkList',
+    ))
+
+    scan_results: ScanResults | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ScanResults',
+        serialization_name='scanResults',
+        shape_name='ScanResults',
+    ))
+
+    instance_type_specification: InstanceTypeSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='InstanceTypeSpecification',
+        serialization_name='instanceTypeSpecification',
+        shape_name='InstanceTypeSpecification',
+    ))
+
+    image_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImageId',
+        serialization_name='imageId',
+        shape_name='String',
+    ))
+
+    image_location: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImageLocation',
+        serialization_name='imageLocation',
+        shape_name='String',
+    ))
+
+    state: ImageState | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='State',
+        serialization_name='imageState',
+        shape_name='ImageState',
+    ))
+
+    owner_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='OwnerId',
+        serialization_name='imageOwnerId',
+        shape_name='String',
+    ))
+
+    creation_date: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='CreationDate',
+        serialization_name='creationDate',
+        shape_name='String',
+    ))
+
+    public: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Public',
+        serialization_name='isPublic',
+        shape_name='Boolean',
+    ))
+
+    product_codes: ProductCodeList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ProductCodes',
+        serialization_name='productCodes',
+        list_member_name='item',
+        value_type=_base.ListValueType(ProductCode),
+        shape_name='ProductCodeList',
+    ))
+
+    architecture: ArchitectureValues | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Architecture',
+        serialization_name='architecture',
+        shape_name='ArchitectureValues',
+    ))
+
+    image_type: ImageTypeValues | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImageType',
+        serialization_name='imageType',
+        shape_name='ImageTypeValues',
+    ))
+
+    kernel_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='KernelId',
+        serialization_name='kernelId',
+        shape_name='String',
+    ))
+
+    ramdisk_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='RamdiskId',
+        serialization_name='ramdiskId',
+        shape_name='String',
+    ))
+
+    platform: PlatformValues | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Platform',
+        serialization_name='platform',
+        shape_name='PlatformValues',
     ))
 
 
@@ -9472,35 +9305,278 @@ class Instance(
     ))
 
 
-InstanceTypeInfoList: _ta.TypeAlias = _ta.Sequence[InstanceTypeInfo]
-
-SecurityGroupList: _ta.TypeAlias = _ta.Sequence[SecurityGroup]
-
-
 @_dc.dataclass(frozen=True, kw_only=True)
-class DescribeInstanceTypesResult(
+class RunInstancesRequest(
     _base.Shape,
-    shape_name='DescribeInstanceTypesResult',
+    shape_name='RunInstancesRequest',
 ):
-    instance_types: InstanceTypeInfoList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='InstanceTypes',
-        serialization_name='instanceTypeSet',
-        list_member_name='item',
-        value_type=_base.ListValueType(InstanceTypeInfo),
-        shape_name='InstanceTypeInfoList',
+    block_device_mappings: BlockDeviceMappingRequestList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='BlockDeviceMappings',
+        serialization_name='BlockDeviceMapping',
+        list_member_name='BlockDeviceMapping',
+        value_type=_base.ListValueType(BlockDeviceMapping),
+        shape_name='BlockDeviceMappingRequestList',
     ))
 
-    next_token: NextToken | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='NextToken',
-        serialization_name='nextToken',
-        shape_name='NextToken',
+    image_id: ImageId | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ImageId',
+        shape_name='ImageId',
     ))
+
+    instance_type: InstanceType | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='InstanceType',
+        shape_name='InstanceType',
+    ))
+
+    ipv6_address_count: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ipv6AddressCount',
+        shape_name='Integer',
+    ))
+
+    ipv6_addresses: InstanceIpv6AddressList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Ipv6Addresses',
+        serialization_name='Ipv6Address',
+        list_member_name='item',
+        value_type=_base.ListValueType(InstanceIpv6Address),
+        shape_name='InstanceIpv6AddressList',
+    ))
+
+    kernel_id: KernelId | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='KernelId',
+        shape_name='KernelId',
+    ))
+
+    key_name: KeyPairName | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='KeyName',
+        shape_name='KeyPairName',
+    ))
+
+    max_count: int = _dc.field(metadata=_base.field_metadata(
+        member_name='MaxCount',
+        shape_name='Integer',
+    ))
+
+    min_count: int = _dc.field(metadata=_base.field_metadata(
+        member_name='MinCount',
+        shape_name='Integer',
+    ))
+
+    monitoring: RunInstancesMonitoringEnabled | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Monitoring',
+        shape_name='RunInstancesMonitoringEnabled',
+    ))
+
+    placement: Placement | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Placement',
+        shape_name='Placement',
+    ))
+
+    ramdisk_id: RamdiskId | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='RamdiskId',
+        shape_name='RamdiskId',
+    ))
+
+    security_group_ids: SecurityGroupIdStringList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SecurityGroupIds',
+        serialization_name='SecurityGroupId',
+        list_member_name='SecurityGroupId',
+        value_type=_base.ListValueType(SecurityGroupId),
+        shape_name='SecurityGroupIdStringList',
+    ))
+
+    security_groups: SecurityGroupStringList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SecurityGroups',
+        serialization_name='SecurityGroup',
+        list_member_name='SecurityGroup',
+        value_type=_base.ListValueType(SecurityGroupName),
+        shape_name='SecurityGroupStringList',
+    ))
+
+    subnet_id: SubnetId | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SubnetId',
+        shape_name='SubnetId',
+    ))
+
+    user_data: RunInstancesUserData | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='UserData',
+        shape_name='RunInstancesUserData',
+    ))
+
+    elastic_gpu_specification: ElasticGpuSpecifications | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ElasticGpuSpecification',
+        list_member_name='item',
+        value_type=_base.ListValueType(ElasticGpuSpecification),
+        shape_name='ElasticGpuSpecifications',
+    ))
+
+    elastic_inference_accelerators: ElasticInferenceAccelerators | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ElasticInferenceAccelerators',
+        serialization_name='ElasticInferenceAccelerator',
+        list_member_name='item',
+        value_type=_base.ListValueType(ElasticInferenceAccelerator),
+        shape_name='ElasticInferenceAccelerators',
+    ))
+
+    tag_specifications: TagSpecificationList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='TagSpecifications',
+        serialization_name='TagSpecification',
+        list_member_name='item',
+        value_type=_base.ListValueType(TagSpecification),
+        shape_name='TagSpecificationList',
+    ))
+
+    launch_template: LaunchTemplateSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='LaunchTemplate',
+        shape_name='LaunchTemplateSpecification',
+    ))
+
+    instance_market_options: InstanceMarketOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='InstanceMarketOptions',
+        shape_name='InstanceMarketOptionsRequest',
+    ))
+
+    credit_specification: CreditSpecificationRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='CreditSpecification',
+        shape_name='CreditSpecificationRequest',
+    ))
+
+    cpu_options: CpuOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='CpuOptions',
+        shape_name='CpuOptionsRequest',
+    ))
+
+    capacity_reservation_specification: CapacityReservationSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='CapacityReservationSpecification',
+        shape_name='CapacityReservationSpecification',
+    ))
+
+    hibernation_options: HibernationOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='HibernationOptions',
+        shape_name='HibernationOptionsRequest',
+    ))
+
+    license_specifications: LicenseSpecificationListRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='LicenseSpecifications',
+        serialization_name='LicenseSpecification',
+        list_member_name='item',
+        value_type=_base.ListValueType(LicenseConfigurationRequest),
+        shape_name='LicenseSpecificationListRequest',
+    ))
+
+    metadata_options: InstanceMetadataOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='MetadataOptions',
+        shape_name='InstanceMetadataOptionsRequest',
+    ))
+
+    enclave_options: EnclaveOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EnclaveOptions',
+        shape_name='EnclaveOptionsRequest',
+    ))
+
+    private_dns_name_options: PrivateDnsNameOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='PrivateDnsNameOptions',
+        shape_name='PrivateDnsNameOptionsRequest',
+    ))
+
+    maintenance_options: InstanceMaintenanceOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='MaintenanceOptions',
+        shape_name='InstanceMaintenanceOptionsRequest',
+    ))
+
+    disable_api_stop: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DisableApiStop',
+        shape_name='Boolean',
+    ))
+
+    enable_primary_ipv6: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EnablePrimaryIpv6',
+        shape_name='Boolean',
+    ))
+
+    network_performance_options: InstanceNetworkPerformanceOptionsRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='NetworkPerformanceOptions',
+        shape_name='InstanceNetworkPerformanceOptionsRequest',
+    ))
+
+    operator: OperatorRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Operator',
+        shape_name='OperatorRequest',
+    ))
+
+    secondary_interfaces: InstanceSecondaryInterfaceSpecificationListRequest | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='SecondaryInterfaces',
+        serialization_name='SecondaryInterface',
+        list_member_name='item',
+        value_type=_base.ListValueType(InstanceSecondaryInterfaceSpecificationRequest),
+        shape_name='InstanceSecondaryInterfaceSpecificationListRequest',
+    ))
+
+    dry_run: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DryRun',
+        serialization_name='dryRun',
+        shape_name='Boolean',
+    ))
+
+    disable_api_termination: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='DisableApiTermination',
+        serialization_name='disableApiTermination',
+        shape_name='Boolean',
+    ))
+
+    instance_initiated_shutdown_behavior: ShutdownBehavior | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='InstanceInitiatedShutdownBehavior',
+        serialization_name='instanceInitiatedShutdownBehavior',
+        shape_name='ShutdownBehavior',
+    ))
+
+    private_ip_address: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='PrivateIpAddress',
+        serialization_name='privateIpAddress',
+        shape_name='String',
+    ))
+
+    client_token: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='ClientToken',
+        serialization_name='clientToken',
+        shape_name='String',
+    ))
+
+    additional_info: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='AdditionalInfo',
+        serialization_name='additionalInfo',
+        shape_name='String',
+    ))
+
+    network_interfaces: InstanceNetworkInterfaceSpecificationList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='NetworkInterfaces',
+        serialization_name='networkInterface',
+        list_member_name='item',
+        value_type=_base.ListValueType(InstanceNetworkInterfaceSpecification),
+        shape_name='InstanceNetworkInterfaceSpecificationList',
+    ))
+
+    iam_instance_profile: IamInstanceProfileSpecification | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='IamInstanceProfile',
+        serialization_name='iamInstanceProfile',
+        shape_name='IamInstanceProfileSpecification',
+    ))
+
+    ebs_optimized: bool | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='EbsOptimized',
+        serialization_name='ebsOptimized',
+        shape_name='Boolean',
+    ))
+
+
+ImageList: _ta.TypeAlias = _ta.Sequence[Image]
+
+InstanceList: _ta.TypeAlias = _ta.Sequence[Instance]
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
-class DescribeSecurityGroupsResult(
+class DescribeImagesResult(
     _base.Shape,
-    shape_name='DescribeSecurityGroupsResult',
+    shape_name='DescribeImagesResult',
 ):
     next_token: str | None = _dc.field(default=None, metadata=_base.field_metadata(
         member_name='NextToken',
@@ -9508,16 +9584,13 @@ class DescribeSecurityGroupsResult(
         shape_name='String',
     ))
 
-    security_groups: SecurityGroupList | None = _dc.field(default=None, metadata=_base.field_metadata(
-        member_name='SecurityGroups',
-        serialization_name='securityGroupInfo',
+    images: ImageList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Images',
+        serialization_name='imagesSet',
         list_member_name='item',
-        value_type=_base.ListValueType(SecurityGroup),
-        shape_name='SecurityGroupList',
+        value_type=_base.ListValueType(Image),
+        shape_name='ImageList',
     ))
-
-
-InstanceList: _ta.TypeAlias = _ta.Sequence[Instance]
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
@@ -9715,6 +9788,7 @@ ALL_SHAPES: frozenset[type[_base.Shape]] = frozenset([
     MediaDeviceMemoryInfo,
     MemoryInfo,
     Monitoring,
+    MultiAvailabilityZoneVolumeConfiguration,
     NetworkCardInfo,
     NetworkFirewallAssociation,
     NetworkInfo,
@@ -9752,6 +9826,7 @@ ALL_SHAPES: frozenset[type[_base.Shape]] = frozenset([
     ScanResults,
     SecurityGroup,
     SpotMarketOptions,
+    StandbyVolumeAvailabilityZone,
     StartInstancesRequest,
     StartInstancesResult,
     StateReason,

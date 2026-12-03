@@ -5981,7 +5981,7 @@ def _process_dataclass__1760d4304024df94abca933f75211d37664c209e():
 
 
 @_register(
-    installer_sha1='c4cdc0a10e538528aa3ce6bf3f00795bfa72380a',
+    installer_sha1='fcd1be6f7162be3fc1f35b51ee5d588ff3217649',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -5995,19 +5995,21 @@ def _process_dataclass__1760d4304024df94abca933f75211d37664c209e():
             " None), 'instance', 'value', None, False, False, False), (('throughput', True, True, None, True, True, Fal"
             "se, None), 'instance', 'value', None, False, False, False), (('outpost_arn', True, True, None, True, True,"
             " False, None), 'instance', 'value', None, False, False, False), (('availability_zone', True, True, None, T"
-            "rue, True, False, None), 'instance', 'value', None, False, False, False), (('encrypted', True, True, None,"
-            " True, True, False, None), 'instance', 'value', None, False, False, False), (('volume_initialization_rate'"
-            ", True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('availabi"
-            "lity_zone_id', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False)"
-            ", (('ebs_card_index', True, True, None, True, True, False, None), 'instance', 'value', None, False, False,"
-            " False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
+            "rue, True, False, None), 'instance', 'value', None, False, False, False), (('multi_availability_zone_confi"
+            "guration', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (("
+            "'encrypted', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), "
+            "(('volume_initialization_rate', True, True, None, True, True, False, None), 'instance', 'value', None, Fal"
+            "se, False, False), (('availability_zone_id', True, True, None, True, True, False, None), 'instance', 'valu"
+            "e', None, False, False, False), (('ebs_card_index', True, True, None, True, True, False, None), 'instance'"
+            ", 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ("
+            ")), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'EbsBlockDevice'),
     ),
 )
-def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
+def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -6041,6 +6043,8 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
         __dataclass__init__fields__12__default = __dataclass__spec.fields[12].default.must()
         __dataclass__init__fields__13__annotation = __dataclass__spec.fields[13].annotation
         __dataclass__init__fields__13__default = __dataclass__spec.fields[13].default.must()
+        __dataclass__init__fields__14__annotation = __dataclass__spec.fields[14].annotation
+        __dataclass__init__fields__14__default = __dataclass__spec.fields[14].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -6060,6 +6064,7 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
                 throughput=self.throughput,
                 outpost_arn=self.outpost_arn,
                 availability_zone=self.availability_zone,
+                multi_availability_zone_configuration=self.multi_availability_zone_configuration,
                 encrypted=self.encrypted,
                 volume_initialization_rate=self.volume_initialization_rate,
                 availability_zone_id=self.availability_zone_id,
@@ -6083,6 +6088,7 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
                 self.throughput == other.throughput and
                 self.outpost_arn == other.outpost_arn and
                 self.availability_zone == other.availability_zone and
+                self.multi_availability_zone_configuration == other.multi_availability_zone_configuration and
                 self.encrypted == other.encrypted and
                 self.volume_initialization_rate == other.volume_initialization_rate and
                 self.availability_zone_id == other.availability_zone_id and
@@ -6102,6 +6108,7 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
             'throughput',
             'outpost_arn',
             'availability_zone',
+            'multi_availability_zone_configuration',
             'encrypted',
             'volume_initialization_rate',
             'availability_zone_id',
@@ -6139,6 +6146,7 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
                 self.throughput,
                 self.outpost_arn,
                 self.availability_zone,
+                self.multi_availability_zone_configuration,
                 self.encrypted,
                 self.volume_initialization_rate,
                 self.availability_zone_id,
@@ -6159,10 +6167,11 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
             throughput: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
             outpost_arn: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
             availability_zone: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
-            encrypted: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
-            volume_initialization_rate: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
-            availability_zone_id: __dataclass__init__fields__12__annotation = __dataclass__init__fields__12__default,
-            ebs_card_index: __dataclass__init__fields__13__annotation = __dataclass__init__fields__13__default,
+            multi_availability_zone_configuration: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            encrypted: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
+            volume_initialization_rate: __dataclass__init__fields__12__annotation = __dataclass__init__fields__12__default,
+            availability_zone_id: __dataclass__init__fields__13__annotation = __dataclass__init__fields__13__default,
+            ebs_card_index: __dataclass__init__fields__14__annotation = __dataclass__init__fields__14__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'delete_on_termination', delete_on_termination)
             __dataclass__object_setattr(self, 'iops', iops)
@@ -6173,6 +6182,7 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
             __dataclass__object_setattr(self, 'throughput', throughput)
             __dataclass__object_setattr(self, 'outpost_arn', outpost_arn)
             __dataclass__object_setattr(self, 'availability_zone', availability_zone)
+            __dataclass__object_setattr(self, 'multi_availability_zone_configuration', multi_availability_zone_configuration)
             __dataclass__object_setattr(self, 'encrypted', encrypted)
             __dataclass__object_setattr(self, 'volume_initialization_rate', volume_initialization_rate)
             __dataclass__object_setattr(self, 'availability_zone_id', availability_zone_id)
@@ -6192,6 +6202,7 @@ def _process_dataclass__c4cdc0a10e538528aa3ce6bf3f00795bfa72380a():
             parts.append(f"throughput={self.throughput!r}")
             parts.append(f"outpost_arn={self.outpost_arn!r}")
             parts.append(f"availability_zone={self.availability_zone!r}")
+            parts.append(f"multi_availability_zone_configuration={self.multi_availability_zone_configuration!r}")
             parts.append(f"encrypted={self.encrypted!r}")
             parts.append(f"volume_initialization_rate={self.volume_initialization_rate!r}")
             parts.append(f"availability_zone_id={self.availability_zone_id!r}")
@@ -6553,7 +6564,7 @@ def _process_dataclass__35c7b46a90097c6f680d52afc9d4c63d5df237cd():
 
 
 @_register(
-    installer_sha1='5a043382fc1dd40d607f4121d1c0c7052303a497',
+    installer_sha1='9ec07000ec2fcaffd001203cf52baa7334fd9186',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -6566,38 +6577,44 @@ def _process_dataclass__35c7b46a90097c6f680d52afc9d4c63d5df237cd():
             "alse, None), 'instance', 'value', None, False, False, False), (('volume_owner_id', True, True, None, True,"
             " True, False, None), 'instance', 'value', None, False, False, False), (('operator', True, True, None, True"
             ", True, False, None), 'instance', 'value', None, False, False, False), (('ebs_card_index', True, True, Non"
-            "e, True, True, False, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), ("
-            "False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
+            "e, True, True, False, None), 'instance', 'value', None, False, False, False), (('multi_availability_zone_c"
+            "onfiguration', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False)"
+            ", (('trim_state', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, Fal"
+            "se)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'EbsInstanceBlockDevice'),
     ),
 )
-def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
+def _process_dataclass__9ec07000ec2fcaffd001203cf52baa7334fd9186():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
         __dataclass__ctx,
         __dataclass__globals,
     ):
-        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
-        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
-        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
-        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
-        __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
-        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
-        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
-        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
-        __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
-        __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
-        __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
-        __dataclass__init__fields__6__annotation = __dataclass__spec.fields[6].annotation
-        __dataclass__init__fields__6__default = __dataclass__spec.fields[6].default.must()
-        __dataclass__init__fields__7__annotation = __dataclass__spec.fields[7].annotation
-        __dataclass__init__fields__7__default = __dataclass__spec.fields[7].default.must()
-        __dataclass__init__fields__8__annotation = __dataclass__spec.fields[8].annotation
-        __dataclass__init__fields__8__default = __dataclass__spec.fields[8].default.must()
+        __dataclass__init__fields__00__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__01__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__01__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__02__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__02__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__init__fields__03__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__03__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__04__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__04__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__05__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__05__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__init__fields__06__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__06__default = __dataclass__spec.fields[6].default.must()
+        __dataclass__init__fields__07__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__07__default = __dataclass__spec.fields[7].default.must()
+        __dataclass__init__fields__08__annotation = __dataclass__spec.fields[8].annotation
+        __dataclass__init__fields__08__default = __dataclass__spec.fields[8].default.must()
+        __dataclass__init__fields__09__annotation = __dataclass__spec.fields[9].annotation
+        __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
+        __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
+        __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -6616,6 +6633,8 @@ def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
                 volume_owner_id=self.volume_owner_id,
                 operator=self.operator,
                 ebs_card_index=self.ebs_card_index,
+                multi_availability_zone_configuration=self.multi_availability_zone_configuration,
+                trim_state=self.trim_state,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -6633,7 +6652,9 @@ def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
                 self.associated_resource == other.associated_resource and
                 self.volume_owner_id == other.volume_owner_id and
                 self.operator == other.operator and
-                self.ebs_card_index == other.ebs_card_index
+                self.ebs_card_index == other.ebs_card_index and
+                self.multi_availability_zone_configuration == other.multi_availability_zone_configuration and
+                self.trim_state == other.trim_state
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -6648,6 +6669,8 @@ def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
             'volume_owner_id',
             'operator',
             'ebs_card_index',
+            'multi_availability_zone_configuration',
+            'trim_state',
         }
 
         def __setattr__(self, name, value):
@@ -6680,6 +6703,8 @@ def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
                 self.volume_owner_id,
                 self.operator,
                 self.ebs_card_index,
+                self.multi_availability_zone_configuration,
+                self.trim_state,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -6687,14 +6712,16 @@ def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
         def __init__(
             self,
             *,
-            attach_time: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
-            delete_on_termination: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
-            status: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
-            volume_id: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
-            associated_resource: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
-            volume_owner_id: __dataclass__init__fields__6__annotation = __dataclass__init__fields__6__default,
-            operator: __dataclass__init__fields__7__annotation = __dataclass__init__fields__7__default,
-            ebs_card_index: __dataclass__init__fields__8__annotation = __dataclass__init__fields__8__default,
+            attach_time: __dataclass__init__fields__01__annotation = __dataclass__init__fields__01__default,
+            delete_on_termination: __dataclass__init__fields__02__annotation = __dataclass__init__fields__02__default,
+            status: __dataclass__init__fields__03__annotation = __dataclass__init__fields__03__default,
+            volume_id: __dataclass__init__fields__04__annotation = __dataclass__init__fields__04__default,
+            associated_resource: __dataclass__init__fields__05__annotation = __dataclass__init__fields__05__default,
+            volume_owner_id: __dataclass__init__fields__06__annotation = __dataclass__init__fields__06__default,
+            operator: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
+            ebs_card_index: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
+            multi_availability_zone_configuration: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
+            trim_state: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'attach_time', attach_time)
             __dataclass__object_setattr(self, 'delete_on_termination', delete_on_termination)
@@ -6704,6 +6731,8 @@ def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
             __dataclass__object_setattr(self, 'volume_owner_id', volume_owner_id)
             __dataclass__object_setattr(self, 'operator', operator)
             __dataclass__object_setattr(self, 'ebs_card_index', ebs_card_index)
+            __dataclass__object_setattr(self, 'multi_availability_zone_configuration', multi_availability_zone_configuration)
+            __dataclass__object_setattr(self, 'trim_state', trim_state)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -6718,6 +6747,8 @@ def _process_dataclass__5a043382fc1dd40d607f4121d1c0c7052303a497():
             parts.append(f"volume_owner_id={self.volume_owner_id!r}")
             parts.append(f"operator={self.operator!r}")
             parts.append(f"ebs_card_index={self.ebs_card_index!r}")
+            parts.append(f"multi_availability_zone_configuration={self.multi_availability_zone_configuration!r}")
+            parts.append(f"trim_state={self.trim_state!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -16088,6 +16119,123 @@ def _process_dataclass__a73624def226578cab4a8031f75e48e06dd77b66():
 
 
 @_register(
+    installer_sha1='9c2a3ffac2fca823d1684d4a7454aff4dee2d5c0',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
+            "e, False, False, False), ((('__shape__', True, True, None, True, None, False, None), 'class_var', 'missing"
+            "', None, False, False, False), (('configuration_type', True, True, None, True, True, False, None), 'instan"
+            "ce', 'value', None, False, False, False), (('standby_availability_zones', True, True, None, True, True, Fa"
+            "lse, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (Fal"
+            "se,), (False, False, ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('ominfra.clouds.aws.models.services.ec2', 'MultiAvailabilityZoneVolumeConfiguration'),
+    ),
+)
+def _process_dataclass__9c2a3ffac2fca823d1684d4a7454aff4dee2d5c0():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                configuration_type=self.configuration_type,
+                standby_availability_zones=self.standby_availability_zones,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.configuration_type == other.configuration_type and
+                self.standby_availability_zones == other.standby_availability_zones
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            '__shape__',
+            'configuration_type',
+            'standby_availability_zones',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.configuration_type,
+                self.standby_availability_zones,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            *,
+            configuration_type: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
+            standby_availability_zones: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'configuration_type', configuration_type)
+            __dataclass__object_setattr(self, 'standby_availability_zones', standby_availability_zones)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"configuration_type={self.configuration_type!r}")
+            parts.append(f"standby_availability_zones={self.standby_availability_zones!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
     installer_sha1='73bc6beef4eb7a75bcc32803939d1c6584d64435',
     spec_keys=(
         (
@@ -21639,6 +21787,123 @@ def _process_dataclass__085d79a36eb42bd071f1e55ef71398d1578c2989():
             parts.append(f"block_duration_minutes={self.block_duration_minutes!r}")
             parts.append(f"valid_until={self.valid_until!r}")
             parts.append(f"instance_interruption_behavior={self.instance_interruption_behavior!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='133ae7ef60e9abd0006241aee2821a4314bc3f39',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
+            "e, False, False, False), ((('__shape__', True, True, None, True, None, False, None), 'class_var', 'missing"
+            "', None, False, False, False), (('availability_zone', True, True, None, True, True, False, None), 'instanc"
+            "e', 'value', None, False, False, False), (('availability_zone_id', True, True, None, True, True, False, No"
+            "ne), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), ("
+            "False, False, ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('ominfra.clouds.aws.models.services.ec2', 'StandbyVolumeAvailabilityZone'),
+    ),
+)
+def _process_dataclass__133ae7ef60e9abd0006241aee2821a4314bc3f39():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                availability_zone=self.availability_zone,
+                availability_zone_id=self.availability_zone_id,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.availability_zone == other.availability_zone and
+                self.availability_zone_id == other.availability_zone_id
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            '__shape__',
+            'availability_zone',
+            'availability_zone_id',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.availability_zone,
+                self.availability_zone_id,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            *,
+            availability_zone: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
+            availability_zone_id: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'availability_zone', availability_zone)
+            __dataclass__object_setattr(self, 'availability_zone_id', availability_zone_id)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"availability_zone={self.availability_zone!r}")
+            parts.append(f"availability_zone_id={self.availability_zone_id!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"

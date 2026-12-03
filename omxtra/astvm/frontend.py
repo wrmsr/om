@@ -316,6 +316,15 @@ class Frontend:
             if isinstance(node, ast.DictComp) and node.value is None:
                 raise UnsupportedSyntaxError('dictionary unpacking in a comprehension')
 
+            if (
+                    isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) and
+                    isinstance(node.elt, ast.Starred)
+            ):
+                raise UnsupportedSyntaxError('iterable unpacking in a comprehension or generator expression')
+
+            if isinstance(node, (ast.Import, ast.ImportFrom)) and node.is_lazy:
+                raise UnsupportedSyntaxError('lazy imports')
+
             if isinstance(node, ast.Import) and any('.' in a.name for a in node.names):
                 raise UnsupportedSyntaxError('package imports')
 
