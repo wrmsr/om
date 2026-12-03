@@ -829,7 +829,7 @@ class SystevisorProcessManager:
             child_pid_provider: ta.Optional[SystevisorChildPidProvider] = None,
     ) -> None:
         if not all(hasattr(os, name) for name in ('waitid', 'WNOWAIT', 'P_PID', 'WEXITED', 'WNOHANG')):
-            raise RuntimeError('systevisor requires waitid with WNOWAIT')
+            raise RuntimeError(f'systevisor requires waitid with WNOWAIT: sys.executable={sys.executable!r}')
         self._signal_backend = signal_backend or SystevisorPosixProcessSignalBackend()
         self._child_modifiers = tuple(child_modifiers)
         self._child_pid_provider = child_pid_provider or SystevisorSystemChildPidProvider()

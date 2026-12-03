@@ -77,7 +77,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = 'a0c34ca9fa7757b2fc0d47b5c4ade9b61885dd2b'
+__om_amalg_sha1__ = '31e7aa4da53c669829cf3c7135556adf663ad4fe'
 
 
 def __om_amalg__():  # noqa
@@ -206,7 +206,7 @@ def __om_amalg__():  # noqa
             dict(sha1='4986afdaaab96ba06bb894dbe279276b874a32df', mod='omxtra.systevisor.core.events', path='core/events.py'),  # noqa
             dict(sha1='aaf75b5c75142278b70c53fee9ce28b65f94e090', mod='omxtra.systevisor.runtime.fdio', path='runtime/fdio.py'),  # noqa
             dict(sha1='1a051dd7a8cf3b6db2b976ad1fa1ca61c804652f', mod='omxtra.systevisor.runtime.logs', path='runtime/logs.py'),  # noqa
-            dict(sha1='ee4e37b915f31f2b01c89ed1c988b5d9c2dc681c', mod='omxtra.systevisor.runtime.processes', path='runtime/processes.py'),  # noqa
+            dict(sha1='68e9dafd9fa008e9bd268b6dac94da54246db525', mod='omxtra.systevisor.runtime.processes', path='runtime/processes.py'),  # noqa
             dict(sha1='17910ac700fe8e0db0777d3a87a0370e9f67fc96', mod='omxtra.systevisor.core.engine', path='core/engine.py'),  # noqa
             dict(sha1='7aaa71a794d14adb6edf13e7967b1e81632dcf0c', mod='omxtra.systevisor.resources.cgroups', path='resources/cgroups.py'),  # noqa
             dict(sha1='18f4c21b3be6ed747ed7faba4f3e159785e50037', mod='omxtra.systevisor.resources.namespaces', path='resources/namespaces.py'),  # noqa
@@ -40214,7 +40214,7 @@ class SystevisorProcessManager:
             child_pid_provider: ta.Optional[SystevisorChildPidProvider] = None,
     ) -> None:
         if not all(hasattr(os, name) for name in ('waitid', 'WNOWAIT', 'P_PID', 'WEXITED', 'WNOHANG')):
-            raise RuntimeError('systevisor requires waitid with WNOWAIT')
+            raise RuntimeError(f'systevisor requires waitid with WNOWAIT: sys.executable={sys.executable!r}')
         self._signal_backend = signal_backend or SystevisorPosixProcessSignalBackend()
         self._child_modifiers = tuple(child_modifiers)
         self._child_pid_provider = child_pid_provider or SystevisorSystemChildPidProvider()
