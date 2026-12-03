@@ -1150,7 +1150,7 @@ class TestAttrSetting(unittest.TestCase):
         class C:
             pass
 
-        sentinel = object()
+        sentinel = object()  # noqa
         with attr_setting(C(), 'x', 2, default=sentinel) as orig:
             self.assertIs(orig, sentinel)
 

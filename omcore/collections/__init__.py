@@ -79,7 +79,7 @@ with _lang.auto_proxy_init(
         Frozen,
         FrozenDict,
         FrozenList,
-        frozendict,
+        frozendict,  # noqa
         frozenlist,
     )
 

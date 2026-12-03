@@ -180,7 +180,7 @@ def test_vendor_preserves_existing_destination_when_generation_fails(tmp_path) -
         file.write(archive)
     destination = os.path.join(tmp_path, 'vendor')
     os.makedirs(destination)
-    sentinel = os.path.join(destination, 'keep.txt')
+    sentinel = os.path.join(destination, 'keep.txt')  # noqa
     with open(sentinel, 'w', encoding='utf-8') as file:
         file.write('original\n')
 

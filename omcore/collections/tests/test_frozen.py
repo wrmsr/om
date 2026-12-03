@@ -1,6 +1,6 @@
 from ..frozen import FrozenDict
 from ..frozen import FrozenList
-from ..frozen import frozendict
+from ..frozen import frozendict  # noqa
 
 
 def test_frozendict():

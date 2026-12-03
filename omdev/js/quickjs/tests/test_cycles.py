@@ -16,7 +16,7 @@ class _Sentinel:
 
 def test_context_callable_cycle_collected():
     log: list = []
-    sentinel = _Sentinel(log)
+    sentinel = _Sentinel(log)  # noqa
     ctx = quickjs.Context()
     # Context -> callables -> closure -> (ctx, sentinel): a cycle only the GC can break.
     ctx.set('f', lambda: (ctx, sentinel))  # noqa
@@ -30,7 +30,7 @@ def test_context_callable_cycle_collected():
 
 def test_context_object_cycle_collected():
     log: list = []
-    sentinel = _Sentinel(log)
+    sentinel = _Sentinel(log)  # noqa
     ctx = quickjs.Context()
     obj = ctx.eval('({})')
     # Context -> callables -> closure -> (Object -> Context, sentinel).

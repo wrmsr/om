@@ -182,5 +182,5 @@ class FrozenList(ta.Sequence[T], Frozen, lang.Final):
         return self._tup.index(x, *args, **kwargs)
 
 
-frozendict = FrozenDict
+frozendict = FrozenDict  # noqa
 frozenlist = FrozenList
