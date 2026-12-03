@@ -190,6 +190,20 @@ _KNOWNS: ta.Final[ta.Sequence[_Known]] = [
         ),
     ),
 
+    _Known(
+        frozendict,
+        'builtins.frozendict',
+        arity=2,
+        specs=(
+            ('collections.abc.Mapping', (0, 1)),
+        ),
+        mro_tail=(
+            'collections.abc.Mapping',
+            'collections.abc.Iterable',
+            'builtins.object',
+        ),
+    ),
+
     # collections.abc
     # https://github.com/python/mypy/blob/f5163c011078ef66753cdf706b7b2dd14da401ab/mypy/typeshed/stdlib/collections/__init__.pyi
 

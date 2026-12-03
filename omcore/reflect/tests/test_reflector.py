@@ -99,6 +99,16 @@ def test_reflects_pep604_union() -> None:
     assert [type_str(item) for item in typ.items] == ['builtins.int', 'None']
 
 
+def test_reflects_frozendict() -> None:
+    mirror = make_mirror()
+
+    typ = mirror.reflect_type(frozendict[int, str])
+
+    assert isinstance(typ, types.Instance)
+    assert typ.runtime_type is frozendict
+    assert typ.args == (mirror.reflect_type(int), mirror.reflect_type(str))
+
+
 def test_reflection_cache_returns_same_type_for_same_object() -> None:
     mirror = make_mirror()
 
