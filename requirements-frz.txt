@@ -51,15 +51,14 @@ executing==2.3.0
 filelock==4.3.2
 flake8==7.5.0
 Flake8-pyproject==1.2.4
-flatbuffers==25.12.19
 fonttools==4.69.1
 fsspec==2026.6.0
 gguf==0.19.0
 google-api-core==2.45.0
-google-api-python-client==2.202.0
+google-api-python-client==2.203.0
 google-auth==2.63.2
 google-auth-httplib2==0.4.4
-google-cloud-compute==1.58.0
+google-cloud-compute==1.59.0
 googleapis-common-protos==1.76.0
 gprof2dot==2025.4.14
 greenlet==3.5.6
@@ -97,7 +96,6 @@ json5==0.17.3
 kernels==0.19.1
 keyring==25.7.0
 kiwisolver==1.5.1
-lazy-importer==0.1.0
 lazy-loader==0.6
 librt==0.17.0
 linkify-it-py==2.2.0
@@ -132,7 +130,6 @@ nodejs-wheel-binaries==24.19.0
 numpy==2.5.5
 objgraph==3.7.0
 omegaconf==2.4.0
-onnxruntime==1.32.0
 opencv-python-headless==5.1.0.95
 opentelemetry-api==1.45.3
 orjson==3.13.0
@@ -144,7 +141,7 @@ parso==0.8.7
 pathspec==1.1.1
 pcpp==1.30
 pexpect==4.9.0
-pg8000==1.31.7
+pg8000==1.31.8
 pillow==13.0.0
 platformdirs==4.14.9
 playwright==1.65.3
@@ -261,7 +258,7 @@ truststore==0.10.5
 twine==7.0.0
 typer==0.29.3
 types-awscrt==0.37.0
-types-boto3==1.44.17
+types-boto3==1.44.18
 types-docutils==0.23.0.20261122
 types-greenlet==3.5.0.20260518
 types-paramiko==5.1.0.20261125

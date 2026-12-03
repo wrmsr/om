@@ -28,7 +28,7 @@ sqlalchemy[asyncio]==2.1.9
 
 ## sql
 
-pg8000==1.31.7
+pg8000==1.31.8
 #> psycopg2
 #> psycopg
 
