@@ -1,6 +1,6 @@
 ### Environment
 
-- Target CPython 3.14 - use the modern language and library features it includes.
+- Target CPython 3.15 - use the modern language and library features it includes.
   - \[**lite**\] The exception is 'lite' code, which targets python 3.8.
   - **A module is declared as being lite by having a `# @om-lite` comment at the top of it, or at the top of any
     `__init__` module in its or any ancestor's package.**
@@ -372,7 +372,7 @@
 - We always prefer all `ta.TypeVar`'s, and usually prefer `ta.TypeAlias`'s, at the top of the module, just under
   imports, and together with them before the initial separating `##` divider line.
 - Wherever possible, do **NOT** quote forward-refs.
-  - We are on python 3.14, so do not add `from __future__ import annotations` - in 3.14+ all type annotations are
+  - We are on python 3.15, so do not add `from __future__ import annotations` - in 3.15+ all type annotations are
     already deferred.
   - Per above, as we prefer `ta.TypeAlias`'s at the top of the module with imports, they're necessarily almost always
     going to wind up quoting anything defined in the module.
@@ -534,9 +534,9 @@
 
 ### C/C++ Extensions
 
-- As with python code - but more importantly - **target only CPython 3.14+**. API's which have been removed or rendered
-  obsolete in or before 3.14 (like `Py_TRASHCAN_BEGIN`) should be avoided, and no version guard is necessary for
-  anything added in 3.14 or earlier.
+- As with python code - but more importantly - **target only CPython 3.15+**. API's which have been removed or rendered
+  obsolete in or before 3.15 (like `Py_TRASHCAN_BEGIN`) should be avoided, and no version guard is necessary for
+  anything added in 3.15 or earlier.
 - C extensions use C11 and C++ extensions use C++20.
 - In general prefer to write native extensions in C++.
 - Use the C++ standard library liberally, but not 'excessively' lol. Write more 'C-style' code when interfacing with
