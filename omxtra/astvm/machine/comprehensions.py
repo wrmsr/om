@@ -76,7 +76,8 @@ class MachineComprehensions(MachineBase):
         else:
             self._add('comprehension_emit', task.env, data=state)
             if isinstance(state.node, ast.DictComp):
-                self._many((state.node.key, state.node.value), task.env)
+                # The frontend rejects dictionary unpacking in comprehensions.
+                self._many((state.node.key, ta.cast(ast.expr, state.node.value)), task.env)
             else:
                 self._evaluate(state.node.elt, task.env)
 

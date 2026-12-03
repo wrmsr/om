@@ -28,7 +28,8 @@ def test_imports():
         f'{PACKAGE}.tests.resources.importer.a',
         f'{PACKAGE_DIR}/tests/resources/importer/a.hy',
     )
-    spec = importlib.util.spec_from_loader(test_loader.name, test_loader)
+    # Typeshed still requires loaders to implement the removed load_module method.
+    spec = importlib.util.spec_from_loader(test_loader.name, test_loader)  # type: ignore[arg-type]
     assert spec is not None
     mod = importlib.util.module_from_spec(spec)
 
@@ -49,10 +50,11 @@ def test_import_autocompiles(tmp_path):
     path.write_text('(defn pyctest [s] (+ "X" s "Y"))')
 
     def import_from_path(source_path):
+        loader = HyLoader('mymodule', str(source_path)) if str(source_path).endswith('.hy') else None
         spec = importlib.util.spec_from_file_location(
             'mymodule',
             source_path,
-            loader=HyLoader('mymodule', str(source_path)) if str(source_path).endswith('.hy') else None,
+            loader=loader,  # type: ignore[arg-type]
         )
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
@@ -89,7 +91,7 @@ def test_filtered_importlib_frames(capsys):
         f'{PACKAGE}.tests.resources.importer.compiler_error',
         f'{PACKAGE_DIR}/tests/resources/importer/compiler_error.hy',
     )
-    spec = importlib.util.spec_from_loader(test_loader.name, test_loader)
+    spec = importlib.util.spec_from_loader(test_loader.name, test_loader)  # type: ignore[arg-type]
     assert spec is not None
     mod = importlib.util.module_from_spec(spec)
 

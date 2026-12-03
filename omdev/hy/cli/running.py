@@ -104,7 +104,8 @@ def run_path(filename: str) -> None:
     loader = globalruntime.HyLoader('__main__', filename)
     main = types.ModuleType('__main__')
     main.__file__ = filename
-    main.__loader__ = loader
+    # Typeshed still requires loaders to implement the removed load_module method.
+    main.__loader__ = loader  # type: ignore[assignment]
 
     # Give the main module a spec naming the script as a module - as Python itself does for `-m` - so that
     # `multiprocessing`'s `spawn` and `forkserver` children (which can't run Hy files by path) re-import it by name.
@@ -113,7 +114,7 @@ def run_path(filename: str) -> None:
         main.__spec__ = importlib.util.spec_from_file_location(
             base,
             filename,
-            loader=globalruntime.HyLoader(base, filename),
+            loader=globalruntime.HyLoader(base, filename),  # type: ignore[arg-type]
         )
 
     prev_main = sys.modules.get('__main__')

@@ -94,7 +94,8 @@ class _Bindings(ast.NodeVisitor):
         # Assignment expressions bind outside comprehensions, but not across nested lambdas.
         if isinstance(node, ast.DictComp):
             self.visit(node.key)
-            self.visit(node.value)
+            if node.value is not None:
+                self.visit(node.value)
         else:
             self.visit(node.elt)
 
@@ -311,6 +312,9 @@ class Frontend:
 
             if isinstance(node, ast.comprehension) and node.is_async:
                 raise UnsupportedSyntaxError('asynchronous comprehension')
+
+            if isinstance(node, ast.DictComp) and node.value is None:
+                raise UnsupportedSyntaxError('dictionary unpacking in a comprehension')
 
             if isinstance(node, ast.Import) and any('.' in a.name for a in node.names):
                 raise UnsupportedSyntaxError('package imports')

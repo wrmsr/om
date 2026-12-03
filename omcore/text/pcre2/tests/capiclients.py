@@ -51,7 +51,8 @@ def load_capiclient(so_file):
     """Loads a built client by path, without making it importable: it is neither on sys.path nor in sys.modules."""
 
     loader = importlib.machinery.ExtensionFileLoader(CAPICLIENT_NAME, so_file)
-    spec = importlib.util.spec_from_file_location(CAPICLIENT_NAME, so_file, loader=loader)
+    # Typeshed still requires loaders to implement the removed load_module method.
+    spec = importlib.util.spec_from_file_location(CAPICLIENT_NAME, so_file, loader=loader)  # type: ignore[arg-type]
     if spec is None:
         raise ImportError(f'cannot load {CAPICLIENT_NAME} from {so_file}')
     module = importlib.util.module_from_spec(spec)

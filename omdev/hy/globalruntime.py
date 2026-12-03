@@ -142,14 +142,12 @@ class HyLoader(importlib.machinery.SourceFileLoader):
             self,
             data: bytes | str,
             path: str,
+            fullname: str | None = None,
             *,
             _optimize: int = -1,
     ) -> types.CodeType:
-        return super().source_to_code(
-            _compile_hy_module_source(self, self.name, data, path),
-            path,
-            _optimize=_optimize,
-        )
+        tree = _compile_hy_module_source(self, fullname or self.name, data, path)
+        return super().source_to_code(tree, path, fullname, _optimize=_optimize)
 
 
 class HyZipLoader(importlib.abc.SourceLoader):
@@ -176,16 +174,12 @@ class HyZipLoader(importlib.abc.SourceLoader):
             self,
             data: bytes | str,
             path: str,
+            fullname: str | None = None,
             *,
             _optimize: int = -1,
     ) -> types.CodeType:
-        return compile(
-            _compile_hy_module_source(self, self.name, data, path),
-            path,
-            'exec',
-            dont_inherit=True,
-            optimize=_optimize,
-        )
+        tree = _compile_hy_module_source(self, fullname or self.name, data, path)
+        return super().source_to_code(tree, path, fullname, _optimize=_optimize)
 
 
 class HyZipImporter(zipimport.zipimporter):
@@ -205,9 +199,10 @@ class HyZipImporter(zipimport.zipimporter):
                 continue
 
             path = os.path.join(self.archive, inner_path)
+            # Typeshed still requires loaders to implement the removed load_module method.
             hy_spec = importlib.util.spec_from_loader(
                 fullname,
-                HyZipLoader(fullname, path, self),
+                HyZipLoader(fullname, path, self),  # type: ignore[arg-type]
                 origin=path,
                 is_package=is_package,
             )

@@ -61,12 +61,13 @@
   ; The code is wrapped in `hy.eval` because otherwise, pytest may
   ; resolve lazy imports too early.
 
-  (hy.eval :globals {} '(do
+  (hy.eval :globals {"__package__" __package__} '(do
 
     (import :lazy
       ; `:lazy` applies to all modules in the form.
       stringprep
-      statistics [mode])
+      ; A from-import can resolve eagerly if the module has already been loaded.
+      ..resources.lazyimport [square])
 
     (import types [LazyImportType ModuleType FunctionType])
 
@@ -74,9 +75,9 @@
     stringprep
     (assert (isinstance (:stringprep (globals)) ModuleType))
 
-    (assert (isinstance (:mode (globals)) LazyImportType))
-    (assert (= (mode [1 1 2]) 1))
-    (assert (isinstance (:mode (globals)) FunctionType)))))
+    (assert (isinstance (:square (globals)) LazyImportType))
+    (assert (= (square 3) 9))
+    (assert (isinstance (:square (globals)) FunctionType)))))
 
 
 (defn test-import-init-hy []

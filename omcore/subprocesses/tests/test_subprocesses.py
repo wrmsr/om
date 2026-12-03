@@ -35,6 +35,7 @@ class TestSubprocesses(unittest.TestCase):
             )
         except subprocess.CalledProcessError as e:
             self.assertFalse(isinstance(e, VerboseCalledProcessError))
+            standard_message = str(e)
         else:
             self.fail('Expected CalledProcessError')
 
@@ -48,7 +49,7 @@ class TestSubprocesses(unittest.TestCase):
             self.assertTrue(isinstance(e, VerboseCalledProcessError))
             self.assertEqual(
                 str(e),
-                "Command '('echo foo && false',)' returned non-zero exit status 1. Output: b'foo\\n'",
+                f"{standard_message} Output: b'foo\\n'",
             )
         else:
             self.fail('Expected CalledProcessError')

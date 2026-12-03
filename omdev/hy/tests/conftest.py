@@ -20,7 +20,8 @@ class _HyNativeTestModule(pytest.Module):
         name = f'{__package__}.native_tests.{self.path.stem}'
         if self.config.getoption('hy_global_tests'):
             loader = globalruntime.HyLoader(name, str(self.path))
-            spec = importlib.util.spec_from_loader(name, loader)
+            # Typeshed still requires loaders to implement the removed load_module method.
+            spec = importlib.util.spec_from_loader(name, loader)  # type: ignore[arg-type]
             assert spec is not None
             module = importlib.util.module_from_spec(spec)
             sys.modules[name] = module

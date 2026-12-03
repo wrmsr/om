@@ -82,7 +82,12 @@ def fresh_module():
     """Another instance of the extension module, as its multi-phase initialization allows, known only to its caller."""
 
     loader = importlib.machinery.ExtensionFileLoader(pcre2.__name__, pcre2.__file__)
-    spec = importlib.util.spec_from_file_location(pcre2.__name__, pcre2.__file__, loader=loader)
+    # Typeshed still requires loaders to implement the removed load_module method.
+    spec = importlib.util.spec_from_file_location(
+        pcre2.__name__,
+        pcre2.__file__,
+        loader=loader,  # type: ignore[arg-type]
+    )
     assert spec is not None
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)

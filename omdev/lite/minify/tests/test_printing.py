@@ -2,6 +2,7 @@ import ast
 
 import pytest
 
+from ..expressions import UnsupportedNodeError
 from ..minifying import minify
 from ..minifying import print_minified
 from ..verification import verify_roundtrip
@@ -105,6 +106,11 @@ def test_statements(src, expected):
 ])
 def test_expressions(src, expected):
     assert roundtrip(src) == expected
+
+
+def test_dict_comprehension_unpacking_is_unsupported():
+    with pytest.raises(UnsupportedNodeError, match='dictionary unpacking in a comprehension'):
+        minify('result = {**d for d in ds}')
 
 
 @pytest.mark.parametrize(('src', 'expected'), [

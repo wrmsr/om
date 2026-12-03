@@ -240,6 +240,9 @@ class ExpressionPrinter:
         self._write('}')
 
     def _print_dict_comp(self, node: ast.DictComp, prec: Precedence) -> None:
+        if node.value is None:
+            raise UnsupportedNodeError('dictionary unpacking in a comprehension')
+
         self._write('{')
         self.print_expr(node.key)
         self._write(':')

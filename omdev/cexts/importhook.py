@@ -88,10 +88,11 @@ class CextImportMetaFinder(importlib.abc.MetaPathFinder):
                 if not os.path.exists(filename):
                     continue
 
+                # Typeshed still requires loaders to implement the removed load_module method.
                 return importlib.util.spec_from_file_location(
                     fullname,
                     filename,
-                    loader=CextImportLoader(filename),
+                    loader=CextImportLoader(filename),  # type: ignore[arg-type]
                     submodule_search_locations=submodule_locations,
                 )
 
