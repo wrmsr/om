@@ -34,6 +34,7 @@ deps = [
   'autoconf',
   'build-essential',
   'clang',
+  'clang-tidy',
   'cmake',
   'g++',
   'g++-14',

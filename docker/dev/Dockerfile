@@ -61,6 +61,7 @@ DEPS="$DEPS\
   ca-certificates\
   capstone-tool\
   clang\
+  clang-tidy\
   cmake\
   curl\
   cvs\
