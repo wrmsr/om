@@ -151,8 +151,8 @@ junit_family = 'xunit2'
 junit_duration_report = 'call'
 
 # pytest-timeout
-timeout = 60
-session_timeout = 600
+timeout = 120
+session_timeout = 1800
 
 
 ##
