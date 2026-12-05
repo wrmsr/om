@@ -38,7 +38,7 @@
 //
 // https://github.com/python/cpython/blob/main/Python/hamt.c
 //
-// original: https://github.com/python/cpython/commit/32823af153b76b7042fbce28ea8a6e0c3c4f1ca8
+// original: https://github.com/python/cpython/commit/f0562124927ec0087a5d3460efe08567aab64b84
 //
 #define PY_SSIZE_T_CLEAN
 
