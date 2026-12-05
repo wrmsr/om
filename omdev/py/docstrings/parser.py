@@ -1,5 +1,6 @@
 """The main parsing routine."""
 import inspect
+import re
 import typing as ta
 
 from . import epydoc
@@ -22,9 +23,43 @@ _STYLE_MAP = {
     DocstringStyle.EPYDOC: epydoc,
 }
 
+# Any line that could start a field or a section in some style: a ReST ``:field``, an Epydoc ``@field``, a Google title
+# ending in a colon, or a Numpydoc underline of dashes or equals signs, or ``..`` directive.
+_FIELD_LINE = re.compile(
+    r'^[^\S\n]*[:@]'
+    r'|:[^\S\n]*$'
+    r'|^[^\S\n]*(?:-+|=+)[^\S\n]*$'
+    r'|^[^\S\n]*\.\.',
+    flags=re.MULTILINE,
+)
+
+_NUMPYDOC_TITLE_PATTERNS = (
+    numpydoc.Section.title_pattern,
+    numpydoc._SphinxSection.title_pattern,  # noqa
+)
+
+
+def _has_no_fields(text: str) -> bool:
+    """
+    Tell whether no style can find a field or a section in the text.
+
+    Every style then parses it with no meta and without raising, so the ReST result wins the tie that auto-detection
+    would otherwise break after parsing it four times.
+    """
+
+    if '\r' in text:
+        text = text.replace('\r\n', '\n').replace('\r', '\n')
+    # A custom Numpydoc section may match its title any way it likes.
+    if any(
+        type(section).title_pattern not in _NUMPYDOC_TITLE_PATTERNS
+        for section in numpydoc.DEFAULT_SECTIONS
+    ):
+        return False
+    return _FIELD_LINE.search(text) is None
+
 
 def parse(
-        text: str,
+        text: str | None,
         style: DocstringStyle = DocstringStyle.AUTO,
 ) -> Docstring:
     """
@@ -37,6 +72,9 @@ def parse(
 
     if style != DocstringStyle.AUTO:
         return _STYLE_MAP[style].parse(text)
+
+    if not text or _has_no_fields(text):
+        return rest.parse(text)
 
     exc: Exception | type[Exception] = ParseError
     rets = []
@@ -76,7 +114,11 @@ def parse_from_object(
     :returns: parsed docstring representation
     """
 
-    docstring = parse(obj.__doc__, style=style)
+    # A descriptor or other non-string in ``__doc__`` is no docstring.
+    text = getattr(obj, '__doc__', None)
+    if not isinstance(text, str):
+        text = None
+    docstring = parse(text, style=style)
 
     if inspect.isclass(obj) or inspect.ismodule(obj):
         add_attribute_docstrings(obj, docstring)

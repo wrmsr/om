@@ -3,7 +3,6 @@ Epyoc-style docstring parsing.
 
 .. seealso:: http://epydoc.sourceforge.net/manual-fields.html
 """
-import inspect
 import re
 import typing as ta
 
@@ -14,6 +13,10 @@ from .common import DocstringRaises
 from .common import DocstringReturns
 from .common import DocstringStyle
 from .common import ParseError
+from .common import cleandoc
+from .common import dedent
+from .common import excerpt
+from .common import normalize_line_endings
 
 
 ##
@@ -26,13 +29,34 @@ def _clean_str(string: str) -> str | None:
     return None
 
 
-_PARAM_PAT = re.compile(r'(param|keyword|type)(\s+[_A-z][_A-z0-9]*\??):')
-_RAISE_PAT = re.compile(r'(raise)(\s+[_A-z][_A-z0-9]*\??)?:')
-_RETURN_PAT = re.compile(r'(return|rtype|yield|ytype):')
+_PARAM_PAT = re.compile(r'(param|parameter|arg|argument|keyword|kwarg|kwparam|type)(\s+[_A-z][_A-z0-9]*\??):')
+_ATTRIBUTE_PAT = re.compile(r'(ivar|cvar|var)(\s+[_A-z][_A-z0-9]*\??):')
+_RAISE_PAT = re.compile(r'(raise|raises|except|exception)(\s+[_A-z][_A-z0-9]*\??)?:')
+_RETURN_PAT = re.compile(r'(return|returns|rtype|returntype|yield|ytype):')
 _META_PAT = re.compile(r'([_A-z][_A-z0-9]+)((\s+[_A-z][_A-z0-9]*\??)*):')
 
+_RESERVED_KEYWORDS = frozenset({
+    'param',
+    'parameter',
+    'arg',
+    'argument',
+    'ivar',
+    'cvar',
+    'var',
+    'keyword',
+    'kwarg',
+    'kwparam',
+    'type',
+    'return',
+    'returns',
+    'rtype',
+    'returntype',
+    'yield',
+    'ytype',
+})
 
-def parse(text: str) -> Docstring:
+
+def parse(text: str | None) -> Docstring:
     """
     Parse the epydoc-style docstring into its components.
 
@@ -43,7 +67,7 @@ def parse(text: str) -> Docstring:
     if not text:
         return ret
 
-    text = inspect.cleandoc(text)
+    text = cleandoc(normalize_line_endings(text))
     match = re.search('^@', text, flags=re.MULTILINE)
     if match:
         desc_chunk = text[: match.start()]
@@ -53,7 +77,7 @@ def parse(text: str) -> Docstring:
         meta_chunk = ''
 
     parts = desc_chunk.split('\n', 1)
-    ret.short_description = parts[0] or None
+    ret.short_description = parts[0].strip() or None
     if len(parts) > 1:
         long_desc_chunk = parts[1] or ''
         ret.blank_after_short_description = long_desc_chunk.startswith('\n')
@@ -67,20 +91,27 @@ def parse(text: str) -> Docstring:
         if not chunk:
             continue
 
-        param_match = re.search(_PARAM_PAT, chunk)
-        raise_match = re.search(_RAISE_PAT, chunk)
-        return_match = re.search(_RETURN_PAT, chunk)
-        meta_match = re.search(_META_PAT, chunk)
+        # Each chunk starts with @; description text is not a field header.
+        param_match = _PARAM_PAT.match(chunk, 1)
+        attribute_match = _ATTRIBUTE_PAT.match(chunk, 1)
+        raise_match = _RAISE_PAT.match(chunk, 1)
+        return_match = _RETURN_PAT.match(chunk, 1)
+        meta_match = _META_PAT.match(chunk, 1)
 
-        match = param_match or raise_match or return_match or meta_match
+        match = param_match or attribute_match or raise_match or return_match or meta_match
         if not match:
-            raise ParseError(f'Error parsing meta information near "{chunk}".')
+            raise ParseError(f'Error parsing meta information near "{excerpt(chunk)}".')
 
         desc_chunk = chunk[match.end():]
 
         key: str
         if param_match:
             base = 'param'
+            key = match.group(1)
+            args = [match.group(2).strip()]
+
+        elif attribute_match:
+            base = 'attribute'
             key = match.group(1)
             args = [match.group(2).strip()]
 
@@ -101,33 +132,29 @@ def parse(text: str) -> Docstring:
             args = [] if token is None else re.split(r'\s+', token)
 
             # Make sure we didn't match some existing keyword in an incorrect way here:
-            if key in [
-                'param',
-                'keyword',
-                'type',
-                'return',
-                'rtype',
-                'yield',
-                'ytype',
-            ]:
-                raise ParseError(f'Error parsing meta information near "{chunk}".')
+            if key in _RESERVED_KEYWORDS:
+                raise ParseError(f'Error parsing meta information near "{excerpt(chunk)}".')
 
         desc = desc_chunk.strip()
         if '\n' in desc:
             first_line, rest = desc.split('\n', 1)
-            desc = first_line + '\n' + inspect.cleandoc(rest)
+            # Dedent every continuation line alike, keeping blank lines and indents relative to each other.
+            desc = first_line + '\n' + dedent(rest)
         stream.append((base, key, args, desc))
 
     # Combine type_name, arg_name, and description information
     params: dict[str, dict[str, ta.Any]] = {}
     for base, key, args, desc in stream:
-        if base not in ['param', 'return']:
+        if base not in ('param', 'attribute', 'return'):
             continue  # nothing to do
 
         (arg_name,) = args or ('return',)
         info = params.setdefault(arg_name, {})
         info_key = 'type_name' if 'type' in key else 'description'
         info[info_key] = desc
+        if info_key == 'description':
+            # The field that says what kind of param/return this is, even when a @type/@rtype field for it comes first.
+            info['key'] = key
 
         if base == 'return':
             is_generator = key in {'ytype', 'yield'}
@@ -139,7 +166,7 @@ def parse(text: str) -> Docstring:
     is_done: dict[str, bool] = {}
     meta_item: DocstringMeta
     for base, key, args, desc in stream:
-        if base == 'param' and not is_done.get(args[0], False):
+        if base in ('param', 'attribute') and not is_done.get(args[0], False):
             (arg_name,) = args
             info = params[arg_name]
             type_name = info.get('type_name')
@@ -150,12 +177,13 @@ def parse(text: str) -> Docstring:
             else:
                 is_optional = False
 
-            match = re.match(r'.*defaults to (.+)', desc, flags=re.DOTALL)
+            param_desc = info.get('description')
+            match = re.match(r'.*defaults to (.+)', param_desc, flags=re.DOTALL) if param_desc else None
             default = match.group(1).rstrip('.') if match else None
 
             meta_item = DocstringParam(
-                args=[key, arg_name],
-                description=info.get('description'),
+                args=[info.get('key', key), arg_name],
+                description=param_desc,
                 arg_name=arg_name,
                 type_name=type_name,
                 is_optional=is_optional,
@@ -166,7 +194,7 @@ def parse(text: str) -> Docstring:
         elif base == 'return' and not is_done.get('return', False):
             info = params['return']
             meta_item = DocstringReturns(
-                args=[key],
+                args=[info.get('key', key)],
                 description=info.get('description'),
                 type_name=info.get('type_name'),
                 is_generator=info.get('is_generator', False),

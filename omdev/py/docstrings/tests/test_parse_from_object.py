@@ -110,3 +110,54 @@ def test_from_function() -> None:
     assert docstring.params[1].arg_name == 'param2'
     assert docstring.params[1].type_name is None
     assert docstring.params[1].description == 'Description for param2'
+
+
+def test_from_builtin_and_non_str_doc() -> None:
+    """Test parse_from_object on built-ins and objects with non-string __doc__."""
+
+    builtin_doc = parse_from_object(int)
+    assert builtin_doc.short_description is not None
+
+    class NonStrDoc:
+        __doc__ = 123  # type: ignore[assignment]
+
+    non_str_doc = parse_from_object(NonStrDoc)
+    assert non_str_doc.short_description is None
+    assert non_str_doc.description is None
+
+
+def test_nested_class_attributes_excluded() -> None:
+    """Test that nested class attributes do not leak into the enclosing class."""
+
+    class Outer:
+        """Outer class."""
+
+        outer_attr: int = 1
+        """Outer attribute."""
+
+        class Inner:
+            """Inner class."""
+
+            inner_attr: str = 'x'
+            """Inner attribute."""
+
+    docstring = parse_from_object(Outer)
+    assert [p.arg_name for p in docstring.params] == ['outer_attr']
+    assert docstring.params[0].description == 'Outer attribute.'
+
+
+def test_multiline_attribute_docstring_cleaned() -> None:
+    """Test that multi-line attribute docstrings are dedented like regular docstrings."""
+
+    class CleanedAttrs:
+        """Class with multiline attribute doc."""
+
+        value: int = 0
+        """First line.
+
+        Second line.
+        """
+
+    docstring = parse_from_object(CleanedAttrs)
+    assert len(docstring.params) == 1
+    assert docstring.params[0].description == 'First line.\n\nSecond line.'

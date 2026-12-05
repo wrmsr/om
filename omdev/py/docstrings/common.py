@@ -11,6 +11,8 @@ PARAM_KEYWORDS = {
     'attribute',
     'key',
     'keyword',
+    'kwarg',
+    'kwparam',
     'param',
     'parameter',
 }
@@ -41,6 +43,83 @@ EXAMPLES_KEYWORDS = {
     'example',
     'examples',
 }
+
+
+##
+
+
+def normalize_line_endings(text: str) -> str:
+    """
+    Turn Windows and old Mac line endings into plain newlines.
+
+    ``inspect.cleandoc`` splits lines on ``\\n`` only, so a ``\\r`` stays at the end of each line. From Python 3.13 on
+    it measures indentation by stripping spaces only, so a blank line holding just ``\\r`` counts as unindented text and
+    nothing gets dedented.
+    """
+
+    return text.replace('\r\n', '\n').replace('\r', '\n')
+
+
+def cleandoc(text: str) -> str:
+    """
+    Dedent a docstring as ``inspect.cleandoc`` did before Python 3.13.
+
+    From 3.13 on, ``inspect.cleandoc`` measures indentation by stripping spaces only, so a blank line holding a tab or a
+    form feed counts as text with no indent and nothing gets dedented. Here every line holding only whitespace counts as
+    blank, on every version.
+    """
+
+    lines = text.expandtabs().split('\n')
+    margin = None
+    for line in lines[1:]:
+        content = len(line.lstrip())
+        if content:
+            indent = len(line) - content
+            margin = indent if margin is None else min(margin, indent)
+    lines[0] = lines[0].lstrip()
+    if margin is not None:
+        lines[1:] = [line[margin:] for line in lines[1:]]
+    # A line holding only whitespace longer than the margin, such as a tab or a form feed, is blank too.
+    while lines and not lines[-1].strip():
+        lines.pop()
+    start = 0
+    while start < len(lines) and not lines[start].strip():
+        start += 1
+    return '\n'.join(lines[start:])
+
+
+def dedent(text: str) -> str:
+    """
+    Remove the indent all lines share, as ``textwrap.dedent`` does.
+
+    A line holding only whitespace counts as blank and is emptied, on every version. ``textwrap.dedent`` only treats
+    spaces and tabs as whitespace before Python 3.14, so there a line holding a form feed or vertical tab kept
+    everything from being dedented.
+    """
+
+    lines = text.split('\n')
+    indents = [
+        line[: len(line) - len(line.lstrip())]
+        for line in lines
+        if line.strip()
+    ]
+    if indents:
+        lo = min(indents)
+        hi = max(indents)
+        cut = len(lo)
+        for i, c in enumerate(lo):
+            if c != hi[i]:
+                cut = i
+                break
+    else:
+        cut = 0
+    return '\n'.join(line[cut:] if line.strip() else '' for line in lines)
+
+
+def excerpt(text: str, limit: int = 60) -> str:
+    """Shorten text quoted in an error message to its first characters."""
+
+    return text if len(text) <= limit else text[:limit] + '...'
 
 
 ##
@@ -283,3 +362,41 @@ class Docstring:
         """Return a list of information on function examples."""
 
         return [item for item in self.meta if isinstance(item, DocstringExample)]
+
+
+##
+
+
+def append_loose(
+        ret: Docstring,
+        chunks: list[str],
+        *,
+        blank_around: bool = False,
+) -> None:
+    """Attach loose text found among or after fields or sections to a docstring."""
+
+    loose = '\n\n'.join(part.strip() for part in chunks if part.strip())
+    if not loose:
+        return
+
+    if ret.short_description is None and ret.long_description is None:
+        # With nothing before the fields, the text is the description, as if written before them.
+        parts = loose.split('\n', 1)
+        ret.short_description = parts[0].strip() or None
+        if len(parts) > 1:
+            long_desc_chunk = parts[1] or ''
+            ret.blank_after_short_description = long_desc_chunk.startswith('\n')
+            ret.blank_after_long_description = blank_around or long_desc_chunk.endswith('\n\n')
+            ret.long_description = long_desc_chunk.strip() or None
+        elif blank_around:
+            ret.blank_after_short_description = True
+        return
+
+    ret.long_description = (
+        f'{ret.long_description}\n\n{loose}'
+        if ret.long_description
+        else loose
+    )
+    if blank_around:
+        ret.blank_after_short_description = True
+        ret.blank_after_long_description = True

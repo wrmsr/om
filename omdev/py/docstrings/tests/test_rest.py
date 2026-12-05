@@ -12,14 +12,16 @@ from ..rest import parse
         'expected',
     ),
     [
+        pytest.param(None, None, id='No __doc__'),
         ('', None),
         ('\n', None),
         ('Short description', 'Short description'),
         ('\nShort description\n', 'Short description'),
         ('\n   Short description\n', 'Short description'),
+        ('Short description\r\n', 'Short description'),
     ],
 )
-def test_short_description(source: str, expected: str) -> None:
+def test_short_description(source: str | None, expected: str | None) -> None:
     """Test parsing short description."""
 
     docstring = parse(source)
@@ -474,6 +476,12 @@ def test_broken_meta() -> None:
         parse(':')
 
     with pytest.raises(ParseError):
+        parse(':: foo')
+
+    with pytest.raises(ParseError):
+        parse(': : foo')
+
+    with pytest.raises(ParseError):
         parse(':param herp derp')
 
     with pytest.raises(ParseError):
@@ -498,3 +506,94 @@ def test_deprecation() -> None:
     assert docstring.deprecation is not None
     assert docstring.deprecation.version is None
     assert docstring.deprecation.description == 'this function will be removed'
+
+    docstring = parse(':deprecation: 1.1.0 first line\n    second line')
+    assert docstring.deprecation is not None
+    assert docstring.deprecation.version == '1.1.0'
+    assert docstring.deprecation.description == 'first line\nsecond line'
+
+
+def test_trailing_text_and_type_field_end() -> None:
+    """Test keeping trailing text out of fields and ending :type:/:rtype: at unindented lines."""
+
+    docstring = parse(
+        """
+        Short description
+
+        :param x: the x
+        :type x: int
+        Trailing unindented text.
+        """,
+    )
+    assert docstring.short_description == 'Short description'
+    assert docstring.long_description == 'Trailing unindented text.'
+    assert docstring.params[0].type_name == 'int'
+
+    docstring = parse(
+        """
+        Short description
+
+        :param x: first paragraph
+
+            second paragraph
+
+        Example block after blank line.
+        """,
+    )
+    assert docstring.params[0].description == 'first paragraph\n\nsecond paragraph'
+    assert docstring.long_description == 'Example block after blank line.'
+
+    # Text after fields becomes the summary when nothing precedes the fields.
+    docstring = parse(
+        """
+        :param x: the x
+
+        Summary after fields.
+        """,
+    )
+    assert docstring.short_description == 'Summary after fields.'
+    assert docstring.long_description is None
+
+
+def test_roles_spaced_types_ytype_and_kwargs() -> None:
+    """Test leading roles as text, types with spaces, :ytype:, and :kwarg:/:kwparam:."""
+
+    docstring = parse(
+        """
+        Short description
+
+        :meth:`run` does the work.
+        :py:class:`Foo` is used internally.
+
+        :param int or None x: nullable int
+        :param Dict[str, int] mapping: a dict
+        :kwarg str extra: a keyword arg
+        :kwparam bool flag: another keyword arg
+        :type empty:
+        :param empty: untyped param
+        :yields: generated item
+        :ytype: list of str
+        :raises ValueError | TypeError: on bad input
+        """,
+    )
+    assert docstring.long_description == ':meth:`run` does the work.\n:py:class:`Foo` is used internally.'
+    assert [(p.arg_name, p.type_name) for p in docstring.params] == [
+        ('x', 'int or None'),
+        ('mapping', 'Dict[str, int]'),
+        ('extra', 'str'),
+        ('flag', 'bool'),
+        ('empty', None),
+    ]
+    assert docstring.returns is not None
+    assert docstring.returns.is_generator
+    assert docstring.returns.type_name == 'list of str'
+    assert docstring.returns.description == 'generated item'
+    assert len(docstring.raises) == 1
+    assert docstring.raises[0].type_name == 'ValueError | TypeError'
+
+    # Lone :ytype: without :yields:
+    lone_ytype = parse('Short\n\n:ytype: int')
+    assert lone_ytype.returns is not None
+    assert lone_ytype.returns.is_generator
+    assert lone_ytype.returns.type_name == 'int'
+    assert lone_ytype.returns.description is None

@@ -12,14 +12,16 @@ from ..epydoc import parse
         'expected',
     ),
     [
+        pytest.param(None, None, id='No __doc__'),
         ('', None),
         ('\n', None),
         ('Short description', 'Short description'),
         ('\nShort description\n', 'Short description'),
         ('\n   Short description\n', 'Short description'),
+        ('Short description\r\n', 'Short description'),
     ],
 )
-def test_short_description(source: str, expected: str) -> None:
+def test_short_description(source: str | None, expected: str | None) -> None:
     """Test parsing short description."""
 
     docstring = parse(source)
@@ -321,6 +323,144 @@ def test_params() -> None:
     )
     assert docstring.params[4].is_optional
     assert docstring.params[4].default == "'bye'"
+
+
+def test_attributes() -> None:
+    """Test parsing attributes."""
+
+    docstring = parse('Short description')
+    assert len(docstring.params) == 0
+
+    docstring = parse(
+        """
+        Short description
+
+        @ivar name: description 1
+        @ivar priority: description 2
+        @type priority: int
+        @cvar sender: description 3
+        @type sender: str?
+        @var message: description 4, defaults to 'hello'
+        @type message: str?
+        @var multiline: long description 5,
+        defaults to 'bye'
+        @type multiline: str?
+        """,
+    )
+    assert len(docstring.params) == 5
+    assert docstring.params[0].arg_name == 'name'
+    assert docstring.params[0].args[0] == 'ivar'
+    assert docstring.params[0].type_name is None
+    assert docstring.params[0].description == 'description 1'
+    assert docstring.params[0].default is None
+    assert not docstring.params[0].is_optional
+    assert docstring.params[1].arg_name == 'priority'
+    assert docstring.params[1].args[0] == 'ivar'
+    assert docstring.params[1].type_name == 'int'
+    assert docstring.params[1].description == 'description 2'
+    assert not docstring.params[1].is_optional
+    assert docstring.params[1].default is None
+    assert docstring.params[2].arg_name == 'sender'
+    assert docstring.params[2].args[0] == 'cvar'
+    assert docstring.params[2].type_name == 'str'
+    assert docstring.params[2].description == 'description 3'
+    assert docstring.params[2].is_optional
+    assert docstring.params[2].default is None
+    assert docstring.params[3].arg_name == 'message'
+    assert docstring.params[3].args[0] == 'var'
+    assert docstring.params[3].type_name == 'str'
+    assert docstring.params[3].description == "description 4, defaults to 'hello'"
+    assert docstring.params[3].is_optional
+    assert docstring.params[3].default == "'hello'"
+    assert docstring.params[4].arg_name == 'multiline'
+    assert docstring.params[4].type_name == 'str'
+    assert docstring.params[4].args[0] == 'var'
+    assert docstring.params[4].description == "long description 5,\ndefaults to 'bye'"
+    assert docstring.params[4].is_optional
+    assert docstring.params[4].default == "'bye'"
+
+
+def test_type_before_param_and_return() -> None:
+    """Test that @type/@rtype before @param/@ivar/@return keeps the item's key and default."""
+
+    docstring = parse(
+        """
+        Short description
+
+        @type x: int?
+        @ivar x: value, defaults to 5.
+        @rtype: str
+        @return: the result
+        """,
+    )
+    assert len(docstring.params) == 1
+    assert docstring.params[0].args == ['ivar', 'x']
+    assert docstring.params[0].type_name == 'int'
+    assert docstring.params[0].is_optional
+    assert docstring.params[0].default == '5'
+    assert docstring.returns is not None
+    assert docstring.returns.args == ['return']
+    assert docstring.returns.type_name == 'str'
+    assert docstring.returns.description == 'the result'
+
+
+def test_synonyms_and_header_matching() -> None:
+    """Test Epydoc field synonyms and header-only matching."""
+
+    docstring = parse(
+        """
+        Short description
+
+        @arg a: first param mentioning param b: ignored
+        @kwarg b: keyword param
+        @returns: result
+        @returntype: int
+        @raises ValueError: if invalid
+        """,
+    )
+    assert [p.arg_name for p in docstring.params] == ['a', 'b']
+    assert docstring.params[0].args == ['arg', 'a']
+    assert docstring.params[0].description == 'first param mentioning param b: ignored'
+    assert docstring.params[1].args == ['kwarg', 'b']
+    assert docstring.returns is not None
+    assert docstring.returns.type_name == 'int'
+    assert docstring.returns.description == 'result'
+    assert len(docstring.raises) == 1
+    assert docstring.raises[0].type_name == 'ValueError'
+
+    # Field-like text in a description must not override the field header.
+    note_doc = parse('Summary.\n\n@note: param value: detail')
+    assert len(note_doc.meta) == 1
+    assert note_doc.meta[0].args == ['note']
+    assert note_doc.meta[0].description == 'param value: detail'
+    assert not note_doc.params
+
+    # A known keyword suffix must not change a custom field's identity.
+    custom_doc = parse('Summary.\n\n@myparam value: detail')
+    assert len(custom_doc.meta) == 1
+    assert custom_doc.meta[0].args == ['myparam', 'value']
+    assert custom_doc.meta[0].description == 'detail'
+    assert not custom_doc.params
+
+    # Colonless header with no colon must raise ParseError without stalling.
+    with pytest.raises(ParseError):
+        parse('@unknown ' + 'arg ' * 100)
+
+
+def test_multiline_relative_indent_and_blank_lines() -> None:
+    """Test preserving relative indentation and blank lines in epydoc descriptions."""
+
+    docstring = parse(
+        """
+        Short description
+
+        @param x: first line
+                indented line
+
+            base line
+        """,
+    )
+    assert docstring.params[0].description == 'first line\n    indented line\n\nbase line'
 
 
 def test_returns() -> None:

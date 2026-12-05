@@ -11,20 +11,17 @@ import typing as ta
 
 from .common import Docstring
 from .common import DocstringParam
+from .common import cleandoc
+from .common import normalize_line_endings
 
 
 ##
 
 
-_AST_CONSTANT_ATTR: ta.Mapping[type, str] = {
-    ast.Constant: 'value',
-}
-
-
 def ast_get_constant_value(node: ast.AST) -> ta.Any:
     """Return the constant's value if the given node is a constant."""
 
-    return getattr(node, _AST_CONSTANT_ATTR[type(node)])
+    return getattr(node, 'value')
 
 
 def ast_unparse(node: ast.AST) -> str | None:
@@ -44,9 +41,9 @@ def ast_is_literal_str(node: ast.AST) -> bool:
     """Return True if the given node is a literal string."""
 
     return (
-        isinstance(node, ast.Expr)
-        and isinstance(node.value, ast.Constant)
-        and isinstance(ast_get_constant_value(node.value), str)
+        isinstance(node, ast.Expr) and
+        isinstance(node.value, ast.Constant) and
+        isinstance(ast_get_constant_value(node.value), str)
     )
 
 
@@ -75,8 +72,8 @@ def ast_get_attribute(
 class AttributeDocstrings(ast.NodeVisitor):
     """An ast.NodeVisitor that collects attribute docstrings."""
 
-    attr_docs: ta.Any = None
-    prev_attr: ta.Any = None
+    attr_docs: dict[str, tuple[str, str | None, str | None]]
+    prev_attr: tuple[str, str | None, str | None] | None = None
 
     def visit(self, node: ast.AST) -> None:
         if self.prev_attr and ast_is_literal_str(node):
@@ -89,9 +86,6 @@ class AttributeDocstrings(ast.NodeVisitor):
             )
 
         self.prev_attr = ast_get_attribute(node)
-
-        if isinstance(node, (ast.ClassDef, ast.Module)):
-            self.generic_visit(node)
 
     def get_attr_docs(
             self,
@@ -110,17 +104,18 @@ class AttributeDocstrings(ast.NodeVisitor):
         try:
             source = textwrap.dedent(inspect.getsource(component))
 
-        except OSError:
+        except (OSError, TypeError):
+            # Built-in classes and modules have no source.
             pass
 
         else:
             tree = ast.parse(source)
 
             if inspect.ismodule(component):
-                self.visit(tree)
+                self.generic_visit(tree)
 
-            elif isinstance(tree, ast.Module) and isinstance(tree.body[0], ast.ClassDef):
-                self.visit(tree.body[0])
+            elif isinstance(tree, ast.Module) and tree.body and isinstance(tree.body[0], ast.ClassDef):
+                self.generic_visit(tree.body[0])
 
         return self.attr_docs
 
@@ -142,7 +137,8 @@ def add_attribute_docstrings(
         if arg_name not in params:
             param = DocstringParam(
                 args=['attribute', arg_name],
-                description=description,
+                # Cleaned as a docstring is, without its indent.
+                description=cleandoc(normalize_line_endings(description)) or None if description else None,
                 arg_name=arg_name,
                 type_name=type_name,
                 is_optional=default is not None,

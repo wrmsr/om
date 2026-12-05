@@ -27,6 +27,39 @@ def test_google_parser_unknown_section() -> None:
     assert len(docstring.meta) == 0
 
 
+def test_google_parser_multi_line_parameter_type() -> None:
+    """Test parsing a multi-line parameter type with default GoogleParser."""
+
+    parser = GoogleParser()
+    docstring = parser.parse(
+        """Description of the function.
+
+        Args:
+            output_type (Literal["searchResults", "sourcedAnswer",
+                "structured"]): The type of output.
+                This can be one of the following:
+                - "searchResults": Represents the search results.
+                - "sourcedAnswer": Represents a sourced answer.
+                - "structured": Represents a structured output format.
+            deep (dict[
+                str,
+                list[
+                    int
+                ]
+                ]): Deeply wrapped type.
+
+        Returns:
+            bool: Indicates success or failure.
+
+        """,
+    )
+    assert len(docstring.params) == 2
+    assert docstring.params[0].arg_name == 'output_type'
+    assert docstring.params[0].type_name == 'Literal["searchResults", "sourcedAnswer", "structured"]'
+    assert docstring.params[1].arg_name == 'deep'
+    assert docstring.params[1].type_name == 'dict[str, list[int]]'
+
+
 def test_google_parser_custom_sections() -> None:
     """Test parsing an unknown section with custom GoogleParser configuration."""
 
@@ -120,14 +153,16 @@ def test_google_parser_custom_sections_after() -> None:
         'expected',
     ),
     [
+        pytest.param(None, None, id='No __doc__'),
         ('', None),
         ('\n', None),
         ('Short description', 'Short description'),
         ('\nShort description\n', 'Short description'),
         ('\n   Short description\n', 'Short description'),
+        ('Short description\r\n', 'Short description'),
     ],
 )
-def test_short_description(source: str, expected: str) -> None:
+def test_short_description(source: str | None, expected: str | None) -> None:
     """Test parsing short description."""
 
     docstring = parse(source)
@@ -726,3 +761,126 @@ def test_empty_example() -> None:
     assert len(docstring.examples) == 1
     assert docstring.examples[0].args == ['examples']
     assert docstring.examples[0].description == ''
+
+
+def test_union_and_named_returns() -> None:
+    """Test PEP 604 union return types and named returns."""
+
+    docstring = parse(
+        """
+        Short description
+
+        Returns:
+            int | str: Either an int or a str.
+        """,
+    )
+    assert docstring.returns is not None
+    assert docstring.returns.type_name == 'int | str'
+    assert docstring.returns.description == 'Either an int or a str.'
+
+    docstring = parse(
+        """
+        Short description
+
+        Returns:
+            dict[str, int | None] | None: A mapping or None.
+        """,
+    )
+    assert docstring.returns is not None
+    assert docstring.returns.type_name == 'dict[str, int | None] | None'
+    assert docstring.returns.description == 'A mapping or None.'
+
+    docstring = parse(
+        """
+        Short description
+
+        Returns:
+            result (int): The computed value.
+        """,
+    )
+    assert docstring.returns is not None
+    assert docstring.returns.return_name == 'result'
+    assert docstring.returns.type_name == 'int'
+    assert docstring.returns.description == 'The computed value.'
+
+
+def test_opening_with_title_and_duplicate_sections() -> None:
+    """Test docstrings opening directly with a section title and duplicate sections."""
+
+    docstring = parse(
+        """Args:
+            a: first
+            b: second
+        """,
+    )
+    assert docstring.short_description is None
+    assert [p.arg_name for p in docstring.params] == ['a', 'b']
+
+    docstring = parse(
+        """
+        Short description
+
+        Args:
+            a: first
+
+        Args:
+            b: second
+        """,
+    )
+    assert [p.arg_name for p in docstring.params] == ['a', 'b']
+
+
+def test_custom_section_metachars_and_trailing_text() -> None:
+    """Test regex metacharacters in custom section titles and trailing text after sections."""
+
+    parser = GoogleParser([Section('Notes (extra)?', 'notes', SectionType.SINGULAR)])
+    docstring = parser.parse(
+        """
+        Short description
+
+        Notes (extra)?:
+            Some extra note.
+        """,
+    )
+    assert len(docstring.meta) == 1
+    assert docstring.meta[0].args == ['notes']
+    assert docstring.meta[0].description == 'Some extra note.'
+
+    docstring = parse(
+        """
+        Short description
+
+        Args:
+            x   :   first line
+                    indented line
+
+                base line
+
+        Trailing paragraph after section.
+        """,
+    )
+    assert docstring.params[0].arg_name == 'x'
+    assert docstring.params[0].description == 'first line\n    indented line\n\nbase line'
+    assert docstring.long_description == 'Trailing paragraph after section.'
+
+
+def test_typed_arg_nested_parens_and_linear_parsing() -> None:
+    """Test nested parens in param types and linear performance on unclosed parens."""
+
+    docstring = parse(
+        """
+        Short description
+
+        Args:
+            cb (Callable[[int], tuple[int, str]], optional): Callback.
+            opt (int (optional)): Optional with parens.
+            bad (unclosed""" + ' ' * 50 + 'x' * 50 + """: Should not backtrack.
+        """,
+    )
+    assert docstring.params[0].arg_name == 'cb'
+    assert docstring.params[0].type_name == 'Callable[[int], tuple[int, str]]'
+    assert docstring.params[0].is_optional
+    assert docstring.params[1].arg_name == 'opt'
+    assert docstring.params[1].type_name == 'int'
+    assert docstring.params[1].is_optional
+    assert docstring.params[2].type_name is None

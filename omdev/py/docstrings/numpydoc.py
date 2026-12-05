@@ -4,10 +4,8 @@ Numpydoc-style docstring parsing.
 :see: https://numpydoc.readthedocs.io/en/latest/format.html
 """
 import abc
-import inspect
 import itertools
 import re
-import textwrap
 import typing as ta
 
 from .common import Docstring
@@ -19,6 +17,10 @@ from .common import DocstringRaises
 from .common import DocstringReturns
 from .common import DocstringStyle
 from .common import ParseError
+from .common import append_loose
+from .common import cleandoc
+from .common import dedent
+from .common import normalize_line_endings
 
 
 ##
@@ -41,10 +43,37 @@ KV_PAT = re.compile(r'^[^\s].*$', flags=re.MULTILINE)
 PARAM_KEY_PAT = re.compile(r'^(?P<name>.*?)(?:\s*:\s*(?P<type>.*?))?$')
 PARAM_OPTIONAL_PAT = re.compile(r'(?P<type>.*?)(?:, optional|\(optional\))$')
 
-# numpydoc format has no formal grammar for this, but we can make some educated guesses...
-PARAM_DEFAULT_PAT = re.compile(r'(?<!\S)[Dd]efault(?: is | = |: |s to |)\s*(?P<value>[\w\-\.]*\w)')
+# Ideally, default value will be specified in the type declaration, for which the following are supported:
+#
+#   copy : bool, default True
+#   copy : bool, default=True
+#   copy : bool, default: True
+#
+PARAM_DEFAULT_PAT = re.compile(
+    r'(?P<type>.*?)(?:, default|\(default\))(?: | |=| = |= |: |)*(?P<value>.*)$',
+)
 
-RETURN_KEY_PAT = re.compile(r'^(?:(?P<name>.*?)\s*:\s*)?(?P<type>.*?)$')
+# If the default value isn't specified in the type declaration, it might be in the description. There isn't any formal
+# grammar for this in numpydoc, but we can make some educated guesses. A bare "default" followed by a word is left out,
+# since prose such as "the default engine" or "by default only" reads the same.
+PARAM_DEFAULT_IN_DESC_PAT = re.compile(
+    r'(?<!\S)[Dd]efault(?:s to |\s*(?:is|[=:])\s*)(?P<value>(?:[\'"]).*?(?:[\'"])|[\w\-\.]*\w)',
+)
+
+# The colon after a return's name is not one of a role's, as in a type alone such as ``:class:`numpy.ndarray```.
+RETURN_KEY_PAT = re.compile(
+    r'^(?:(?P<name>.*?)\s*:(?!`|[\w.+-]+(?::[\w.+-]+)*:`)\s*)?(?P<type>.*?)$',
+)
+
+# One exception type: a dotted name, maybe marked as Sphinx does it (``~pkg.Error``) or quoted (```Error```), with an
+# optional subscript.
+_EXCEPTION_TYPE = r'`?[~!]?[A-Za-z_][\w.]*(?:\[[^\]\n]*\])?`?'
+
+# A raises item's head that starts its description after a type and a colon, as in ``ValueError : if bad.``, which
+# napoleon reads too.
+_RAISES_HEAD_PAT = re.compile(
+    rf'(?P<type>{_EXCEPTION_TYPE})[ \t]*:(?:[ \t]+(?P<desc>.*)|[ \t]*)',
+)
 
 
 class Section:
@@ -71,8 +100,9 @@ class Section:
         This pattern will match this instance's ``title`` attribute in an anonymous group.
         """
 
-        dashes = '-' * len(self.title)
-        return rf'^({self.title})\s*?\n{dashes}\s*$'
+        # As in napoleon, the underline may be shorter or longer than the title, and made of equals signs as a ReST
+        # heading's may be.
+        return rf'^({re.escape(self.title)})\s*?\n(?:-{{2,}}|={{2,}})\s*$'
 
     def parse(self, text: str) -> ta.Iterator[DocstringMeta]:
         """
@@ -107,7 +137,7 @@ class _KVSection(Section, abc.ABC):
             value = text[start:end]
             yield self._parse_item(
                 key=match.group(),
-                value=inspect.cleandoc(value),
+                value=cleandoc(value),
             )
 
 
@@ -122,7 +152,7 @@ class _SphinxSection(Section):
 
     @property
     def title_pattern(self) -> str:
-        return rf'^\.\.\s*({self.title})\s*::'
+        return rf'^\.\.\s*({re.escape(self.title)})\s*::'
 
 
 class ParamSection(_KVSection):
@@ -138,27 +168,34 @@ class ParamSection(_KVSection):
     """
 
     def _parse_item(self, key: str, value: str) -> DocstringParam:
+        # The key is a single line, which the pattern always matches.
         match = PARAM_KEY_PAT.match(key)
-        arg_name = type_name = is_optional = None
-        if match is not None:
-            arg_name = match.group('name')
-            type_name = match.group('type')
-            if type_name is not None:
-                optional_match = PARAM_OPTIONAL_PAT.match(type_name)
-                if optional_match is not None:
-                    type_name = optional_match.group('type')
+        if match is None:
+            raise ParseError
+        arg_name: str = match.group('name')
+        type_name: str | None = match.group('type')
+        is_optional: bool | None = None
+        default: str | None = None
+        if type_name is not None:
+            is_optional = False
+            # "optional" may come before the default or after it.
+            for pat in (
+                PARAM_OPTIONAL_PAT,
+                PARAM_DEFAULT_PAT,
+                PARAM_OPTIONAL_PAT,
+            ):
+                m = pat.match(type_name)
+                if m is not None:
+                    type_name = m.group('type')
                     is_optional = True
-                else:
-                    is_optional = False
+                    if pat is PARAM_DEFAULT_PAT:
+                        default = m.group('value')
 
-        default = None
-        if len(value) > 0:
-            default_match = PARAM_DEFAULT_PAT.search(value)
+        # If the default wasn't specified in the type declaration, try and see if we can find it in the description.
+        if len(value) > 0 and default is None:
+            default_match = PARAM_DEFAULT_IN_DESC_PAT.search(value)
             if default_match is not None:
                 default = default_match.group('value')
-
-        if arg_name is None:
-            raise ParseError
 
         return DocstringParam(
             args=[self.key, arg_name],
@@ -180,6 +217,13 @@ class RaisesSection(_KVSection):
     """
 
     def _parse_item(self, key: str, value: str) -> DocstringRaises:
+        head = _RAISES_HEAD_PAT.fullmatch(key)
+        if head is not None:
+            key = head.group('type')
+            first = (head.group('desc') or '').strip()
+            if first:
+                value = f'{first}\n{value}' if value else first
+
         return DocstringRaises(
             args=[self.key, key],
             description=_clean_str(value),
@@ -224,18 +268,31 @@ class YieldsSection(ReturnsSection):
     is_generator = True
 
 
+def _split_directive(text: str) -> tuple[str, str]:
+    """
+    Split a directive from the unindented text that follows its body.
+
+    The body is the directive's first line and the indented lines after it. It ends at a blank line followed by an
+    unindented one.
+    """
+
+    lines = text.split('\n')
+    for i in range(2, len(lines)):
+        line = lines[i]
+        if line and not line[0].isspace() and not lines[i - 1].strip():
+            return '\n'.join(lines[:i]), '\n'.join(lines[i:])
+    return text, ''
+
+
 class DeprecationSection(_SphinxSection):
     """Parser for numpydoc "deprecation warning" sections."""
 
     def parse(self, text: str) -> ta.Iterator[DocstringDeprecated]:
-        version, desc, *_ = [*text.split(sep='\n', maxsplit=1), None, None]
-
-        if desc is not None:
-            desc = _clean_str(inspect.cleandoc(desc))  # type: ignore[unreachable]
+        version, _, desc = text.partition('\n')
 
         yield DocstringDeprecated(
             args=[self.key],
-            description=desc,
+            description=_clean_str(cleandoc(desc)),
             version=_clean_str(version),
         )
 
@@ -258,21 +315,21 @@ class ExamplesSection(Section):
         """
         Parse ``DocstringExample`` objects from the body of this section.
 
-        :param text: section body text. Should be cleaned with ``inspect.cleandoc`` before parsing.
+        :param text: section body text. Should be cleaned with ``cleandoc`` before parsing.
         """
 
-        lines = textwrap.dedent(text).strip().splitlines()
-        while lines:
+        lines = dedent(text).strip().splitlines()
+        # Walk an index instead of popping from the front, which is quadratic in the number of lines.
+        i = 0
+        while i < len(lines):
             snippet_lines = []
             description_lines = []
-            while lines:
-                if not lines[0].startswith('>>>'):
-                    break
-                snippet_lines.append(lines.pop(0))
-            while lines:
-                if lines[0].startswith('>>>'):
-                    break
-                description_lines.append(lines.pop(0))
+            while i < len(lines) and lines[i].startswith('>>>'):
+                snippet_lines.append(lines[i])
+                i += 1
+            while i < len(lines) and not lines[i].startswith('>>>'):
+                description_lines.append(lines[i])
+                i += 1
             yield DocstringExample(
                 [self.key],
                 snippet='\n'.join(snippet_lines) if snippet_lines else None,
@@ -331,7 +388,7 @@ class NumpydocParser:
         self.sections = {s.title: s for s in sections}
         self._setup()
 
-    def _setup(self):
+    def _setup(self) -> None:
         self.titles_re = re.compile(
             r'|'.join(s.title_pattern for s in self.sections.values()),
             flags=re.MULTILINE,
@@ -347,7 +404,7 @@ class NumpydocParser:
         self.sections[section.title] = section
         self._setup()
 
-    def parse(self, text: str) -> Docstring:
+    def parse(self, text: str | None) -> Docstring:
         """
         Parse the numpy-style docstring into its components.
 
@@ -359,7 +416,7 @@ class NumpydocParser:
             return ret
 
         # Clean according to PEP-0257
-        text = inspect.cleandoc(text)
+        text = cleandoc(normalize_line_endings(text))
 
         # Find first title and split on its position
         match = self.titles_re.search(text)
@@ -372,13 +429,15 @@ class NumpydocParser:
 
         # Break description into short and long parts
         parts = desc_chunk.split('\n', 1)
-        ret.short_description = parts[0] or None
+        ret.short_description = parts[0].strip() or None
         if len(parts) > 1:
             long_desc_chunk = parts[1] or ''
             ret.blank_after_short_description = long_desc_chunk.startswith('\n')
             ret.blank_after_long_description = long_desc_chunk.endswith('\n\n')
             ret.long_description = long_desc_chunk.strip() or None
 
+        # Text after a directive's body, which goes to the long description.
+        loose_chunks: list[str] = []
         for match, nextmatch in _pairwise(self.titles_re.finditer(meta_chunk)):
             if match is None:
                 raise ParseError
@@ -388,16 +447,34 @@ class NumpydocParser:
             # section chunk starts after the header, ends at the start of the next header
             start = match.end()
             end = nextmatch.start() if nextmatch is not None else None
-            ret.meta.extend(factory.parse(meta_chunk[start:end]))
+            chunk = meta_chunk[start:end]
+            if isinstance(factory, _SphinxSection):
+                chunk, loose = _split_directive(chunk)
+                if loose.strip():
+                    loose_chunks.append(loose.strip())
+            ret.meta.extend(factory.parse(chunk))
+
+        append_loose(ret, loose_chunks)
 
         return ret
 
 
-def parse(text: str) -> Docstring:
+_default_parser: NumpydocParser | None = None
+_default_parser_sections: tuple[list[Section], list[str]] = ([], [])
+
+
+def parse(text: str | None) -> Docstring:
     """
     Parse the numpy-style docstring into its components.
 
     :returns: parsed docstring
     """
 
-    return NumpydocParser().parse(text)
+    global _default_parser, _default_parser_sections
+    # Building a parser compiles its title regex, so reuse one until DEFAULT_SECTIONS changes: a section added, removed
+    # or replaced, or a title changed in place.
+    sections = (list(DEFAULT_SECTIONS), [s.title for s in DEFAULT_SECTIONS])
+    if _default_parser is None or sections != _default_parser_sections:
+        _default_parser = NumpydocParser()
+        _default_parser_sections = sections
+    return _default_parser.parse(text)

@@ -20,7 +20,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/cf2cbe2aec28f87c6228a6fb136c27931c9af407/src/packaging/utils.py
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/utils.py
 import re
 import typing as ta
 
@@ -32,16 +32,16 @@ NormalizedName = ta.NewType('NormalizedName', str)
 
 
 # Core metadata spec for `Name`
-_CANONICAL_NAME_VALIDATE_PATTERN = re.compile(r'^([A-Z0-9]|[A-Z0-9][A-Z0-9._-]*[A-Z0-9])$', re.IGNORECASE)
+_CANONICAL_NAME_VALIDATE_PATTERN = re.compile(r'[a-z0-9]|[a-z0-9][a-z0-9._-]*[a-z0-9]', re.IGNORECASE | re.ASCII)
 _CANONICAL_NAME_CANONICALIZE_PATTERN = re.compile(r'[-_.]+')
-_CANONICAL_NAME_NORMALIZED_PATTERN = re.compile(r'^([a-z0-9]|[a-z0-9]([a-z0-9-](?!--))*[a-z0-9])$')
+_CANONICAL_NAME_NORMALIZED_PATTERN = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*', re.ASCII)
 
 # PEP 427: The build number must start with a digit.
-_CANONICAL_NAME_BUILD_TAG_PATTERN = re.compile(r'(\d+)(.*)')
+_CANONICAL_NAME_BUILD_TAG_PATTERN = re.compile(r'(\d+)(.*)', re.ASCII)
 
 
 def canonicalize_name(name: str, *, validate: bool = False) -> NormalizedName:
-    if validate and not _CANONICAL_NAME_VALIDATE_PATTERN.match(name):
+    if validate and not _CANONICAL_NAME_VALIDATE_PATTERN.fullmatch(name):
         raise NameError(f'name is invalid: {name!r}')
     # This is taken from PEP 503.
     value = _CANONICAL_NAME_CANONICALIZE_PATTERN.sub('-', name).lower()
@@ -49,4 +49,4 @@ def canonicalize_name(name: str, *, validate: bool = False) -> NormalizedName:
 
 
 def is_normalized_name(name: str) -> bool:
-    return _CANONICAL_NAME_NORMALIZED_PATTERN.match(name) is not None
+    return _CANONICAL_NAME_NORMALIZED_PATTERN.fullmatch(name) is not None

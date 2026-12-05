@@ -21,12 +21,13 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/48125006684bb2d7d28c50af48a03176da45942d/src/packaging/specifiers.py
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/specifiers.py
 import abc
 import itertools
 import re
 import typing as ta
 
+from .versions import InvalidVersion
 from .versions import Version
 from .versions import canonicalize_version
 
@@ -39,10 +40,40 @@ CallableVersionOperator = ta.Callable[['Version', str], bool]  # ta.TypeAlias
 ##
 
 
-def _coerce_version(version: UnparsedVersion) -> Version:
+def _coerce_version(version: UnparsedVersion) -> ta.Optional[Version]:
     if not isinstance(version, Version):
-        version = Version(version)
+        try:
+            version = Version(version)
+        except InvalidVersion:
+            return None
     return version
+
+
+def _specifier_public_version(version: Version) -> Version:
+    if version._version.local is None:  # noqa: SLF001
+        return version
+    return Version._from_version(version._version._replace(local=None))  # noqa: SLF001
+
+
+def _specifier_post_base(version: Version) -> Version:
+    return Version._from_version(version._version._replace(post=None, dev=None, local=None))  # noqa: SLF001
+
+
+def _specifier_earliest_prerelease(version: Version) -> Version:
+    return Version._from_version(version._version._replace(dev=('dev', 0), local=None))  # noqa: SLF001
+
+
+def _specifier_validate_spec(spec: object) -> bool:
+    return (
+        isinstance(spec, tuple) and
+        len(spec) == 2 and
+        isinstance(spec[0], str) and
+        isinstance(spec[1], str)
+    )
+
+
+def _specifier_validate_pre(pre: object) -> bool:
+    return pre is None or isinstance(pre, bool)
 
 
 class InvalidSpecifierError(ValueError):  # noqa
@@ -68,7 +99,7 @@ class BaseSpecifier(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @prereleases.setter
-    def prereleases(self, value: bool) -> None:
+    def prereleases(self, value: ta.Optional[bool]) -> None:
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -94,7 +125,7 @@ class Specifier(BaseSpecifier):
             (?:
                 (?<====)
                 \s*
-                [^\s;)]*
+                [^\s;)]+
             )
             |
             (?:
@@ -106,17 +137,17 @@ class Specifier(BaseSpecifier):
                 (?:
                     \.\*
                     |
-                    (?:
+                    (?a:
                         [-_\.]?
                         (alpha|beta|preview|pre|a|b|c|rc)
                         [-_\.]?
                         [0-9]*
                     )?
-                    (?:
+                    (?a:
                         (?:-[0-9]+)|(?:[-_\.]?(post|rev|r)[-_\.]?[0-9]*)
                     )?
-                    (?:[-_\.]?dev[-_\.]?[0-9]*)?
-                    (?:\+[a-z0-9]+(?:[-_\.][a-z0-9]+)*)?
+                    (?a:[-_\.]?dev[-_\.]?[0-9]*)?
+                    (?a:\+[a-z0-9]+(?:[-_\.][a-z0-9]+)*)?
                 )?
             )
             |
@@ -126,16 +157,16 @@ class Specifier(BaseSpecifier):
                 v?
                 (?:[0-9]+!)?
                 [0-9]+(?:\.[0-9]+)+
-                (?:
+                (?a:
                     [-_\.]?
                     (alpha|beta|preview|pre|a|b|c|rc)
                     [-_\.]?
                     [0-9]*
                 )?
-                (?:
+                (?a:
                     (?:-[0-9]+)|(?:[-_\.]?(post|rev|r)[-_\.]?[0-9]*)
                 )?
-                (?:[-_\.]?dev[-_\.]?[0-9]*)?
+                (?a:[-_\.]?dev[-_\.]?[0-9]*)?
             )
             |
             (?:
@@ -144,22 +175,22 @@ class Specifier(BaseSpecifier):
                 v?
                 (?:[0-9]+!)?
                 [0-9]+(?:\.[0-9]+)*
-                (?:
+                (?a:
                     [-_\.]?
                     (alpha|beta|preview|pre|a|b|c|rc)
                     [-_\.]?
                     [0-9]*
                 )?
-                (?:
+                (?a:
                     (?:-[0-9]+)|(?:[-_\.]?(post|rev|r)[-_\.]?[0-9]*)
                 )?
-                (?:[-_\.]?dev[-_\.]?[0-9]*)?
+                (?a:[-_\.]?dev[-_\.]?[0-9]*)?
             )
         )
         """
 
     _regex = re.compile(
-        r'^\s*' + _operator_regex_str + _version_regex_str + r'\s*$',
+        r'\s*' + _operator_regex_str + _version_regex_str + r'\s*',
         re.VERBOSE | re.IGNORECASE,
     )
 
@@ -179,7 +210,7 @@ class Specifier(BaseSpecifier):
             spec: str = '',
             prereleases: ta.Optional[bool] = None,
     ) -> None:
-        match = self._regex.search(spec)
+        match = self._regex.fullmatch(spec)
         if not match:
             raise InvalidSpecifierError(f'Invalid specifier: {spec!r}')
 
@@ -191,23 +222,47 @@ class Specifier(BaseSpecifier):
         self._prereleases = prereleases
 
     @property
-    def prereleases(self) -> bool:
+    def prereleases(self) -> ta.Optional[bool]:
         if self._prereleases is not None:
             return self._prereleases
 
-        operator, version = self._spec
-        if operator in ['==', '>=', '<=', '~=', '===', '>', '<']:
-            if operator == '==' and version.endswith('.*'):
-                version = version[:-2]
+        operator, version_str = self._spec
+        if operator != '!=':
+            if operator == '==' and version_str.endswith('.*'):
+                return False
 
-            if Version(version).is_prerelease:
+            version = _coerce_version(version_str)
+            if version is None:
+                return None
+
+            if version.is_prerelease:
                 return True
 
         return False
 
     @prereleases.setter
-    def prereleases(self, value: bool) -> None:
+    def prereleases(self, value: ta.Optional[bool]) -> None:
         self._prereleases = value
+
+    def __getstate__(self) -> ta.Tuple[ta.Tuple[str, str], ta.Optional[bool]]:
+        return (self._spec, self._prereleases)
+
+    def __setstate__(self, state: object) -> None:
+        if isinstance(state, tuple) and len(state) == 2:
+            spec, prereleases = state
+            if _specifier_validate_spec(spec) and _specifier_validate_pre(prereleases):
+                self._spec = spec
+                self._prereleases = prereleases
+                return
+        if isinstance(state, dict):
+            spec = state.get('_spec')
+            prereleases = state.get('_prereleases', 'invalid')
+            if _specifier_validate_spec(spec) and _specifier_validate_pre(prereleases):
+                self._spec = spec  # type: ignore[assignment]
+                self._prereleases = prereleases
+                return
+
+        raise TypeError(f'Cannot restore Specifier from {state!r}')
 
     @property
     def operator(self) -> str:
@@ -231,11 +286,15 @@ class Specifier(BaseSpecifier):
 
     @property
     def _canonical_spec(self) -> ta.Tuple[str, str]:
+        operator, version = self._spec
+        if operator == '===' or version.endswith('.*'):
+            return operator, version
+
         canonical_version = canonicalize_version(
-            self._spec[1],
-            strip_trailing_zero=(self._spec[0] != '~='),
+            version,
+            strip_trailing_zero=(operator != '~='),
         )
-        return self._spec[0], canonical_version
+        return operator, canonical_version
 
     def __hash__(self) -> int:
         return hash(self._canonical_spec)
@@ -275,17 +334,17 @@ class Specifier(BaseSpecifier):
         else:
             spec_version = Version(spec)
             if not spec_version.local:
-                prospective = Version(prospective.public)
+                prospective = _specifier_public_version(prospective)
             return prospective == spec_version
 
     def _compare_not_equal(self, prospective: Version, spec: str) -> bool:
         return not self._compare_equal(prospective, spec)
 
     def _compare_less_than_equal(self, prospective: Version, spec: str) -> bool:
-        return Version(prospective.public) <= Version(spec)
+        return _specifier_public_version(prospective) <= Version(spec)
 
     def _compare_greater_than_equal(self, prospective: Version, spec: str) -> bool:
-        return Version(prospective.public) >= Version(spec)
+        return _specifier_public_version(prospective) >= Version(spec)
 
     def _compare_less_than(self, prospective: Version, spec_str: str) -> bool:
         spec = Version(spec_str)
@@ -293,9 +352,12 @@ class Specifier(BaseSpecifier):
         if not prospective < spec:
             return False
 
-        if not spec.is_prerelease and prospective.is_prerelease:
-            if Version(prospective.base_version) == Version(spec.base_version):
-                return False
+        if (
+                not spec.is_prerelease and
+                prospective.is_prerelease and
+                prospective >= _specifier_earliest_prerelease(spec)
+        ):
+            return False
 
         return True
 
@@ -305,17 +367,19 @@ class Specifier(BaseSpecifier):
         if not prospective > spec:
             return False
 
-        if not spec.is_postrelease and prospective.is_postrelease:
-            if Version(prospective.base_version) == Version(spec.base_version):
-                return False
+        if (
+                not spec.is_postrelease and
+                prospective.is_postrelease and
+                _specifier_post_base(prospective) == spec
+        ):
+            return False
 
-        if prospective.local is not None:
-            if Version(prospective.base_version) == Version(spec.base_version):
-                return False
+        if prospective.local is not None and _specifier_public_version(prospective) == spec:
+            return False
 
         return True
 
-    def _compare_arbitrary(self, prospective: Version, spec: str) -> bool:
+    def _compare_arbitrary(self, prospective: ta.Union[Version, str], spec: str) -> bool:
         return str(prospective).lower() == str(spec).lower()
 
     def __contains__(self, item: ta.Union[str, Version]) -> bool:
@@ -329,7 +393,7 @@ class Specifier(BaseSpecifier):
             iterable: ta.Iterable[UnparsedVersionVar],
             prereleases: ta.Optional[bool] = None,
     ) -> ta.Iterator[UnparsedVersionVar]:
-        prereleases_versions = []
+        prereleases_versions: ta.List[UnparsedVersionVar] = []
         found_non_prereleases = False
 
         include_prereleases = (
@@ -340,8 +404,16 @@ class Specifier(BaseSpecifier):
 
         for version in iterable:
             parsed_version = _coerce_version(version)
+            match = False
+            if parsed_version is None:
+                if self.operator == '===' and self._compare_arbitrary(version, self.version):
+                    yield version
+            elif self.operator == '===':
+                match = self._compare_arbitrary(version, self.version)
+            else:
+                match = operator_callable(parsed_version, self.version)
 
-            if operator_callable(parsed_version, self.version):
+            if match and parsed_version is not None:
                 if not parsed_version.is_prerelease or include_prereleases:
                     found_non_prereleases = True
                     yield version
@@ -404,15 +476,18 @@ def _pad_version(left: ta.List[str], right: ta.List[str]) -> ta.Tuple[ta.List[st
 class SpecifierSet(BaseSpecifier):
     def __init__(
             self,
-            specifiers: ta.Union[str, ta.Iterable['Specifier']] = '',
+            specifiers: ta.Union[str, ta.Iterable[ta.Union['Specifier', str]]] = '',
             prereleases: ta.Optional[bool] = None,
     ) -> None:
         if isinstance(specifiers, str):
             split_specifiers = [s.strip() for s in specifiers.split(',') if s.strip()]
             self._specs = frozenset(map(Specifier, split_specifiers))
         else:
-            self._specs = frozenset(specifiers)
+            self._specs = frozenset(
+                [s if isinstance(s, Specifier) else Specifier(s) for s in specifiers],
+            )
 
+        self._has_arbitrary = any(s.operator == '===' for s in self._specs)
         self._prereleases = prereleases
 
     @property
@@ -429,8 +504,38 @@ class SpecifierSet(BaseSpecifier):
         return None
 
     @prereleases.setter
-    def prereleases(self, value: bool) -> None:
+    def prereleases(self, value: ta.Optional[bool]) -> None:
         self._prereleases = value
+
+    def __getstate__(self) -> ta.Tuple[ta.Tuple[Specifier, ...], ta.Optional[bool]]:
+        return (tuple(sorted(self._specs, key=str)), self._prereleases)
+
+    def __setstate__(self, state: object) -> None:
+        if isinstance(state, tuple) and len(state) == 2:
+            specs, prereleases = state
+            if (
+                    isinstance(specs, (tuple, frozenset)) and
+                    all(isinstance(s, Specifier) for s in specs) and
+                    _specifier_validate_pre(prereleases)
+            ):
+                self._specs = frozenset(specs)
+                self._prereleases = prereleases
+                self._has_arbitrary = any(s.operator == '===' for s in self._specs)
+                return
+        if isinstance(state, dict):
+            specs = state.get('_specs', ())
+            prereleases = state.get('_prereleases')
+            if (
+                    isinstance(specs, (tuple, frozenset)) and
+                    all(isinstance(s, Specifier) for s in specs) and
+                    _specifier_validate_pre(prereleases)
+            ):
+                self._specs = frozenset(specs)
+                self._prereleases = prereleases
+                self._has_arbitrary = any(s.operator == '===' for s in self._specs)
+                return
+
+        raise TypeError(f'Cannot restore SpecifierSet from {state!r}')
 
     def __repr__(self) -> str:
         pre = (
@@ -455,6 +560,7 @@ class SpecifierSet(BaseSpecifier):
 
         specifier = SpecifierSet()
         specifier._specs = frozenset(self._specs | other._specs)
+        specifier._has_arbitrary = self._has_arbitrary or other._has_arbitrary
 
         if self._prereleases is None and other._prereleases is not None:
             specifier._prereleases = other._prereleases
@@ -491,13 +597,17 @@ class SpecifierSet(BaseSpecifier):
         prereleases: ta.Optional[bool] = None,
         installed: ta.Optional[bool] = None,
     ) -> bool:
-        if not isinstance(item, Version):
-            item = Version(item)
+        version = _coerce_version(item)
 
-        if installed and item.is_prerelease:
+        if version is not None and installed and version.is_prerelease:
             prereleases = True
 
-        return bool(list(self.filter([item], prereleases=prereleases)))
+        if version is None or (self._has_arbitrary and not isinstance(item, Version)):
+            check_item: UnparsedVersion = item
+        else:
+            check_item = version
+
+        return bool(list(self.filter([check_item], prereleases=prereleases)))
 
     def filter(
             self,
@@ -509,23 +619,39 @@ class SpecifierSet(BaseSpecifier):
 
         if self._specs:
             for spec in self._specs:
-                iterable = spec.filter(iterable, prereleases=prereleases)
-            return iter(iterable)
+                iterable = spec.filter(
+                    iterable,
+                    prereleases=True if prereleases is None else prereleases,
+                )
+            if prereleases is not None:
+                return iter(iterable)
 
         else:
-            filtered: ta.List[UnparsedVersionVar] = []
-            found_prereleases: ta.List[UnparsedVersionVar] = []
+            if prereleases is True:
+                return iter(iterable)
 
-            for item in iterable:
-                parsed_version = _coerce_version(item)
+            if prereleases is False:
+                def _non_prereleases() -> ta.Iterator[UnparsedVersionVar]:
+                    for item in iterable:
+                        parsed = _coerce_version(item)
+                        if parsed is None or not parsed.is_prerelease:
+                            yield item
 
-                if parsed_version.is_prerelease and not prereleases:
-                    if not filtered:
-                        found_prereleases.append(item)
-                else:
-                    filtered.append(item)
+                return _non_prereleases()
 
-            if not filtered and found_prereleases and prereleases is None:
-                return iter(found_prereleases)
+        filtered_items: ta.List[UnparsedVersionVar] = []
+        found_prereleases: ta.List[UnparsedVersionVar] = []
+        found_final_release = False
 
-            return iter(filtered)
+        for item in iterable:
+            parsed_version = _coerce_version(item)
+            if parsed_version is None:
+                filtered_items.append(item)
+                found_prereleases.append(item)
+            elif parsed_version.is_prerelease:
+                found_prereleases.append(item)
+            else:
+                filtered_items.append(item)
+                found_final_release = True
+
+        return iter(filtered_items if found_final_release else found_prereleases)

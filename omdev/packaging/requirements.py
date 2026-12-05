@@ -21,7 +21,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/cf2cbe2aec28f87c6228a6fb136c27931c9af407/src/packaging/_parser.py#L65
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/_parser.py
 # ruff: noqa: UP006 UP007 UP045
 import ast
 import contextlib
@@ -112,22 +112,23 @@ REQUIRES_DEFAULT_RULES: ta.Dict[str, ta.Union[str, ta.Pattern[str]]] = {
                 |platform[._](version|machine|python_implementation)
                 |python_implementation
                 |implementation_(name|version)
-                |extra
+                |extras?
+                |dependency_groups
             )\b
         """,
         re.VERBOSE,
     ),
     'SPECIFIER': re.compile(
-        Specifier._operator_regex_str + Specifier._version_regex_str,  # noqa
+        Specifier._operator_regex_str + Specifier._version_regex_str.replace(r'[^\s;)]+', r'[^\s;,)]+'),  # noqa
         re.VERBOSE | re.IGNORECASE,
     ),
     'AT': r'\@',
-    'URL': r'[^ \t]+',
+    'URL': r'\S+',
     'IDENTIFIER': r'\b[a-zA-Z0-9][a-zA-Z0-9._-]*\b',
     'VERSION_PREFIX_TRAIL': r'\.\*',
     'VERSION_LOCAL_LABEL_TRAIL': r'\+[a-z0-9]+(?:[-_\.][a-z0-9]+)*',
     'WS': r'[ \t]+',
-    'END': r'$',
+    'END': r'\Z',
 }
 
 
@@ -238,7 +239,12 @@ class RequirementVariable(RequirementNode):
 @dc.dataclass(frozen=True)
 class RequirementValue(RequirementNode):
     def serialize(self) -> str:
-        return f'"{self}"'
+        value = str(self)
+        if '"' not in value:
+            return f'"{value}"'
+        if "'" not in value:
+            return f"'{value}'"
+        raise ValueError('Cannot serialize marker value containing both quote characters')
 
 
 @dc.dataclass(frozen=True)
@@ -306,7 +312,9 @@ def _parse_requirement_details(
             return (url, specifier, marker)
 
         marker = _parse_requirement_marker(
-            tokenizer, span_start=url_start, after='URL and whitespace',
+            tokenizer,
+            span_start=url_start,
+            expected='semicolon (after URL and whitespace)',
         )
     else:
         specifier_start = tokenizer.position
@@ -319,10 +327,10 @@ def _parse_requirement_details(
         marker = _parse_requirement_marker(
             tokenizer,
             span_start=specifier_start,
-            after=(
-                'version specifier'
+            expected=(
+                'comma (within version specifier), semicolon (after version specifier)'
                 if specifier
-                else 'name and no valid version specifier'
+                else 'semicolon (after name with no version specifier)'
             ),
         )
 
@@ -330,11 +338,11 @@ def _parse_requirement_details(
 
 
 def _parse_requirement_marker(
-    tokenizer: RequirementTokenizer, *, span_start: int, after: str,
+    tokenizer: RequirementTokenizer, *, span_start: int, expected: str,
 ) -> RequirementMarkerList:
     if not tokenizer.check('SEMICOLON'):
         tokenizer.raise_syntax_error(
-            f'Expected end or semicolon (after {after})',
+            f'Expected {expected} or end',
             span_start=span_start,
         )
     tokenizer.read()
@@ -402,10 +410,16 @@ def _parse_requirement_version_many(tokenizer: RequirementTokenizer) -> str:
     parsed_specifiers = ''
     while tokenizer.check('SPECIFIER'):
         span_start = tokenizer.position
-        parsed_specifiers += tokenizer.read().text
+        specifier = tokenizer.read().text
+        parsed_specifiers += specifier
         if tokenizer.check('VERSION_PREFIX_TRAIL', peek=True):
+            message = '.* suffix can only be used with `==` or `!=` operators'
+            if specifier.startswith('!=') or (
+                specifier.startswith('==') and not specifier.startswith('===')
+            ):
+                message = '.* suffix cannot be used with pre-release, post-release, dev or local versions'
             tokenizer.raise_syntax_error(
-                '.* suffix can only be used with `==` or `!=` operators',
+                message,
                 span_start=span_start,
                 span_end=tokenizer.position + 1,
             )
@@ -424,6 +438,9 @@ def _parse_requirement_version_many(tokenizer: RequirementTokenizer) -> str:
     return parsed_specifiers
 
 
+_REQUIREMENT_MAX_MARKER_NESTING = 200
+
+
 def parse_requirement_marker(source: str) -> RequirementMarkerList:
     return _parse_requirement_full_marker(RequirementTokenizer(source, rules=REQUIRES_DEFAULT_RULES))
 
@@ -434,25 +451,29 @@ def _parse_requirement_full_marker(tokenizer: RequirementTokenizer) -> Requireme
     return retval
 
 
-def _parse_requirement_marker_(tokenizer: RequirementTokenizer) -> RequirementMarkerList:
-    expression = [_parse_requirement_marker_atom(tokenizer)]
+def _parse_requirement_marker_(tokenizer: RequirementTokenizer, depth: int = 0) -> RequirementMarkerList:
+    expression = [_parse_requirement_marker_atom(tokenizer, depth)]
     while tokenizer.check('BOOLOP'):
         token = tokenizer.read()
-        expr_right = _parse_requirement_marker_atom(tokenizer)
+        expr_right = _parse_requirement_marker_atom(tokenizer, depth)
         expression.extend((token.text, expr_right))
     return expression
 
 
-def _parse_requirement_marker_atom(tokenizer: RequirementTokenizer) -> RequirementMarkerAtom:
+def _parse_requirement_marker_atom(tokenizer: RequirementTokenizer, depth: int = 0) -> RequirementMarkerAtom:
     tokenizer.consume('WS')
     if tokenizer.check('LEFT_PARENTHESIS', peek=True):
+        if depth >= _REQUIREMENT_MAX_MARKER_NESTING:
+            tokenizer.raise_syntax_error(
+                f'Marker expression is nested more than {_REQUIREMENT_MAX_MARKER_NESTING} levels deep',
+            )
         with tokenizer.enclosing_tokens(
             'LEFT_PARENTHESIS',
             'RIGHT_PARENTHESIS',
             around='marker expression',
         ):
             tokenizer.consume('WS')
-            marker: RequirementMarkerAtom = _parse_requirement_marker_(tokenizer)
+            marker: RequirementMarkerAtom = _parse_requirement_marker_(tokenizer, depth + 1)
             tokenizer.consume('WS')
     else:
         marker = _parse_requirement_marker_item(tokenizer)
@@ -475,7 +496,15 @@ def _parse_requirement_marker_var(tokenizer: RequirementTokenizer) -> Requiremen
     if tokenizer.check('VARIABLE'):
         return process_requirement_env_var(tokenizer.read().text.replace('.', '_'))
     elif tokenizer.check('QUOTED_STRING'):
-        return process_requirement_python_str(tokenizer.read().text)
+        token = tokenizer.read()
+        try:
+            return process_requirement_python_str(token.text)
+        except (SyntaxError, ValueError) as exc:
+            raise RequirementParserSyntaxError(
+                'Invalid quoted string',
+                source=tokenizer.source,
+                span=(token.position, token.position + len(token.text)),
+            ) from exc
     else:
         tokenizer.raise_syntax_error(message='Expected a marker variable or quoted string')
         raise RuntimeError  # noqa
@@ -489,6 +518,10 @@ def process_requirement_env_var(env_var: str) -> RequirementVariable:
 
 
 def process_requirement_python_str(python_str: str) -> RequirementValue:
+    if '\\' in python_str:
+        raise ValueError('Backslashes are not allowed in marker values')
+    if python_str.isprintable():
+        return RequirementValue(python_str[1:-1])
     value = ast.literal_eval(python_str)
     return RequirementValue(str(value))
 
@@ -517,17 +550,25 @@ def _parse_requirement_marker_op(tokenizer: RequirementTokenizer) -> Requirement
 def _normalize_requirement_marker_extras(
         result: ta.Union[RequirementMarkerList, RequirementMarkerAtom, str],
 ) -> ta.Union[RequirementMarkerList, RequirementMarkerAtom, str]:
+    if isinstance(result, list):
+        return [_normalize_requirement_marker_extras(r) for r in result]
     if not isinstance(result, tuple):
         return result
 
     lhs, op, rhs = result
-    if isinstance(lhs, RequirementVariable) and lhs.value == 'extra':
+    if isinstance(lhs, RequirementVariable) and lhs.value == 'extra' and isinstance(rhs, RequirementValue):
         normalized_extra = canonicalize_name(rhs.value)
         rhs = RequirementValue(normalized_extra)
-    elif isinstance(rhs, RequirementVariable) and rhs.value == 'extra':
+    elif isinstance(rhs, RequirementVariable) and rhs.value == 'extra' and isinstance(lhs, RequirementValue):
         normalized_extra = canonicalize_name(lhs.value)
         lhs = RequirementValue(normalized_extra)
-    return lhs, op, rhs
+    elif (
+            isinstance(rhs, RequirementVariable) and
+            rhs.value in RequirementEvaluation.MARKERS_ALLOWING_SET and
+            isinstance(lhs, RequirementValue)
+    ):
+        lhs = RequirementValue(canonicalize_name(lhs.value))
+    return RequirementMarkerItem(lhs, op, rhs)
 
 
 def _normalize_requirement_marker_extra_values(results: RequirementMarkerList) -> RequirementMarkerList:
@@ -545,7 +586,7 @@ def _format_requirement_marker(
             len(marker) == 1 and
             isinstance(marker[0], (list, tuple))
     ):
-        return _format_requirement_marker(marker[0])
+        return _format_requirement_marker(marker[0], first=first)
 
     if isinstance(marker, list):
         inner = (_format_requirement_marker(m, first=False) for m in marker)
@@ -557,6 +598,22 @@ def _format_requirement_marker(
         return ' '.join([m.serialize() for m in marker])
     else:
         return marker  # type: ignore[return-value]
+
+
+def _splice_requirement_marker_operand(markers: RequirementMarkerList, op: str) -> RequirementMarkerList:
+    while len(markers) == 1 and isinstance(markers[0], list):
+        markers = markers[0]
+    if all(markers[i] == op for i in range(1, len(markers), 2)):
+        return markers
+    return [markers]
+
+
+def _join_requirement_markers(
+        lhs: RequirementMarkerList,
+        op: str,
+        rhs: RequirementMarkerList,
+) -> RequirementMarkerList:
+    return [*_splice_requirement_marker_operand(lhs, op), op, *_splice_requirement_marker_operand(rhs, op)]
 
 
 class InvalidRequirementMarkerError(ValueError):
@@ -606,12 +663,12 @@ class RequirementMarker:
     def __and__(self, other: 'RequirementMarker') -> 'RequirementMarker':
         if not isinstance(other, RequirementMarker):
             return NotImplemented
-        return self._from_markers([self._markers, 'and', other._markers])
+        return self._from_markers(_join_requirement_markers(self._markers, 'and', other._markers))
 
     def __or__(self, other: 'RequirementMarker') -> 'RequirementMarker':
         if not isinstance(other, RequirementMarker):
             return NotImplemented
-        return self._from_markers([self._markers, 'or', other._markers])
+        return self._from_markers(_join_requirement_markers(self._markers, 'or', other._markers))
 
     def evaluate(
             self,
@@ -654,7 +711,10 @@ class Requirement:
         self.name: str = parsed.name
         self.url: ta.Optional[str] = parsed.url or None
         self.extras: ta.Set[str] = set(parsed.extras or [])
-        self.specifier: SpecifierSet = SpecifierSet(parsed.specifier)
+        try:
+            self.specifier: SpecifierSet = SpecifierSet(parsed.specifier)
+        except InvalidSpecifierError as e:
+            raise InvalidRequirementError(str(e)) from e
         self.marker: ta.Optional[RequirementMarker] = None
         if parsed.marker is not None:
             self.marker = RequirementMarker.__new__(RequirementMarker)
@@ -678,14 +738,49 @@ class Requirement:
         if self.marker:
             yield f'; {self.marker}'
 
-    def __getstate__(self) -> str:
-        return str(self)
+    def __getstate__(self) -> ta.Tuple[str, ta.Optional[bool], ta.Tuple[ta.Optional[bool], ...]]:
+        specs = sorted(self.specifier, key=str)
+        return (
+            str(self),
+            self.specifier._prereleases,  # noqa: SLF001
+            tuple(s._prereleases for s in specs),  # noqa: SLF001
+        )
 
     def __setstate__(self, state: object) -> None:
+        inner: object = None
+        prereleases: ta.Optional[bool] = None
+        if isinstance(state, str):
+            requirement_string = state
+        elif (
+                isinstance(state, tuple) and
+                len(state) in (2, 3) and
+                isinstance(state[0], str) and
+                (state[1] is None or isinstance(state[1], bool))
+        ):
+            requirement_string, prereleases = state[:2]
+            if len(state) == 3:
+                inner = state[2]
+        elif isinstance(state, dict):
+            self.__dict__.update(state)
+            return
+        else:
+            raise TypeError(f'Cannot restore Requirement from {state!r}')
+
         try:
-            tmp = Requirement(check.isinstance(state, str))
+            tmp = Requirement(requirement_string)
         except InvalidRequirementError as exc:
             raise TypeError(f'Cannot restore Requirement from {state!r}') from exc
+        if inner is not None:
+            specs = sorted(tmp.specifier, key=str)
+            if (
+                    not isinstance(inner, tuple) or
+                    len(inner) != len(specs) or
+                    not all(p is None or isinstance(p, bool) for p in inner)
+            ):
+                raise TypeError(f'Cannot restore Requirement from {state!r}')
+            for spec, spec_prereleases in zip(specs, inner):
+                spec._prereleases = spec_prereleases  # noqa: SLF001
+        tmp.specifier._prereleases = prereleases  # noqa: SLF001
         self.name = tmp.name
         self.url = tmp.url
         self.extras = tmp.extras
@@ -699,15 +794,23 @@ class Requirement:
         return f'<{self.__class__.__name__}({str(self)!r})>'
 
     def __hash__(self) -> int:
-        return hash(tuple(self._iter_parts(canonicalize_name(self.name))))
+        return hash((
+            canonicalize_name(self.name),
+            frozenset(canonicalize_name(e) for e in self.extras),
+            self.specifier,
+            self.url,
+            self.marker,
+        ))
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Requirement):
             return NotImplemented
 
+        self_extras = frozenset(canonicalize_name(e) for e in self.extras)
+        other_extras = frozenset(canonicalize_name(e) for e in other.extras)
         return (
             canonicalize_name(self.name) == canonicalize_name(other.name) and
-            self.extras == other.extras and
+            self_extras == other_extras and
             self.specifier == other.specifier and
             self.url == other.url and
             self.marker == other.marker
@@ -718,6 +821,10 @@ class Requirement:
 
 
 class UndefinedRequirementComparisonError(Exception):
+    pass
+
+
+class UndefinedRequirementEnvironmentNameError(KeyError):
     pass
 
 
@@ -808,7 +915,7 @@ class RequirementEvaluation:
             else:
                 return spec.contains(lhs, prereleases=True)
 
-        oper: RequirementEvaluationOperator | None = cls._OPERATORS.get(op_str)
+        oper: ta.Optional[RequirementEvaluationOperator] = cls._OPERATORS.get(op_str)
         if oper is None:
             raise UndefinedRequirementComparisonError(f'Undefined {op!r} on {lhs!r} and {rhs!r}.')
 
@@ -829,12 +936,22 @@ class RequirementEvaluation:
         if key == 'extra':
             return (lhs, check.isinstance(rhs, str))
         if key in cls.MARKERS_ALLOWING_SET:
-            if isinstance(rhs, str):  # pragma: no cover
-                return (canonicalize_name(lhs), canonicalize_name(rhs))
-            else:
-                return (canonicalize_name(lhs), {canonicalize_name(v) for v in rhs})
+            if isinstance(rhs, str):
+                raise UndefinedRequirementComparisonError(f'Marker {key!r} must be a set, not {rhs!r}.')
+            return (canonicalize_name(lhs), {canonicalize_name(v) for v in rhs})
         # other environment markers don't have such standards
         return lhs, rhs
+
+    @classmethod
+    def _lookup_environment(
+            cls,
+            environment: ta.Mapping[str, ta.Union[str, ta.AbstractSet[str]]],
+            key: str,
+    ) -> ta.Union[str, ta.AbstractSet[str]]:
+        try:
+            return environment[key]
+        except KeyError:
+            raise UndefinedRequirementEnvironmentNameError(key) from None
 
     @classmethod
     def evaluate_markers(
@@ -851,14 +968,19 @@ class RequirementEvaluation:
 
                 if isinstance(lhs, RequirementVariable):
                     environment_key = lhs.value
-                    lhs_value = environment[environment_key]
-                    rhs_value = rhs.value
+                    lhs_value = cls._lookup_environment(environment, environment_key)
+                    rhs_value: ta.Union[str, ta.AbstractSet[str]] = rhs.value
                 else:
                     lhs_value = lhs.value
                     environment_key = rhs.value
-                    rhs_value = environment[environment_key]
+                    rhs_value = cls._lookup_environment(environment, environment_key)
 
-                lhs_value = check.isinstance(lhs_value, str)
+                if not isinstance(lhs_value, str):
+                    raise UndefinedRequirementComparisonError(
+                        f'Set-valued marker {environment_key!r} can only be used with the membership form '
+                        f'(e.g. "<name>" in {environment_key}); it cannot appear on the left-hand side of '
+                        f'{op.serialize()!r}.',
+                    )
                 lhs_value, rhs_value = cls._normalize(lhs_value, rhs_value, key=environment_key)
                 groups[-1].append(cls._eval_op(lhs_value, op, rhs_value, key=environment_key))
             elif marker == 'or':

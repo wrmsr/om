@@ -21,7 +21,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/2c885fe91a54559e2382902dce28428ad2887be5/src/packaging/version.py
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/version.py
 import itertools
 import re
 import typing as ta
@@ -151,47 +151,52 @@ class _BaseVersion:
 
 
 _VERSION_PATTERN = r"""
-    v?
-    (?:
-        (?:(?P<epoch>[0-9]+)!)?
-        (?P<release>[0-9]+(?:\.[0-9]+)*)
-        (?P<pre>
-            [-_\.]?
-            (?P<pre_l>alpha|a|beta|b|preview|pre|c|rc)
-            [-_\.]?
-            (?P<pre_n>[0-9]+)?
-        )?
-        (?P<post>
-            (?:-(?P<post_n1>[0-9]+))
-            |
-            (?:
+    (?a:
+        v?
+        (?:
+            (?:(?P<epoch>[0-9]+)!)?
+            (?P<release>[0-9]+(?:\.[0-9]+)*)
+            (?P<pre>
                 [-_\.]?
-                (?P<post_l>post|rev|r)
+                (?P<pre_l>alpha|a|beta|b|preview|pre|c|rc)
                 [-_\.]?
-                (?P<post_n2>[0-9]+)?
-            )
-        )?
-        (?P<dev>
-            [-_\.]?
-            (?P<dev_l>dev)
-            [-_\.]?
-            (?P<dev_n>[0-9]+)?
-        )?
+                (?P<pre_n>[0-9]+)?
+            )?
+            (?P<post>
+                (?:-(?P<post_n1>[0-9]+))
+                |
+                (?:
+                    [-_\.]?
+                    (?P<post_l>post|rev|r)
+                    [-_\.]?
+                    (?P<post_n2>[0-9]+)?
+                )
+            )?
+            (?P<dev>
+                [-_\.]?
+                (?P<dev_l>dev)
+                [-_\.]?
+                (?P<dev_n>[0-9]+)?
+            )?
+        )
+        (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?
     )
-    (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?
 """
 
 VERSION_PATTERN = _VERSION_PATTERN
 
 
 class Version(_BaseVersion):
-    _regex = re.compile(r'^\s*' + VERSION_PATTERN + r'\s*$', re.VERBOSE | re.IGNORECASE)
+    _regex = re.compile(r'\s*' + VERSION_PATTERN + r'\s*', re.VERBOSE | re.IGNORECASE)
     _key: VersionCmpKey
 
     def __init__(self, version: str) -> None:
-        match = self._regex.search(version)
+        try:
+            match = self._regex.fullmatch(version)
+        except TypeError:
+            raise InvalidVersion(f'Invalid version: {version!r}') from None
         if not match:
-            raise InvalidVersion(f"Invalid version: '{version}'")
+            raise InvalidVersion(f'Invalid version: {version!r}')
 
         self._version = _Version(
             epoch=int(match.group('epoch')) if match.group('epoch') else 0,
@@ -210,6 +215,62 @@ class Version(_BaseVersion):
             self._version.dev,
             self._version.local,
         )
+
+    @classmethod
+    def _from_version(cls, v: _Version) -> 'Version':
+        new = cls.__new__(cls)
+        new._version = v  # noqa: SLF001
+        new._key = _version_cmpkey(  # noqa: SLF001
+            v.epoch,
+            v.release,
+            v.pre,
+            v.post,
+            v.dev,
+            v.local,
+        )
+        return new
+
+    def __getstate__(
+            self,
+    ) -> ta.Tuple[
+        int,
+        ta.Tuple[int, ...],
+        ta.Optional[ta.Tuple[str, int]],
+        ta.Optional[ta.Tuple[str, int]],
+        ta.Optional[ta.Tuple[str, int]],
+        ta.Optional[VersionLocalType],
+    ]:
+        v = self._version
+        return (v.epoch, v.release, v.pre, v.post, v.dev, v.local)
+
+    def __setstate__(self, state: object) -> None:
+        if isinstance(state, tuple) and len(state) == 6:
+            epoch, release, pre, post, dev, local = state
+            self._version = _Version(
+                epoch=epoch,
+                release=release,
+                pre=pre,
+                post=post,
+                dev=dev,
+                local=local,
+            )
+            self._key = _version_cmpkey(epoch, release, pre, post, dev, local)
+            return
+        if isinstance(state, dict):
+            version_nt = state.get('_version')
+            if isinstance(version_nt, _Version):
+                self._version = version_nt
+                self._key = _version_cmpkey(
+                    version_nt.epoch,
+                    version_nt.release,
+                    version_nt.pre,
+                    version_nt.post,
+                    version_nt.dev,
+                    version_nt.local,
+                )
+                return
+
+        raise TypeError(f'Cannot restore Version from {state!r}')
 
     def __repr__(self) -> str:
         return f"<Version('{self}')>"

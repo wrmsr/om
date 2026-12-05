@@ -3,7 +3,115 @@
 """Tests for numpydoc-style docstring routines."""
 import pytest
 
+from ..numpydoc import DEFAULT_SECTIONS
+from ..numpydoc import PARAM_DEFAULT_IN_DESC_PAT
+from ..numpydoc import PARAM_DEFAULT_PAT
+from ..numpydoc import PARAM_KEY_PAT
+from ..numpydoc import PARAM_OPTIONAL_PAT
+from ..numpydoc import NumpydocParser
+from ..numpydoc import Section
 from ..numpydoc import parse
+
+
+@pytest.mark.parametrize(
+    (
+        'input_str',
+        'expected_name',
+        'expected_type',
+    ),
+    [
+        ('arg_name', 'arg_name', None),
+        ('arg_name : type', 'arg_name', 'type'),
+        ('arg_name : type, optional', 'arg_name', 'type, optional'),
+        ('arg_name : type, default=10', 'arg_name', 'type, default=10'),
+    ],
+)
+def test_param_key_pat(input_str: str, expected_name: str, expected_type: str | None) -> None:
+    """Test parsing parameter keys."""
+
+    match = PARAM_KEY_PAT.match(input_str)
+    assert match is not None
+    assert match.group('name') == expected_name
+    assert match.group('type') == expected_type
+
+
+@pytest.mark.parametrize(
+    (
+        'input_str',
+        'expected_match',
+    ),
+    [
+        ('', False),
+        ('type', False),
+        ('type, optional', True),
+        ('type (optional)', True),
+    ],
+)
+def test_param_optional_pat(input_str: str, expected_match: bool) -> None:
+    """Test parsing parameter optionality."""
+
+    match = PARAM_OPTIONAL_PAT.match(input_str)
+    if expected_match:
+        assert match is not None
+    else:
+        assert match is None
+
+
+@pytest.mark.parametrize(
+    (
+        'input_str',
+        'expected_match',
+        'default_value',
+    ),
+    [
+        ('', False, None),
+        ('type', False, None),
+        ('type, default=10', True, '10'),
+        ("type, default='hello'", True, "'hello'"),
+        ('type, default="world"', True, '"world"'),
+        ('type, default: 1.5', True, '1.5'),
+        ('type, default 1.5', True, '1.5'),
+    ],
+)
+def test_param_default_pat(input_str: str, expected_match: bool, default_value: str | None) -> None:
+    """Test parsing parameter default values in type declarations."""
+
+    match = PARAM_DEFAULT_PAT.match(input_str)
+    if expected_match:
+        assert match is not None
+        assert match.group('type') == 'type'
+        assert match.group('value') == default_value
+    else:
+        assert match is None
+
+
+@pytest.mark.parametrize(
+    (
+        'input_str',
+        'expected_match',
+        'default_value',
+    ),
+    [
+        ('', False, None),
+        ('description without default', False, None),
+        ('uses the default engine', False, None),
+        ('by default only processes rows', False, None),
+        ('description with default, default=10', True, '10'),
+        ("description with default, Default: 'hello'", True, "'hello'"),
+        ("description with default, defaults to 'world'", True, "'world'"),
+        ('description with default, defaults to 1.5', True, '1.5'),
+        ('description with default, default is 1.5', True, '1.5'),
+    ],
+)
+def test_param_default_in_desc_pat(input_str: str, expected_match: bool, default_value: str | None) -> None:
+    """Test parsing parameter default values in descriptions."""
+
+    match = PARAM_DEFAULT_IN_DESC_PAT.search(input_str)
+    if expected_match:
+        assert match is not None
+        assert match.group('value') == default_value
+    else:
+        assert match is None
 
 
 @pytest.mark.parametrize(
@@ -12,14 +120,16 @@ from ..numpydoc import parse
         'expected',
     ),
     [
+        pytest.param(None, None, id='No __doc__'),
         ('', None),
         ('\n', None),
         ('Short description', 'Short description'),
         ('\nShort description\n', 'Short description'),
         ('\n   Short description\n', 'Short description'),
+        ('Short description\r\n', 'Short description'),
     ],
 )
-def test_short_description(source: str, expected: str) -> None:
+def test_short_description(source: str | None, expected: str | None) -> None:
     """Test parsing short description."""
 
     docstring = parse(source)
@@ -315,6 +425,50 @@ def test_meta_with_multiline_description() -> None:
                 """,
             False,
             'int',
+            None,
+        ),
+        (
+            """
+                Parameters
+                ----------
+                copy : bool, default=True
+                    Whether to copy.
+                """,
+            True,
+            'bool',
+            'True',
+        ),
+        (
+            """
+                Parameters
+                ----------
+                mode : str, optional, default='fast'
+                    The execution mode.
+                """,
+            True,
+            'str',
+            "'fast'",
+        ),
+        (
+            """
+                Parameters
+                ----------
+                mode : str, default='fast', optional
+                    The execution mode.
+                """,
+            True,
+            'str',
+            "'fast'",
+        ),
+        (
+            """
+                Parameters
+                ----------
+                engine : str
+                    Uses the default engine for processing.
+                """,
+            False,
+            'str',
             None,
         ),
     ],
@@ -865,3 +1019,84 @@ def test_deprecation(
     assert docstring.deprecation is not None
     assert docstring.deprecation.version == expected_depr_version
     assert docstring.deprecation.description == expected_depr_desc
+
+
+def test_deprecation_directive_ends_at_unindented_text() -> None:
+    """Test that unindented text after a deprecation directive goes to long_description."""
+
+    docstring = parse(
+        """
+        Short description
+
+        .. deprecated:: 1.6.0
+            Use new_func instead.
+
+        More details about this function.
+        """,
+    )
+    assert docstring.deprecation is not None
+    assert docstring.deprecation.version == '1.6.0'
+    assert docstring.deprecation.description == 'Use new_func instead.'
+    assert docstring.long_description == 'More details about this function.'
+
+
+def test_underlines_raises_head_and_role_return() -> None:
+    """Test flexible underlines, raises with inline colon, and role-prefixed return types."""
+
+    docstring = parse(
+        """
+        Short description
+
+        Parameters
+        ===
+        x : int
+            The x value.
+
+        Returns
+        ---
+        :class:`numpy.ndarray`
+            The resulting array.
+
+        Raises
+        ======
+        ValueError : if x is negative.
+            Additional detail.
+        """,
+    )
+    assert len(docstring.params) == 1
+    assert docstring.params[0].arg_name == 'x'
+    assert docstring.returns is not None
+    assert docstring.returns.return_name is None
+    assert docstring.returns.type_name == ':class:`numpy.ndarray`'
+    assert docstring.returns.description == 'The resulting array.'
+    assert len(docstring.raises) == 1
+    assert docstring.raises[0].type_name == 'ValueError'
+    assert docstring.raises[0].description == 'if x is negative.\nAdditional detail.'
+
+
+def test_custom_section_metachars_and_title_mutation() -> None:
+    """Test regex metacharacters in numpydoc section titles and DEFAULT_SECTIONS mutation."""
+
+    parser = NumpydocParser([Section('Notes (extra)+', 'notes')])
+    docstring = parser.parse(
+        """
+        Short description
+
+        Notes (extra)+
+        --------------
+        Body text.
+        """,
+    )
+    assert len(docstring.meta) == 1
+    assert docstring.meta[0].args == ['notes']
+    assert docstring.meta[0].description == 'Body text.'
+
+    # Verify default parser cache rebuilds when a title in DEFAULT_SECTIONS is mutated in place.
+    orig_title = DEFAULT_SECTIONS[-2].title
+    try:
+        DEFAULT_SECTIONS[-2].title = 'CustomRefTitle'
+        doc = parse('Short\n\nCustomRefTitle\n--------------\nRef body.')
+        assert len(doc.meta) == 1
+        assert doc.meta[0].description == 'Ref body.'
+    finally:
+        DEFAULT_SECTIONS[-2].title = orig_title

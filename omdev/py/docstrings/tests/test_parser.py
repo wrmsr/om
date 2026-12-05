@@ -7,6 +7,32 @@ from ..common import ParseError
 from ..parser import parse
 
 
+@pytest.mark.parametrize(
+    (
+        'source',
+        'expected',
+    ),
+    [
+        pytest.param(None, None, id='No __doc__'),
+        ('', None),
+        ('\n', None),
+        ('Short description', 'Short description'),
+        ('\nShort description\n', 'Short description'),
+        ('\n   Short description\n', 'Short description'),
+        ('Short description\r\n', 'Short description'),
+        ('Short description\r', 'Short description'),
+    ],
+)
+def test_short_description(source: str | None, expected: str | None) -> None:
+    """Test parsing short description."""
+
+    docstring = parse(source)
+    assert docstring.short_description == expected
+    assert docstring.description == expected
+    assert docstring.long_description is None
+    assert not docstring.meta
+
+
 def test_rest() -> None:
     """Test ReST-style parser autodetection."""
 
@@ -225,3 +251,51 @@ def test_autodetection_error_detection() -> None:
 
     assert docstring
     assert docstring.style == DocstringStyle.GOOGLE
+
+
+def test_line_endings_and_whitespace_blank_lines() -> None:
+    """Test CRLF/CR line endings and whitespace-only blank lines."""
+
+    source = 'Short description\r\n\r\nLong description\r\n\r\n:param x: the x\r\n'
+    docstring = parse(source)
+    assert docstring.style == DocstringStyle.REST
+    assert docstring.short_description == 'Short description'
+    assert docstring.long_description == 'Long description'
+    assert len(docstring.params) == 1
+    assert docstring.params[0].arg_name == 'x'
+    assert docstring.params[0].description == 'the x'
+
+    source_ff = '\f\n    Short description\n\f\n    Args:\n        x: the x\n\t\n'
+    docstring_ff = parse(source_ff)
+    assert docstring_ff.style == DocstringStyle.GOOGLE
+    assert docstring_ff.short_description == 'Short description'
+    assert len(docstring_ff.params) == 1
+    assert docstring_ff.params[0].arg_name == 'x'
+
+
+def test_numpydoc_equals_underline_autodetection() -> None:
+    """Test autodetecting numpydoc docstrings using equals-sign underlines."""
+
+    source = """
+    Short description
+
+    Parameters
+    ==========
+    x : int
+        The x value.
+    """
+    docstring = parse(source)
+    assert docstring.style == DocstringStyle.NUMPYDOC
+    assert len(docstring.params) == 1
+    assert docstring.params[0].arg_name == 'x'
+    assert docstring.params[0].type_name == 'int'
+
+
+def test_parse_error_excerpt() -> None:
+    """Test that ParseError quotes at most 60 characters of offending text."""
+
+    long_bad = ':param ' + 'a' * 100
+    with pytest.raises(ParseError) as exc_info:
+        parse(long_bad, DocstringStyle.REST)
+    assert '...' in str(exc_info.value)
+    assert 'a' * 100 not in str(exc_info.value)

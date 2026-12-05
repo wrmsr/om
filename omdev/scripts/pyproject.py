@@ -86,7 +86,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '23e34a00ae347cb8107b450531f4164c71e9d732'
+__om_amalg_sha1__ = '3fc267284702a685984b7422aaae676c8481deba'
 
 
 def __om_amalg__():  # noqa
@@ -113,8 +113,8 @@ def __om_amalg__():  # noqa
             dict(sha1='16a7598eac927e7994d78b9f851dd6cd1fce34c9', mod='omdev.magic.magic', path='../magic/magic.py'),
             dict(sha1='a9b6bd7408d86a52fab7aae2c522032fb251cb8e', mod='omdev.magic.prepare', path='../magic/prepare.py'),  # noqa
             dict(sha1='124aea52808fae5f67c74e5104aea6184073fdac', mod='omdev.magic.styles', path='../magic/styles.py'),
-            dict(sha1='bbb3017e4028a7e1def9bac50a5002c1182a4280', mod='omdev.packaging.names', path='../packaging/names.py'),  # noqa
-            dict(sha1='cd6a636f9944f3c8b410c40a5212b538cc7f4200', mod='omdev.packaging.versions', path='../packaging/versions.py'),  # noqa
+            dict(sha1='1db5af40eb3f41ba8c11b2057c04bacb5908b6fb', mod='omdev.packaging.names', path='../packaging/names.py'),  # noqa
+            dict(sha1='208d062d5b46c981ca27145d2693fd52f53d2ccb', mod='omdev.packaging.versions', path='../packaging/versions.py'),  # noqa
             dict(sha1='8b3e08f9e0fde948dbce730d5aba5be718fe10e1', mod='omdev.packaging.wheelfile', path='../packaging/wheelfile.py'),  # noqa
             dict(sha1='a329fdf481e5bbd9cafb54bc4430410e865a7223', mod='omcore.argparse.parsers', path='../../omcore/argparse/parsers.py'),  # noqa
             dict(sha1='afd0766eb141c12e41b2781a9cff667484017e56', mod='omcore.formats.toml.writer', path='../../omcore/formats/toml/writer.py'),  # noqa
@@ -128,7 +128,7 @@ def __om_amalg__():  # noqa
             dict(sha1='2e13388c65699c4aa89f32b78be8496b94fc40bb', mod='omcore.logs.protocols', path='../../omcore/logs/protocols.py'),  # noqa
             dict(sha1='e632fa8f62e600bfefdd239ab24d1b424bfff335', mod='omdev.cexts.magic', path='../cexts/magic.py'),
             dict(sha1='436228a9cf1d8bab6b9234d09f72913b0960382f', mod='omdev.magic.find', path='../magic/find.py'),
-            dict(sha1='baec4e53b7187f99e8d8b36bdf48bf61af82c252', mod='omdev.packaging.specifiers', path='../packaging/specifiers.py'),  # noqa
+            dict(sha1='7cb294db2dd3eec3ed6b9280afb543700d9e1204', mod='omdev.packaging.specifiers', path='../packaging/specifiers.py'),  # noqa
             dict(sha1='eea4eada65f1366c6576a00441035b707233f98b', mod='omdev.pyproject.versions', path='versions.py'),
             dict(sha1='643ea018c916268b80efe227a13979c84c59be3c', mod='omcore.argparse.cli', path='../../omcore/argparse/cli.py'),  # noqa
             dict(sha1='79905340353b28e51bcd02a62026787f41b731b9', mod='omcore.asyncs.asyncio.timeouts', path='../../omcore/asyncs/asyncio/timeouts.py'),  # noqa
@@ -138,7 +138,7 @@ def __om_amalg__():  # noqa
             dict(sha1='425596d73f3b5cbe1ab936718c77e39a88283350', mod='omcore.subprocesses.run', path='../../omcore/subprocesses/run.py'),  # noqa
             dict(sha1='1333311c9387bfdb8e210f2e4a6d62c733ad6269', mod='omcore.subprocesses.wrap', path='../../omcore/subprocesses/wrap.py'),  # noqa
             dict(sha1='c53a8d45d29f2010244760adeb8dcd02a4a240e1', mod='omdev.interp.types', path='../interp/types.py'),
-            dict(sha1='e656b0db3038e1700e680320c012f8e6c5da5d8c', mod='omdev.packaging.requirements', path='../packaging/requirements.py'),  # noqa
+            dict(sha1='e1b2010a13b135ea1146ef7488620a57d075c3c3', mod='omdev.packaging.requirements', path='../packaging/requirements.py'),  # noqa
             dict(sha1='9ee00768f53de350ac8d1f2b98917a9afcf885f5', mod='omcore.logs.base', path='../../omcore/logs/base.py'),  # noqa
             dict(sha1='fb1e2d887248cc24b0463156836d9965a06c8ab6', mod='omcore.logs.std.records', path='../../omcore/logs/std/records.py'),  # noqa
             dict(sha1='223e3cba0f2854c5093fb60d6cef2f27b80c193c', mod='omcore.logs.std.standard', path='../../omcore/logs/std/standard.py'),  # noqa
@@ -5044,7 +5044,7 @@ C_MAGIC_STYLE = MagicStyle(
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/cf2cbe2aec28f87c6228a6fb136c27931c9af407/src/packaging/utils.py
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/utils.py
 
 
 NormalizedName = ta.NewType('NormalizedName', str)
@@ -5054,16 +5054,16 @@ NormalizedName = ta.NewType('NormalizedName', str)
 
 
 # Core metadata spec for `Name`
-_CANONICAL_NAME_VALIDATE_PATTERN = re.compile(r'^([A-Z0-9]|[A-Z0-9][A-Z0-9._-]*[A-Z0-9])$', re.IGNORECASE)
+_CANONICAL_NAME_VALIDATE_PATTERN = re.compile(r'[a-z0-9]|[a-z0-9][a-z0-9._-]*[a-z0-9]', re.IGNORECASE | re.ASCII)
 _CANONICAL_NAME_CANONICALIZE_PATTERN = re.compile(r'[-_.]+')
-_CANONICAL_NAME_NORMALIZED_PATTERN = re.compile(r'^([a-z0-9]|[a-z0-9]([a-z0-9-](?!--))*[a-z0-9])$')
+_CANONICAL_NAME_NORMALIZED_PATTERN = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*', re.ASCII)
 
 # PEP 427: The build number must start with a digit.
-_CANONICAL_NAME_BUILD_TAG_PATTERN = re.compile(r'(\d+)(.*)')
+_CANONICAL_NAME_BUILD_TAG_PATTERN = re.compile(r'(\d+)(.*)', re.ASCII)
 
 
 def canonicalize_name(name: str, *, validate: bool = False) -> NormalizedName:
-    if validate and not _CANONICAL_NAME_VALIDATE_PATTERN.match(name):
+    if validate and not _CANONICAL_NAME_VALIDATE_PATTERN.fullmatch(name):
         raise NameError(f'name is invalid: {name!r}')
     # This is taken from PEP 503.
     value = _CANONICAL_NAME_CANONICALIZE_PATTERN.sub('-', name).lower()
@@ -5071,7 +5071,7 @@ def canonicalize_name(name: str, *, validate: bool = False) -> NormalizedName:
 
 
 def is_normalized_name(name: str) -> bool:
-    return _CANONICAL_NAME_NORMALIZED_PATTERN.match(name) is not None
+    return _CANONICAL_NAME_NORMALIZED_PATTERN.fullmatch(name) is not None
 
 
 ########################################
@@ -5097,7 +5097,7 @@ def is_normalized_name(name: str) -> bool:
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/2c885fe91a54559e2382902dce28428ad2887be5/src/packaging/version.py
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/version.py
 
 
 ##
@@ -5215,47 +5215,52 @@ class _BaseVersion:
 
 
 _VERSION_PATTERN = r"""
-    v?
-    (?:
-        (?:(?P<epoch>[0-9]+)!)?
-        (?P<release>[0-9]+(?:\.[0-9]+)*)
-        (?P<pre>
-            [-_\.]?
-            (?P<pre_l>alpha|a|beta|b|preview|pre|c|rc)
-            [-_\.]?
-            (?P<pre_n>[0-9]+)?
-        )?
-        (?P<post>
-            (?:-(?P<post_n1>[0-9]+))
-            |
-            (?:
+    (?a:
+        v?
+        (?:
+            (?:(?P<epoch>[0-9]+)!)?
+            (?P<release>[0-9]+(?:\.[0-9]+)*)
+            (?P<pre>
                 [-_\.]?
-                (?P<post_l>post|rev|r)
+                (?P<pre_l>alpha|a|beta|b|preview|pre|c|rc)
                 [-_\.]?
-                (?P<post_n2>[0-9]+)?
-            )
-        )?
-        (?P<dev>
-            [-_\.]?
-            (?P<dev_l>dev)
-            [-_\.]?
-            (?P<dev_n>[0-9]+)?
-        )?
+                (?P<pre_n>[0-9]+)?
+            )?
+            (?P<post>
+                (?:-(?P<post_n1>[0-9]+))
+                |
+                (?:
+                    [-_\.]?
+                    (?P<post_l>post|rev|r)
+                    [-_\.]?
+                    (?P<post_n2>[0-9]+)?
+                )
+            )?
+            (?P<dev>
+                [-_\.]?
+                (?P<dev_l>dev)
+                [-_\.]?
+                (?P<dev_n>[0-9]+)?
+            )?
+        )
+        (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?
     )
-    (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?
 """
 
 VERSION_PATTERN = _VERSION_PATTERN
 
 
 class Version(_BaseVersion):
-    _regex = re.compile(r'^\s*' + VERSION_PATTERN + r'\s*$', re.VERBOSE | re.IGNORECASE)
+    _regex = re.compile(r'\s*' + VERSION_PATTERN + r'\s*', re.VERBOSE | re.IGNORECASE)
     _key: VersionCmpKey
 
     def __init__(self, version: str) -> None:
-        match = self._regex.search(version)
+        try:
+            match = self._regex.fullmatch(version)
+        except TypeError:
+            raise InvalidVersion(f'Invalid version: {version!r}') from None
         if not match:
-            raise InvalidVersion(f"Invalid version: '{version}'")
+            raise InvalidVersion(f'Invalid version: {version!r}')
 
         self._version = _Version(
             epoch=int(match.group('epoch')) if match.group('epoch') else 0,
@@ -5274,6 +5279,62 @@ class Version(_BaseVersion):
             self._version.dev,
             self._version.local,
         )
+
+    @classmethod
+    def _from_version(cls, v: _Version) -> 'Version':
+        new = cls.__new__(cls)
+        new._version = v  # noqa: SLF001
+        new._key = _version_cmpkey(  # noqa: SLF001
+            v.epoch,
+            v.release,
+            v.pre,
+            v.post,
+            v.dev,
+            v.local,
+        )
+        return new
+
+    def __getstate__(
+            self,
+    ) -> ta.Tuple[
+        int,
+        ta.Tuple[int, ...],
+        ta.Optional[ta.Tuple[str, int]],
+        ta.Optional[ta.Tuple[str, int]],
+        ta.Optional[ta.Tuple[str, int]],
+        ta.Optional[VersionLocalType],
+    ]:
+        v = self._version
+        return (v.epoch, v.release, v.pre, v.post, v.dev, v.local)
+
+    def __setstate__(self, state: object) -> None:
+        if isinstance(state, tuple) and len(state) == 6:
+            epoch, release, pre, post, dev, local = state
+            self._version = _Version(
+                epoch=epoch,
+                release=release,
+                pre=pre,
+                post=post,
+                dev=dev,
+                local=local,
+            )
+            self._key = _version_cmpkey(epoch, release, pre, post, dev, local)
+            return
+        if isinstance(state, dict):
+            version_nt = state.get('_version')
+            if isinstance(version_nt, _Version):
+                self._version = version_nt
+                self._key = _version_cmpkey(
+                    version_nt.epoch,
+                    version_nt.release,
+                    version_nt.pre,
+                    version_nt.post,
+                    version_nt.dev,
+                    version_nt.local,
+                )
+                return
+
+        raise TypeError(f'Cannot restore Version from {state!r}')
 
     def __repr__(self) -> str:
         return f"<Version('{self}')>"
@@ -8375,16 +8436,46 @@ def find_magic_py_modules(
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/48125006684bb2d7d28c50af48a03176da45942d/src/packaging/specifiers.py
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/specifiers.py
 
 
 ##
 
 
-def _coerce_version(version: UnparsedVersion) -> Version:
+def _coerce_version(version: UnparsedVersion) -> ta.Optional[Version]:
     if not isinstance(version, Version):
-        version = Version(version)
+        try:
+            version = Version(version)
+        except InvalidVersion:
+            return None
     return version
+
+
+def _specifier_public_version(version: Version) -> Version:
+    if version._version.local is None:  # noqa: SLF001
+        return version
+    return Version._from_version(version._version._replace(local=None))  # noqa: SLF001
+
+
+def _specifier_post_base(version: Version) -> Version:
+    return Version._from_version(version._version._replace(post=None, dev=None, local=None))  # noqa: SLF001
+
+
+def _specifier_earliest_prerelease(version: Version) -> Version:
+    return Version._from_version(version._version._replace(dev=('dev', 0), local=None))  # noqa: SLF001
+
+
+def _specifier_validate_spec(spec: object) -> bool:
+    return (
+        isinstance(spec, tuple) and
+        len(spec) == 2 and
+        isinstance(spec[0], str) and
+        isinstance(spec[1], str)
+    )
+
+
+def _specifier_validate_pre(pre: object) -> bool:
+    return pre is None or isinstance(pre, bool)
 
 
 class InvalidSpecifierError(ValueError):  # noqa
@@ -8410,7 +8501,7 @@ class BaseSpecifier(metaclass=abc.ABCMeta):
         raise NotImplementedError
 
     @prereleases.setter
-    def prereleases(self, value: bool) -> None:
+    def prereleases(self, value: ta.Optional[bool]) -> None:
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -8436,7 +8527,7 @@ class Specifier(BaseSpecifier):
             (?:
                 (?<====)
                 \s*
-                [^\s;)]*
+                [^\s;)]+
             )
             |
             (?:
@@ -8448,17 +8539,17 @@ class Specifier(BaseSpecifier):
                 (?:
                     \.\*
                     |
-                    (?:
+                    (?a:
                         [-_\.]?
                         (alpha|beta|preview|pre|a|b|c|rc)
                         [-_\.]?
                         [0-9]*
                     )?
-                    (?:
+                    (?a:
                         (?:-[0-9]+)|(?:[-_\.]?(post|rev|r)[-_\.]?[0-9]*)
                     )?
-                    (?:[-_\.]?dev[-_\.]?[0-9]*)?
-                    (?:\+[a-z0-9]+(?:[-_\.][a-z0-9]+)*)?
+                    (?a:[-_\.]?dev[-_\.]?[0-9]*)?
+                    (?a:\+[a-z0-9]+(?:[-_\.][a-z0-9]+)*)?
                 )?
             )
             |
@@ -8468,16 +8559,16 @@ class Specifier(BaseSpecifier):
                 v?
                 (?:[0-9]+!)?
                 [0-9]+(?:\.[0-9]+)+
-                (?:
+                (?a:
                     [-_\.]?
                     (alpha|beta|preview|pre|a|b|c|rc)
                     [-_\.]?
                     [0-9]*
                 )?
-                (?:
+                (?a:
                     (?:-[0-9]+)|(?:[-_\.]?(post|rev|r)[-_\.]?[0-9]*)
                 )?
-                (?:[-_\.]?dev[-_\.]?[0-9]*)?
+                (?a:[-_\.]?dev[-_\.]?[0-9]*)?
             )
             |
             (?:
@@ -8486,22 +8577,22 @@ class Specifier(BaseSpecifier):
                 v?
                 (?:[0-9]+!)?
                 [0-9]+(?:\.[0-9]+)*
-                (?:
+                (?a:
                     [-_\.]?
                     (alpha|beta|preview|pre|a|b|c|rc)
                     [-_\.]?
                     [0-9]*
                 )?
-                (?:
+                (?a:
                     (?:-[0-9]+)|(?:[-_\.]?(post|rev|r)[-_\.]?[0-9]*)
                 )?
-                (?:[-_\.]?dev[-_\.]?[0-9]*)?
+                (?a:[-_\.]?dev[-_\.]?[0-9]*)?
             )
         )
         """
 
     _regex = re.compile(
-        r'^\s*' + _operator_regex_str + _version_regex_str + r'\s*$',
+        r'\s*' + _operator_regex_str + _version_regex_str + r'\s*',
         re.VERBOSE | re.IGNORECASE,
     )
 
@@ -8521,7 +8612,7 @@ class Specifier(BaseSpecifier):
             spec: str = '',
             prereleases: ta.Optional[bool] = None,
     ) -> None:
-        match = self._regex.search(spec)
+        match = self._regex.fullmatch(spec)
         if not match:
             raise InvalidSpecifierError(f'Invalid specifier: {spec!r}')
 
@@ -8533,23 +8624,47 @@ class Specifier(BaseSpecifier):
         self._prereleases = prereleases
 
     @property
-    def prereleases(self) -> bool:
+    def prereleases(self) -> ta.Optional[bool]:
         if self._prereleases is not None:
             return self._prereleases
 
-        operator, version = self._spec
-        if operator in ['==', '>=', '<=', '~=', '===', '>', '<']:
-            if operator == '==' and version.endswith('.*'):
-                version = version[:-2]
+        operator, version_str = self._spec
+        if operator != '!=':
+            if operator == '==' and version_str.endswith('.*'):
+                return False
 
-            if Version(version).is_prerelease:
+            version = _coerce_version(version_str)
+            if version is None:
+                return None
+
+            if version.is_prerelease:
                 return True
 
         return False
 
     @prereleases.setter
-    def prereleases(self, value: bool) -> None:
+    def prereleases(self, value: ta.Optional[bool]) -> None:
         self._prereleases = value
+
+    def __getstate__(self) -> ta.Tuple[ta.Tuple[str, str], ta.Optional[bool]]:
+        return (self._spec, self._prereleases)
+
+    def __setstate__(self, state: object) -> None:
+        if isinstance(state, tuple) and len(state) == 2:
+            spec, prereleases = state
+            if _specifier_validate_spec(spec) and _specifier_validate_pre(prereleases):
+                self._spec = spec
+                self._prereleases = prereleases
+                return
+        if isinstance(state, dict):
+            spec = state.get('_spec')
+            prereleases = state.get('_prereleases', 'invalid')
+            if _specifier_validate_spec(spec) and _specifier_validate_pre(prereleases):
+                self._spec = spec  # type: ignore[assignment]
+                self._prereleases = prereleases
+                return
+
+        raise TypeError(f'Cannot restore Specifier from {state!r}')
 
     @property
     def operator(self) -> str:
@@ -8573,11 +8688,15 @@ class Specifier(BaseSpecifier):
 
     @property
     def _canonical_spec(self) -> ta.Tuple[str, str]:
+        operator, version = self._spec
+        if operator == '===' or version.endswith('.*'):
+            return operator, version
+
         canonical_version = canonicalize_version(
-            self._spec[1],
-            strip_trailing_zero=(self._spec[0] != '~='),
+            version,
+            strip_trailing_zero=(operator != '~='),
         )
-        return self._spec[0], canonical_version
+        return operator, canonical_version
 
     def __hash__(self) -> int:
         return hash(self._canonical_spec)
@@ -8617,17 +8736,17 @@ class Specifier(BaseSpecifier):
         else:
             spec_version = Version(spec)
             if not spec_version.local:
-                prospective = Version(prospective.public)
+                prospective = _specifier_public_version(prospective)
             return prospective == spec_version
 
     def _compare_not_equal(self, prospective: Version, spec: str) -> bool:
         return not self._compare_equal(prospective, spec)
 
     def _compare_less_than_equal(self, prospective: Version, spec: str) -> bool:
-        return Version(prospective.public) <= Version(spec)
+        return _specifier_public_version(prospective) <= Version(spec)
 
     def _compare_greater_than_equal(self, prospective: Version, spec: str) -> bool:
-        return Version(prospective.public) >= Version(spec)
+        return _specifier_public_version(prospective) >= Version(spec)
 
     def _compare_less_than(self, prospective: Version, spec_str: str) -> bool:
         spec = Version(spec_str)
@@ -8635,9 +8754,12 @@ class Specifier(BaseSpecifier):
         if not prospective < spec:
             return False
 
-        if not spec.is_prerelease and prospective.is_prerelease:
-            if Version(prospective.base_version) == Version(spec.base_version):
-                return False
+        if (
+                not spec.is_prerelease and
+                prospective.is_prerelease and
+                prospective >= _specifier_earliest_prerelease(spec)
+        ):
+            return False
 
         return True
 
@@ -8647,17 +8769,19 @@ class Specifier(BaseSpecifier):
         if not prospective > spec:
             return False
 
-        if not spec.is_postrelease and prospective.is_postrelease:
-            if Version(prospective.base_version) == Version(spec.base_version):
-                return False
+        if (
+                not spec.is_postrelease and
+                prospective.is_postrelease and
+                _specifier_post_base(prospective) == spec
+        ):
+            return False
 
-        if prospective.local is not None:
-            if Version(prospective.base_version) == Version(spec.base_version):
-                return False
+        if prospective.local is not None and _specifier_public_version(prospective) == spec:
+            return False
 
         return True
 
-    def _compare_arbitrary(self, prospective: Version, spec: str) -> bool:
+    def _compare_arbitrary(self, prospective: ta.Union[Version, str], spec: str) -> bool:
         return str(prospective).lower() == str(spec).lower()
 
     def __contains__(self, item: ta.Union[str, Version]) -> bool:
@@ -8671,7 +8795,7 @@ class Specifier(BaseSpecifier):
             iterable: ta.Iterable[UnparsedVersionVar],
             prereleases: ta.Optional[bool] = None,
     ) -> ta.Iterator[UnparsedVersionVar]:
-        prereleases_versions = []
+        prereleases_versions: ta.List[UnparsedVersionVar] = []
         found_non_prereleases = False
 
         include_prereleases = (
@@ -8682,8 +8806,16 @@ class Specifier(BaseSpecifier):
 
         for version in iterable:
             parsed_version = _coerce_version(version)
+            match = False
+            if parsed_version is None:
+                if self.operator == '===' and self._compare_arbitrary(version, self.version):
+                    yield version
+            elif self.operator == '===':
+                match = self._compare_arbitrary(version, self.version)
+            else:
+                match = operator_callable(parsed_version, self.version)
 
-            if operator_callable(parsed_version, self.version):
+            if match and parsed_version is not None:
                 if not parsed_version.is_prerelease or include_prereleases:
                     found_non_prereleases = True
                     yield version
@@ -8746,15 +8878,18 @@ def _pad_version(left: ta.List[str], right: ta.List[str]) -> ta.Tuple[ta.List[st
 class SpecifierSet(BaseSpecifier):
     def __init__(
             self,
-            specifiers: ta.Union[str, ta.Iterable['Specifier']] = '',
+            specifiers: ta.Union[str, ta.Iterable[ta.Union['Specifier', str]]] = '',
             prereleases: ta.Optional[bool] = None,
     ) -> None:
         if isinstance(specifiers, str):
             split_specifiers = [s.strip() for s in specifiers.split(',') if s.strip()]
             self._specs = frozenset(map(Specifier, split_specifiers))
         else:
-            self._specs = frozenset(specifiers)
+            self._specs = frozenset(
+                [s if isinstance(s, Specifier) else Specifier(s) for s in specifiers],
+            )
 
+        self._has_arbitrary = any(s.operator == '===' for s in self._specs)
         self._prereleases = prereleases
 
     @property
@@ -8771,8 +8906,38 @@ class SpecifierSet(BaseSpecifier):
         return None
 
     @prereleases.setter
-    def prereleases(self, value: bool) -> None:
+    def prereleases(self, value: ta.Optional[bool]) -> None:
         self._prereleases = value
+
+    def __getstate__(self) -> ta.Tuple[ta.Tuple[Specifier, ...], ta.Optional[bool]]:
+        return (tuple(sorted(self._specs, key=str)), self._prereleases)
+
+    def __setstate__(self, state: object) -> None:
+        if isinstance(state, tuple) and len(state) == 2:
+            specs, prereleases = state
+            if (
+                    isinstance(specs, (tuple, frozenset)) and
+                    all(isinstance(s, Specifier) for s in specs) and
+                    _specifier_validate_pre(prereleases)
+            ):
+                self._specs = frozenset(specs)
+                self._prereleases = prereleases
+                self._has_arbitrary = any(s.operator == '===' for s in self._specs)
+                return
+        if isinstance(state, dict):
+            specs = state.get('_specs', ())
+            prereleases = state.get('_prereleases')
+            if (
+                    isinstance(specs, (tuple, frozenset)) and
+                    all(isinstance(s, Specifier) for s in specs) and
+                    _specifier_validate_pre(prereleases)
+            ):
+                self._specs = frozenset(specs)
+                self._prereleases = prereleases
+                self._has_arbitrary = any(s.operator == '===' for s in self._specs)
+                return
+
+        raise TypeError(f'Cannot restore SpecifierSet from {state!r}')
 
     def __repr__(self) -> str:
         pre = (
@@ -8797,6 +8962,7 @@ class SpecifierSet(BaseSpecifier):
 
         specifier = SpecifierSet()
         specifier._specs = frozenset(self._specs | other._specs)
+        specifier._has_arbitrary = self._has_arbitrary or other._has_arbitrary
 
         if self._prereleases is None and other._prereleases is not None:
             specifier._prereleases = other._prereleases
@@ -8833,13 +8999,17 @@ class SpecifierSet(BaseSpecifier):
         prereleases: ta.Optional[bool] = None,
         installed: ta.Optional[bool] = None,
     ) -> bool:
-        if not isinstance(item, Version):
-            item = Version(item)
+        version = _coerce_version(item)
 
-        if installed and item.is_prerelease:
+        if version is not None and installed and version.is_prerelease:
             prereleases = True
 
-        return bool(list(self.filter([item], prereleases=prereleases)))
+        if version is None or (self._has_arbitrary and not isinstance(item, Version)):
+            check_item: UnparsedVersion = item
+        else:
+            check_item = version
+
+        return bool(list(self.filter([check_item], prereleases=prereleases)))
 
     def filter(
             self,
@@ -8851,26 +9021,42 @@ class SpecifierSet(BaseSpecifier):
 
         if self._specs:
             for spec in self._specs:
-                iterable = spec.filter(iterable, prereleases=prereleases)
-            return iter(iterable)
+                iterable = spec.filter(
+                    iterable,
+                    prereleases=True if prereleases is None else prereleases,
+                )
+            if prereleases is not None:
+                return iter(iterable)
 
         else:
-            filtered: ta.List[UnparsedVersionVar] = []
-            found_prereleases: ta.List[UnparsedVersionVar] = []
+            if prereleases is True:
+                return iter(iterable)
 
-            for item in iterable:
-                parsed_version = _coerce_version(item)
+            if prereleases is False:
+                def _non_prereleases() -> ta.Iterator[UnparsedVersionVar]:
+                    for item in iterable:
+                        parsed = _coerce_version(item)
+                        if parsed is None or not parsed.is_prerelease:
+                            yield item
 
-                if parsed_version.is_prerelease and not prereleases:
-                    if not filtered:
-                        found_prereleases.append(item)
-                else:
-                    filtered.append(item)
+                return _non_prereleases()
 
-            if not filtered and found_prereleases and prereleases is None:
-                return iter(found_prereleases)
+        filtered_items: ta.List[UnparsedVersionVar] = []
+        found_prereleases: ta.List[UnparsedVersionVar] = []
+        found_final_release = False
 
-            return iter(filtered)
+        for item in iterable:
+            parsed_version = _coerce_version(item)
+            if parsed_version is None:
+                filtered_items.append(item)
+                found_prereleases.append(item)
+            elif parsed_version.is_prerelease:
+                found_prereleases.append(item)
+            else:
+                filtered_items.append(item)
+                found_final_release = True
+
+        return iter(filtered_items if found_final_release else found_prereleases)
 
 
 ########################################
@@ -10556,7 +10742,7 @@ class Interp:
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. This file is dual licensed under the terms of the
 # Apache License, Version 2.0, and the BSD License. See the LICENSE file in the root of this repository for complete
 # details.
-# https://github.com/pypa/packaging/blob/cf2cbe2aec28f87c6228a6fb136c27931c9af407/src/packaging/_parser.py#L65
+# https://github.com/pypa/packaging/blob/1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b/src/packaging/_parser.py
 
 
 ##
@@ -10620,22 +10806,23 @@ REQUIRES_DEFAULT_RULES: ta.Dict[str, ta.Union[str, ta.Pattern[str]]] = {
                 |platform[._](version|machine|python_implementation)
                 |python_implementation
                 |implementation_(name|version)
-                |extra
+                |extras?
+                |dependency_groups
             )\b
         """,
         re.VERBOSE,
     ),
     'SPECIFIER': re.compile(
-        Specifier._operator_regex_str + Specifier._version_regex_str,  # noqa
+        Specifier._operator_regex_str + Specifier._version_regex_str.replace(r'[^\s;)]+', r'[^\s;,)]+'),  # noqa
         re.VERBOSE | re.IGNORECASE,
     ),
     'AT': r'\@',
-    'URL': r'[^ \t]+',
+    'URL': r'\S+',
     'IDENTIFIER': r'\b[a-zA-Z0-9][a-zA-Z0-9._-]*\b',
     'VERSION_PREFIX_TRAIL': r'\.\*',
     'VERSION_LOCAL_LABEL_TRAIL': r'\+[a-z0-9]+(?:[-_\.][a-z0-9]+)*',
     'WS': r'[ \t]+',
-    'END': r'$',
+    'END': r'\Z',
 }
 
 
@@ -10746,7 +10933,12 @@ class RequirementVariable(RequirementNode):
 @dc.dataclass(frozen=True)
 class RequirementValue(RequirementNode):
     def serialize(self) -> str:
-        return f'"{self}"'
+        value = str(self)
+        if '"' not in value:
+            return f'"{value}"'
+        if "'" not in value:
+            return f"'{value}'"
+        raise ValueError('Cannot serialize marker value containing both quote characters')
 
 
 @dc.dataclass(frozen=True)
@@ -10814,7 +11006,9 @@ def _parse_requirement_details(
             return (url, specifier, marker)
 
         marker = _parse_requirement_marker(
-            tokenizer, span_start=url_start, after='URL and whitespace',
+            tokenizer,
+            span_start=url_start,
+            expected='semicolon (after URL and whitespace)',
         )
     else:
         specifier_start = tokenizer.position
@@ -10827,10 +11021,10 @@ def _parse_requirement_details(
         marker = _parse_requirement_marker(
             tokenizer,
             span_start=specifier_start,
-            after=(
-                'version specifier'
+            expected=(
+                'comma (within version specifier), semicolon (after version specifier)'
                 if specifier
-                else 'name and no valid version specifier'
+                else 'semicolon (after name with no version specifier)'
             ),
         )
 
@@ -10838,11 +11032,11 @@ def _parse_requirement_details(
 
 
 def _parse_requirement_marker(
-    tokenizer: RequirementTokenizer, *, span_start: int, after: str,
+    tokenizer: RequirementTokenizer, *, span_start: int, expected: str,
 ) -> RequirementMarkerList:
     if not tokenizer.check('SEMICOLON'):
         tokenizer.raise_syntax_error(
-            f'Expected end or semicolon (after {after})',
+            f'Expected {expected} or end',
             span_start=span_start,
         )
     tokenizer.read()
@@ -10910,10 +11104,16 @@ def _parse_requirement_version_many(tokenizer: RequirementTokenizer) -> str:
     parsed_specifiers = ''
     while tokenizer.check('SPECIFIER'):
         span_start = tokenizer.position
-        parsed_specifiers += tokenizer.read().text
+        specifier = tokenizer.read().text
+        parsed_specifiers += specifier
         if tokenizer.check('VERSION_PREFIX_TRAIL', peek=True):
+            message = '.* suffix can only be used with `==` or `!=` operators'
+            if specifier.startswith('!=') or (
+                specifier.startswith('==') and not specifier.startswith('===')
+            ):
+                message = '.* suffix cannot be used with pre-release, post-release, dev or local versions'
             tokenizer.raise_syntax_error(
-                '.* suffix can only be used with `==` or `!=` operators',
+                message,
                 span_start=span_start,
                 span_end=tokenizer.position + 1,
             )
@@ -10932,6 +11132,9 @@ def _parse_requirement_version_many(tokenizer: RequirementTokenizer) -> str:
     return parsed_specifiers
 
 
+_REQUIREMENT_MAX_MARKER_NESTING = 200
+
+
 def parse_requirement_marker(source: str) -> RequirementMarkerList:
     return _parse_requirement_full_marker(RequirementTokenizer(source, rules=REQUIRES_DEFAULT_RULES))
 
@@ -10942,25 +11145,29 @@ def _parse_requirement_full_marker(tokenizer: RequirementTokenizer) -> Requireme
     return retval
 
 
-def _parse_requirement_marker_(tokenizer: RequirementTokenizer) -> RequirementMarkerList:
-    expression = [_parse_requirement_marker_atom(tokenizer)]
+def _parse_requirement_marker_(tokenizer: RequirementTokenizer, depth: int = 0) -> RequirementMarkerList:
+    expression = [_parse_requirement_marker_atom(tokenizer, depth)]
     while tokenizer.check('BOOLOP'):
         token = tokenizer.read()
-        expr_right = _parse_requirement_marker_atom(tokenizer)
+        expr_right = _parse_requirement_marker_atom(tokenizer, depth)
         expression.extend((token.text, expr_right))
     return expression
 
 
-def _parse_requirement_marker_atom(tokenizer: RequirementTokenizer) -> RequirementMarkerAtom:
+def _parse_requirement_marker_atom(tokenizer: RequirementTokenizer, depth: int = 0) -> RequirementMarkerAtom:
     tokenizer.consume('WS')
     if tokenizer.check('LEFT_PARENTHESIS', peek=True):
+        if depth >= _REQUIREMENT_MAX_MARKER_NESTING:
+            tokenizer.raise_syntax_error(
+                f'Marker expression is nested more than {_REQUIREMENT_MAX_MARKER_NESTING} levels deep',
+            )
         with tokenizer.enclosing_tokens(
             'LEFT_PARENTHESIS',
             'RIGHT_PARENTHESIS',
             around='marker expression',
         ):
             tokenizer.consume('WS')
-            marker: RequirementMarkerAtom = _parse_requirement_marker_(tokenizer)
+            marker: RequirementMarkerAtom = _parse_requirement_marker_(tokenizer, depth + 1)
             tokenizer.consume('WS')
     else:
         marker = _parse_requirement_marker_item(tokenizer)
@@ -10983,7 +11190,15 @@ def _parse_requirement_marker_var(tokenizer: RequirementTokenizer) -> Requiremen
     if tokenizer.check('VARIABLE'):
         return process_requirement_env_var(tokenizer.read().text.replace('.', '_'))
     elif tokenizer.check('QUOTED_STRING'):
-        return process_requirement_python_str(tokenizer.read().text)
+        token = tokenizer.read()
+        try:
+            return process_requirement_python_str(token.text)
+        except (SyntaxError, ValueError) as exc:
+            raise RequirementParserSyntaxError(
+                'Invalid quoted string',
+                source=tokenizer.source,
+                span=(token.position, token.position + len(token.text)),
+            ) from exc
     else:
         tokenizer.raise_syntax_error(message='Expected a marker variable or quoted string')
         raise RuntimeError  # noqa
@@ -10997,6 +11212,10 @@ def process_requirement_env_var(env_var: str) -> RequirementVariable:
 
 
 def process_requirement_python_str(python_str: str) -> RequirementValue:
+    if '\\' in python_str:
+        raise ValueError('Backslashes are not allowed in marker values')
+    if python_str.isprintable():
+        return RequirementValue(python_str[1:-1])
     value = ast.literal_eval(python_str)
     return RequirementValue(str(value))
 
@@ -11025,17 +11244,25 @@ def _parse_requirement_marker_op(tokenizer: RequirementTokenizer) -> Requirement
 def _normalize_requirement_marker_extras(
         result: ta.Union[RequirementMarkerList, RequirementMarkerAtom, str],
 ) -> ta.Union[RequirementMarkerList, RequirementMarkerAtom, str]:
+    if isinstance(result, list):
+        return [_normalize_requirement_marker_extras(r) for r in result]
     if not isinstance(result, tuple):
         return result
 
     lhs, op, rhs = result
-    if isinstance(lhs, RequirementVariable) and lhs.value == 'extra':
+    if isinstance(lhs, RequirementVariable) and lhs.value == 'extra' and isinstance(rhs, RequirementValue):
         normalized_extra = canonicalize_name(rhs.value)
         rhs = RequirementValue(normalized_extra)
-    elif isinstance(rhs, RequirementVariable) and rhs.value == 'extra':
+    elif isinstance(rhs, RequirementVariable) and rhs.value == 'extra' and isinstance(lhs, RequirementValue):
         normalized_extra = canonicalize_name(lhs.value)
         lhs = RequirementValue(normalized_extra)
-    return lhs, op, rhs
+    elif (
+            isinstance(rhs, RequirementVariable) and
+            rhs.value in RequirementEvaluation.MARKERS_ALLOWING_SET and
+            isinstance(lhs, RequirementValue)
+    ):
+        lhs = RequirementValue(canonicalize_name(lhs.value))
+    return RequirementMarkerItem(lhs, op, rhs)
 
 
 def _normalize_requirement_marker_extra_values(results: RequirementMarkerList) -> RequirementMarkerList:
@@ -11053,7 +11280,7 @@ def _format_requirement_marker(
             len(marker) == 1 and
             isinstance(marker[0], (list, tuple))
     ):
-        return _format_requirement_marker(marker[0])
+        return _format_requirement_marker(marker[0], first=first)
 
     if isinstance(marker, list):
         inner = (_format_requirement_marker(m, first=False) for m in marker)
@@ -11065,6 +11292,22 @@ def _format_requirement_marker(
         return ' '.join([m.serialize() for m in marker])
     else:
         return marker  # type: ignore[return-value]
+
+
+def _splice_requirement_marker_operand(markers: RequirementMarkerList, op: str) -> RequirementMarkerList:
+    while len(markers) == 1 and isinstance(markers[0], list):
+        markers = markers[0]
+    if all(markers[i] == op for i in range(1, len(markers), 2)):
+        return markers
+    return [markers]
+
+
+def _join_requirement_markers(
+        lhs: RequirementMarkerList,
+        op: str,
+        rhs: RequirementMarkerList,
+) -> RequirementMarkerList:
+    return [*_splice_requirement_marker_operand(lhs, op), op, *_splice_requirement_marker_operand(rhs, op)]
 
 
 class InvalidRequirementMarkerError(ValueError):
@@ -11114,12 +11357,12 @@ class RequirementMarker:
     def __and__(self, other: 'RequirementMarker') -> 'RequirementMarker':
         if not isinstance(other, RequirementMarker):
             return NotImplemented
-        return self._from_markers([self._markers, 'and', other._markers])
+        return self._from_markers(_join_requirement_markers(self._markers, 'and', other._markers))
 
     def __or__(self, other: 'RequirementMarker') -> 'RequirementMarker':
         if not isinstance(other, RequirementMarker):
             return NotImplemented
-        return self._from_markers([self._markers, 'or', other._markers])
+        return self._from_markers(_join_requirement_markers(self._markers, 'or', other._markers))
 
     def evaluate(
             self,
@@ -11162,7 +11405,10 @@ class Requirement:
         self.name: str = parsed.name
         self.url: ta.Optional[str] = parsed.url or None
         self.extras: ta.Set[str] = set(parsed.extras or [])
-        self.specifier: SpecifierSet = SpecifierSet(parsed.specifier)
+        try:
+            self.specifier: SpecifierSet = SpecifierSet(parsed.specifier)
+        except InvalidSpecifierError as e:
+            raise InvalidRequirementError(str(e)) from e
         self.marker: ta.Optional[RequirementMarker] = None
         if parsed.marker is not None:
             self.marker = RequirementMarker.__new__(RequirementMarker)
@@ -11186,14 +11432,49 @@ class Requirement:
         if self.marker:
             yield f'; {self.marker}'
 
-    def __getstate__(self) -> str:
-        return str(self)
+    def __getstate__(self) -> ta.Tuple[str, ta.Optional[bool], ta.Tuple[ta.Optional[bool], ...]]:
+        specs = sorted(self.specifier, key=str)
+        return (
+            str(self),
+            self.specifier._prereleases,  # noqa: SLF001
+            tuple(s._prereleases for s in specs),  # noqa: SLF001
+        )
 
     def __setstate__(self, state: object) -> None:
+        inner: object = None
+        prereleases: ta.Optional[bool] = None
+        if isinstance(state, str):
+            requirement_string = state
+        elif (
+                isinstance(state, tuple) and
+                len(state) in (2, 3) and
+                isinstance(state[0], str) and
+                (state[1] is None or isinstance(state[1], bool))
+        ):
+            requirement_string, prereleases = state[:2]
+            if len(state) == 3:
+                inner = state[2]
+        elif isinstance(state, dict):
+            self.__dict__.update(state)
+            return
+        else:
+            raise TypeError(f'Cannot restore Requirement from {state!r}')
+
         try:
-            tmp = Requirement(check.isinstance(state, str))
+            tmp = Requirement(requirement_string)
         except InvalidRequirementError as exc:
             raise TypeError(f'Cannot restore Requirement from {state!r}') from exc
+        if inner is not None:
+            specs = sorted(tmp.specifier, key=str)
+            if (
+                    not isinstance(inner, tuple) or
+                    len(inner) != len(specs) or
+                    not all(p is None or isinstance(p, bool) for p in inner)
+            ):
+                raise TypeError(f'Cannot restore Requirement from {state!r}')
+            for spec, spec_prereleases in zip(specs, inner):
+                spec._prereleases = spec_prereleases  # noqa: SLF001
+        tmp.specifier._prereleases = prereleases  # noqa: SLF001
         self.name = tmp.name
         self.url = tmp.url
         self.extras = tmp.extras
@@ -11207,15 +11488,23 @@ class Requirement:
         return f'<{self.__class__.__name__}({str(self)!r})>'
 
     def __hash__(self) -> int:
-        return hash(tuple(self._iter_parts(canonicalize_name(self.name))))
+        return hash((
+            canonicalize_name(self.name),
+            frozenset(canonicalize_name(e) for e in self.extras),
+            self.specifier,
+            self.url,
+            self.marker,
+        ))
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Requirement):
             return NotImplemented
 
+        self_extras = frozenset(canonicalize_name(e) for e in self.extras)
+        other_extras = frozenset(canonicalize_name(e) for e in other.extras)
         return (
             canonicalize_name(self.name) == canonicalize_name(other.name) and
-            self.extras == other.extras and
+            self_extras == other_extras and
             self.specifier == other.specifier and
             self.url == other.url and
             self.marker == other.marker
@@ -11226,6 +11515,10 @@ class Requirement:
 
 
 class UndefinedRequirementComparisonError(Exception):
+    pass
+
+
+class UndefinedRequirementEnvironmentNameError(KeyError):
     pass
 
 
@@ -11316,7 +11609,7 @@ class RequirementEvaluation:
             else:
                 return spec.contains(lhs, prereleases=True)
 
-        oper: RequirementEvaluationOperator | None = cls._OPERATORS.get(op_str)
+        oper: ta.Optional[RequirementEvaluationOperator] = cls._OPERATORS.get(op_str)
         if oper is None:
             raise UndefinedRequirementComparisonError(f'Undefined {op!r} on {lhs!r} and {rhs!r}.')
 
@@ -11337,12 +11630,22 @@ class RequirementEvaluation:
         if key == 'extra':
             return (lhs, check.isinstance(rhs, str))
         if key in cls.MARKERS_ALLOWING_SET:
-            if isinstance(rhs, str):  # pragma: no cover
-                return (canonicalize_name(lhs), canonicalize_name(rhs))
-            else:
-                return (canonicalize_name(lhs), {canonicalize_name(v) for v in rhs})
+            if isinstance(rhs, str):
+                raise UndefinedRequirementComparisonError(f'Marker {key!r} must be a set, not {rhs!r}.')
+            return (canonicalize_name(lhs), {canonicalize_name(v) for v in rhs})
         # other environment markers don't have such standards
         return lhs, rhs
+
+    @classmethod
+    def _lookup_environment(
+            cls,
+            environment: ta.Mapping[str, ta.Union[str, ta.AbstractSet[str]]],
+            key: str,
+    ) -> ta.Union[str, ta.AbstractSet[str]]:
+        try:
+            return environment[key]
+        except KeyError:
+            raise UndefinedRequirementEnvironmentNameError(key) from None
 
     @classmethod
     def evaluate_markers(
@@ -11359,14 +11662,19 @@ class RequirementEvaluation:
 
                 if isinstance(lhs, RequirementVariable):
                     environment_key = lhs.value
-                    lhs_value = environment[environment_key]
-                    rhs_value = rhs.value
+                    lhs_value = cls._lookup_environment(environment, environment_key)
+                    rhs_value: ta.Union[str, ta.AbstractSet[str]] = rhs.value
                 else:
                     lhs_value = lhs.value
                     environment_key = rhs.value
-                    rhs_value = environment[environment_key]
+                    rhs_value = cls._lookup_environment(environment, environment_key)
 
-                lhs_value = check.isinstance(lhs_value, str)
+                if not isinstance(lhs_value, str):
+                    raise UndefinedRequirementComparisonError(
+                        f'Set-valued marker {environment_key!r} can only be used with the membership form '
+                        f'(e.g. "<name>" in {environment_key}); it cannot appear on the left-hand side of '
+                        f'{op.serialize()!r}.',
+                    )
                 lhs_value, rhs_value = cls._normalize(lhs_value, rhs_value, key=environment_key)
                 groups[-1].append(cls._eval_op(lhs_value, op, rhs_value, key=environment_key))
             elif marker == 'or':
