@@ -8,8 +8,10 @@ import subprocess
 import sys
 import textwrap
 import threading
+import traceback
 import types
 import typing as ta
+import warnings
 
 import pytest
 
@@ -327,3 +329,15 @@ def test_expression_model_roundtrip():
     e = rt.eval("'(foo bar)")
     assert e == Expression([Symbol('foo'), Symbol('bar')])
     assert rt.eval(e, globals={'foo': lambda x: x * 2, 'bar': 21}) == 42
+
+
+def test_new_module_traceback_no_spec_warning():
+    rt = HyRuntime()
+    mod = rt.new_module('isolated_mod')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        with pytest.raises(ZeroDivisionError) as exc_info:
+            rt.eval('(/ 1 0)', mod, filename='nonexistent_hy_file.hy')
+        tb = traceback.format_tb(exc_info.tb)
+    assert any('nonexistent_hy_file.hy' in line for line in tb)
+    assert not caught

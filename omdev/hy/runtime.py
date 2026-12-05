@@ -488,6 +488,10 @@ class HyRuntime:
         """
 
         module = types.ModuleType(name)
+        # Isolated runtime modules have no importlib spec or loader; drop the `None` placeholders initialized by
+        # `ModuleType` so Python 3.15's `linecache._bless_my_loader` doesn't warn about a missing `__spec__.loader`.
+        module.__dict__.pop('__spec__', None)
+        module.__dict__.pop('__loader__', None)
 
         if filename is not None:
             module.__file__ = filename
