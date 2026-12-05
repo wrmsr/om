@@ -91,7 +91,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '28ba838c7264bf60077805712865aa70a320272c'
+__om_amalg_sha1__ = '54145262e4ed2dac5ad90d81c0730241f4803962'
 
 
 def __om_amalg__():  # noqa
@@ -186,7 +186,7 @@ def __om_amalg__():  # noqa
             dict(sha1='ce67eead8f86eb09dd8f5fd6056ea126401fd60d', mod='omdev.dataserver.targets', path='../dataserver/targets.py'),  # noqa
             dict(sha1='2509b4754bd1eb14e310e28da15a6fc35d4ad869', mod='omdev.specs.oci.data', path='../specs/oci/data.py'),  # noqa
             dict(sha1='8fe374dd6959417d8908430901ff07f4175d3e84', mod='omdev.specs.oci.repositories', path='../specs/oci/repositories.py'),  # noqa
-            dict(sha1='f5e2ff475497de3f5b2f8b4392eeabe7074f7a75', mod='omdev.specs.oci.tars', path='../specs/oci/tars.py'),  # noqa
+            dict(sha1='b5647cb3f783526fc19335fdb68c6b5110421b74', mod='omdev.specs.oci.tars', path='../specs/oci/tars.py'),  # noqa
             dict(sha1='e06a0e8a88ef896e4194e4f053dc7e2e14bbe631', mod='omcore.formats.yaml.goyaml.ast', path='../../omcore/formats/yaml/goyaml/ast.py'),  # noqa
             dict(sha1='58956f9159780d5532d2d61fb6f11c8ac946003d', mod='omcore.formats.yaml.goyaml.scanning', path='../../omcore/formats/yaml/goyaml/scanning.py'),  # noqa
             dict(sha1='dea84909a01d0b532ec2c7173f13f9674dc486bd', mod='omcore.http.pipelines.objects', path='../../omcore/http/pipelines/objects.py'),  # noqa
@@ -17721,7 +17721,7 @@ class OciDataTarWriter(ExitStacked):
                     level=self._zstd_level,
                 )
                 self._cf = self._enter_context(zc.stream_writer(
-                    self._cw,  # type: ignore
+                    self._cw,
                     closefd=False,
                 ))
 

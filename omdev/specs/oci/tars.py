@@ -102,7 +102,7 @@ class OciDataTarWriter(ExitStacked):
                     level=self._zstd_level,
                 )
                 self._cf = self._enter_context(zc.stream_writer(
-                    self._cw,  # type: ignore
+                    self._cw,
                     closefd=False,
                 ))
 

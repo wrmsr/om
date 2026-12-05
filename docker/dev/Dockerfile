@@ -1,4 +1,4 @@
-FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 
 ## locale
@@ -313,7 +313,7 @@ RUN \
   --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
   --mount=target=/var/cache/apt,type=cache,sharing=locked \
 ( \
-export LLVM_VERSIONS='21 22' ;\
+export LLVM_VERSIONS='21 22 23' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
@@ -364,7 +364,7 @@ RUN \
   --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
   --mount=target=/var/cache/apt,type=cache,sharing=locked \
 ( \
-export CUDA_VERSION='13.4' ;\
+export CUDA_VERSION='13.5' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
