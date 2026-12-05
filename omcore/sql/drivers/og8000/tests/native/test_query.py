@@ -200,18 +200,67 @@ def test_sql_prepared_statement(con):
     con.run('EXECUTE gen_series')
 
 
-def test_to_statement():
-    new_query, _ = to_statement(
-        'SELECT sum(x)::decimal(5, 2) :f_2, :f1 FROM t WHERE a=:f_2',
-    )
-    expected = 'SELECT sum(x)::decimal(5, 2) $1, $2 FROM t WHERE a=$1'
-    assert new_query == expected
-
-
-def test_to_statement_quotes():
-    new_query, _ = to_statement("SELECT $$'$$ = :v")
-    expected = "SELECT $$'$$ = $1"
-    assert new_query == expected
+@pytest.mark.parametrize(
+    ('query', 'expected_statement'),
+    [
+        (
+            'SELECT sum(x)::decimal(5, 2) :f_2, :f1 FROM t WHERE a=:f_2',
+            'SELECT sum(x)::decimal(5, 2) $1, $2 FROM t WHERE a=$1',
+        ),
+        (
+            "SELECT $$'$$ = :v",
+            "SELECT $$'$$ = $1",
+        ),
+        # lowercase e'...' must be treated as an escape string, so \' doesn't end it
+        (r"SELECT e'\'' AS a, :p", r"SELECT e'\'' AS a, $1"),
+        # uppercase E
+        (r"SELECT E'\'' AS a, :p", r"SELECT E'\'' AS a, $1"),
+        # escaped backslash followed by the closing quote must leave string state
+        (r"SELECT E'\\', :p", r"SELECT E'\\', $1"),
+        (r"SELECT e'\\', :p", r"SELECT e'\\', $1"),
+        # multiple placeholders after the string must all be converted
+        (r"SELECT E'\\' || :a || :b", r"SELECT E'\\' || $1 || $2"),
+        # placeholder-like text inside the E-string must be left alone
+        (r"SELECT e'\\ :notparam', :p", r"SELECT e'\\ :notparam', $1"),
+        # :name inside a block comment must be left alone
+        ('SELECT /* why :x */ :a, :b', 'SELECT /* why :x */ $1, $2'),
+        # comment at the start, several :names inside it
+        ('/* :x :y */ SELECT :a', '/* :x :y */ SELECT $1'),
+        # placeholder after the comment is still converted
+        ('SELECT 1 /* why :x */ WHERE a = :a', 'SELECT 1 /* why :x */ WHERE a = $1'),
+        # original report: ? in a comment is inert under named style
+        ('SELECT /* why? */ :a, :b', 'SELECT /* why? */ $1, $2'),
+        # PostgreSQL block comments nest
+        ('SELECT /* a /* :x */ :y */ :a', 'SELECT /* a /* :x */ :y */ $1'),
+        # :x inside a tagged dollar quote must be left alone
+        ('SELECT $f$ :x $f$, :a', 'SELECT $f$ :x $f$, $1'),
+        # several :names inside the quote
+        ('SELECT $f$ :x :y $f$ || :a', 'SELECT $f$ :x :y $f$ || $1'),
+        # placeholder after the quote is still converted
+        (
+            'SELECT $body$ :x $body$ WHERE a = :a',
+            'SELECT $body$ :x $body$ WHERE a = $1',
+        ),
+        # a different tag inside must not close the quote
+        ('SELECT $f$ $g$ :x $g$ $f$, :a', 'SELECT $f$ $g$ :x $g$ $f$, $1'),
+        # a bare $$ inside a tagged quote must not close it
+        ('SELECT $f$ $$ :x $$ $f$, :a', 'SELECT $f$ $$ :x $$ $f$, $1'),
+        # single quotes inside the quote must not change state
+        ("SELECT $f$ it's :x $f$, :a", "SELECT $f$ it's :x $f$, $1"),
+        # tags are case-sensitive: $F$ does not close $f$
+        ('SELECT $f$ $F$ :x $f$, :a', 'SELECT $f$ $F$ :x $f$, $1'),
+        ("SELECT ':x', :a", "SELECT ':x', $1"),
+        ('SELECT -- :x\n :a', 'SELECT -- :x\n $1'),
+        ('SELECT 1::int, :a', 'SELECT 1::int, $1'),
+        # Ending with :
+        ('SELECT 1:', 'SELECT 1:'),
+        ('SELECT 1$', 'SELECT 1$'),
+        ('SELECT a[1:2]', 'SELECT a[1:2]'),
+    ],
+)
+def test_to_statement(query, expected_statement):
+    statement, _ = to_statement(query)
+    assert statement == expected_statement
 
 
 def test_not_parsed_if_no_params(mocker, con):
@@ -227,8 +276,3 @@ def test_max_parameters(con):
         f"SELECT 1 WHERE 1 IN ({','.join([f':param_{i}' for i in range(size)])})",
         **kwargs,
     )
-
-
-def test_pg_placeholder_style(con):
-    rows = con.run('SELECT $1', title='A Time Of Hope')
-    assert rows[0] == ['A Time Of Hope']

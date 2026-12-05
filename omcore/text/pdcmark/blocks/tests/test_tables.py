@@ -44,3 +44,33 @@ def test_indented_delimiter_row_does_not_promote_table():
 def test_indented_body_rows_still_continue_table():
     out = _html('| a | b |\n|---|---|\n      | 1 | 2 |\n')
     assert '<td>1</td>' in out
+
+
+def test_single_column_delimiter_requires_pipe():
+    # Upstream specs/table.txt line 1209 (issue #1190): single-column tables require a pipe in the delimiter row.
+    assert _html('|a|\n-\n|a|\n') == '<h2>|a|</h2>\n<p>|a|</p>\n'
+    for delim in (':-', '-:', ':-:'):
+        assert _html(f'|b|\n{delim}\n|b|\n') == f'<p>|b|\n{delim}\n|b|</p>\n'
+
+    for delim, attr in [
+        ('|-', ''),
+        ('-|', ''),
+        ('|-|', ''),
+        ('|:-', ' style="text-align: left"'),
+        (':-|', ' style="text-align: left"'),
+        ('|:-|', ' style="text-align: left"'),
+        ('|-:', ' style="text-align: right"'),
+        ('-:|', ' style="text-align: right"'),
+        ('|-:|', ' style="text-align: right"'),
+        ('|:-:', ' style="text-align: center"'),
+        (':-:|', ' style="text-align: center"'),
+        ('|:-:|', ' style="text-align: center"'),
+    ]:
+        out = _html(f'|x|\n{delim}\n|x|\n')
+        assert f'<th{attr}>x</th>' in out
+        assert f'<td{attr}>x</td>' in out
+
+
+def test_trailing_double_pipe_delimiter_does_not_promote_table():
+    assert _html('|a|\n|-||\n') == '<p>|a|\n|-||</p>\n'
+    assert _html('a|b\n-|-||\n') == '<p>a|b\n-|-||</p>\n'

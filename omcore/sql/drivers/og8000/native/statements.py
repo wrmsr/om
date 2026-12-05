@@ -21,7 +21,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
 # Original Author: Mathieu Fenniak
-"""The query-text side of the native API: converting `:name` / `$n` placeholder queries into what the server wants."""
+"""The query-text side of the native API: converting `:name` placeholder queries into what the server wants."""
 import collections
 import enum
 import typing as ta
@@ -40,12 +40,14 @@ class State(enum.Enum):
     IN_PN = enum.auto()  # inside parameter name eg. :name
     IN_CO = enum.auto()  # inside inline comment eg. --
     IN_DQ = enum.auto()  # inside dollar-quoted string eg. $$...$$
-    IN_DP = enum.auto()  # inside dollar parameter eg. $1
+    IN_BQ = enum.auto()  # inside block quote eg. /* ... */
 
 
 def to_statement(query: str) -> tuple[str, ta.Callable[[ta.Mapping[str, ta.Any]], tuple[ta.Any, ...]]]:
     in_quote_escape = False
-    placeholders: list[str | int] = []
+    tag: str | None = None
+    nesting_level: list[str | None] = []
+    placeholders: list[str] = []
     output_query: list[str] = []
     state = State.OUT
     prev_c: str | None = None
@@ -58,7 +60,7 @@ def to_statement(query: str) -> tuple[str, ta.Callable[[ta.Mapping[str, ta.Any]]
         if state == State.OUT:
             if c == "'":
                 output_query.append(c)
-                if prev_c == 'E':
+                if prev_c is not None and prev_c in 'Ee':
                     state = State.IN_ES
                 else:
                     state = State.IN_SQ
@@ -72,18 +74,22 @@ def to_statement(query: str) -> tuple[str, ta.Callable[[ta.Mapping[str, ta.Any]]
                 if prev_c == '-':
                     state = State.IN_CO
 
+            elif c == '*':
+                output_query.append(c)
+                if prev_c == '/':
+                    state = State.IN_BQ
+                    nesting_level = [None]
+
             elif c == '$':
                 output_query.append(c)
-                if prev_c == '$':
-                    state = State.IN_DQ
-                elif next_c and next_c.isdigit():
-                    state = State.IN_DP
-                    placeholders.append('')
+                state = State.IN_DQ
+                nesting_level = []
+                tag = ''
 
             elif (
                     c == ':' and
-                    next_c and
-                    next_c not in ':=' and
+                    next_c is not None and
+                    next_c.isidentifier() and
                     prev_c != ':'
             ):
                 state = State.IN_PN
@@ -108,13 +114,18 @@ def to_statement(query: str) -> tuple[str, ta.Callable[[ta.Mapping[str, ta.Any]]
             output_query.append(c)
 
         elif state == State.IN_ES:
-            if c == "'" and prev_c != '\\':
-                # check for escaped single-quote
-                state = State.OUT
+            if in_quote_escape:
+                in_quote_escape = False
+            else:
+                if c == '\\':
+                    in_quote_escape = True
+
+                if c == "'":
+                    state = State.OUT
             output_query.append(c)
 
         elif state == State.IN_PN:
-            placeholders[-1] += c  # type: ignore[operator]
+            placeholders[-1] += c
             if next_c is None or (not next_c.isalnum() and next_c != '_'):
                 state = State.OUT
                 try:
@@ -124,27 +135,37 @@ def to_statement(query: str) -> tuple[str, ta.Callable[[ta.Mapping[str, ta.Any]]
                 except ValueError:
                     output_query.append(f'${len(placeholders)}')
 
-        elif state == State.IN_DP:
-            placeholders[-1] += c  # type: ignore[operator]
-            output_query.append(c)
-            if next_c is None or not next_c.isdigit():
-                try:
-                    placeholders[-1] = int(placeholders[-1]) - 1
-                except ValueError:
-                    raise InterfaceError(
-                        f"Expected an integer for the $ placeholder but found '{placeholders[-1]}'",
-                    ) from None
-                state = State.OUT
-
         elif state == State.IN_CO:
             output_query.append(c)
             if c == '\n':
                 state = State.OUT
 
         elif state == State.IN_DQ:
+            if c == '$':
+                if tag is None:
+                    tag = ''
+                else:
+                    if tag in nesting_level:
+                        idx = nesting_level.index(tag)
+                        nesting_level = nesting_level[:idx]
+                        if len(nesting_level) == 0:
+                            state = State.OUT
+                    else:
+                        nesting_level.append(tag)
+                    tag = None
+            else:
+                if tag is not None:
+                    tag += c
             output_query.append(c)
-            if c == '$' and prev_c == '$':
-                state = State.OUT
+
+        elif state == State.IN_BQ:
+            output_query.append(c)
+            if c == '/' and prev_c == '*':
+                nesting_level.pop()
+                if len(nesting_level) == 0:
+                    state = State.OUT
+            elif c == '*' and prev_c == '/':
+                nesting_level.append(None)
 
         prev_c = c
 
@@ -156,18 +177,14 @@ def to_statement(query: str) -> tuple[str, ta.Callable[[ta.Mapping[str, ta.Any]]
             )
 
     def make_vals(args: ta.Mapping[str, ta.Any]) -> tuple[ta.Any, ...]:
-        arg_list = [v for _, v in args.items()]
         vals: list[ta.Any] = []
         for p in placeholders:
-            if isinstance(p, int):
-                vals.append(arg_list[p])
-            else:
-                try:
-                    vals.append(args[p])
-                except KeyError:
-                    raise InterfaceError(
-                        f"There's a placeholder '{p}' in the query, but no matching keyword argument.",
-                    ) from None
+            try:
+                vals.append(args[p])
+            except KeyError:
+                raise InterfaceError(
+                    f"There's a placeholder '{p}' in the query, but no matching keyword argument.",
+                ) from None
         return tuple(vals)
 
     return ''.join(output_query), make_vals

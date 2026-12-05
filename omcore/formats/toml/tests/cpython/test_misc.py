@@ -117,3 +117,16 @@ class TestMiscellaneous(unittest.TestCase):
             ):
                 recursive_table_toml = nest_count * 'key = {' + nest_count * '}'
                 parser.toml_loads(recursive_table_toml)
+
+    def test_key_recursion_limit(self):
+        nest_count = parser.TomlParser.MAX_KEY_PARTS - 2
+        nested_key_toml = 'a.' * nest_count + 'a = 1'
+        parser.toml_loads(nested_key_toml)
+
+        nest_count = parser.TomlParser.MAX_KEY_PARTS + 2
+        nested_key_toml = 'a.' * nest_count + 'a = 1'
+        with self.assertRaisesRegex(
+            RecursionError,
+            r'TOML key has more than the allowed [0-9]+ parts',
+        ):
+            parser.toml_loads(nested_key_toml)

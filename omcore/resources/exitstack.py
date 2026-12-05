@@ -34,6 +34,7 @@
 # 8. By copying, installing or otherwise using Python, Licensee agrees to be bound by the terms and conditions of this
 # License Agreement.
 import contextlib
+import inspect
 import sys
 import threading
 import types
@@ -45,6 +46,31 @@ from .. import lang
 
 
 T = ta.TypeVar('T')
+
+
+##
+
+
+_SENTINEL = object()
+
+
+def _descriptor_get(descriptor: ta.Any, obj: ta.Any) -> ta.Any:
+    if inspect.isclass(descriptor):
+        return descriptor
+    get: ta.Any = getattr(type(descriptor), '__get__', _SENTINEL)
+    if get is _SENTINEL:
+        return descriptor
+    return get(descriptor, obj, type(obj))
+
+
+def _lookup_special(obj: ta.Any, name: str, default: ta.Any) -> ta.Any:
+    # Follow the standard lookup behaviour for special methods.
+    cls = type(obj)
+    try:
+        descr = inspect.getattr_static(cls, name)
+    except AttributeError:
+        return default
+    return _descriptor_get(descr, obj)
 
 
 ##
@@ -135,20 +161,23 @@ class BaseKeyedExitStack:
             *,
             key: ta.Any | None = None,
     ) -> T:
-        # We look up the special methods on the type to match the with statement.
-        cls = type(cm)
-        try:
-            _enter = cls.__enter__
-            _exit = cls.__exit__
-        except AttributeError:
+        _enter = _lookup_special(cm, '__enter__', _SENTINEL)
+        if _enter is _SENTINEL:
+            cls = type(cm)
             raise TypeError(
                 f"'{cls.__module__}.{cls.__qualname__}' object does not support the context manager protocol",
-            ) from None
+            )
+        _exit = _lookup_special(cm, '__exit__', _SENTINEL)
+        if _exit is _SENTINEL:
+            cls = type(cm)
+            raise TypeError(
+                f"'{cls.__module__}.{cls.__qualname__}' object does not support the context manager protocol",
+            )
 
-        result = _enter(cm)
+        result = _enter()
 
         self._push_callback(
-            types.MethodType(_exit, cm),
+            _exit,
             key=key,
         )
 
@@ -257,21 +286,25 @@ class AsyncKeyedExitStack(BaseKeyedExitStack, contextlib.AbstractAsyncContextMan
             *,
             key: ta.Any | None = None,
     ) -> T:
-        # We look up the special methods on the type to match the with statement.
-        cls = type(cm)
-        try:
-            _enter = cls.__aenter__
-            _exit = cls.__aexit__
-        except AttributeError:
+        _enter = _lookup_special(cm, '__aenter__', _SENTINEL)
+        if _enter is _SENTINEL:
+            cls = type(cm)
             raise TypeError(
                 f"'{cls.__module__}.{cls.__qualname__}' object does not support the asynchronous context manager "
                 f"protocol",
-            ) from None
+            )
+        _exit = _lookup_special(cm, '__aexit__', _SENTINEL)
+        if _exit is _SENTINEL:
+            cls = type(cm)
+            raise TypeError(
+                f"'{cls.__module__}.{cls.__qualname__}' object does not support the asynchronous context manager "
+                f"protocol",
+            )
 
-        result = await _enter(cm)
+        result = await _enter()
 
         self._push_callback(
-            types.MethodType(_exit, cm),
+            _exit,
             is_async=True,
             key=key,
         )

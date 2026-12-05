@@ -242,9 +242,12 @@ def convert_paramstyle(style: str, query: str, args: QueryArgs) -> tuple[str, Qu
     INSIDE_PN = 4  # inside parameter name eg. :name  # noqa
     INSIDE_CO = 5  # inside inline comment eg. --  # noqa
     INSIDE_DQ = 6  # inside escaped dollar-quote string, $$...$$  # noqa
+    INSIDE_BQ = 7  # inside block quote eg. /* ... */  # noqa
 
     in_quote_escape = False
     in_param_escape = False
+    tag: str | None = None
+    nesting_level: list[str | None] = []
     placeholders: list[str] = []
     output_query: list[str] = []
     param_idx = map(lambda x: '$' + str(x), itertools.count(1))  # noqa
@@ -257,7 +260,7 @@ def convert_paramstyle(style: str, query: str, args: QueryArgs) -> tuple[str, Qu
         if state == OUTSIDE:
             if c == "'":
                 output_query.append(c)
-                if prev_c == 'E':
+                if prev_c is not None and prev_c in 'Ee':
                     state = INSIDE_ES
                 else:
                     state = INSIDE_SQ
@@ -271,10 +274,17 @@ def convert_paramstyle(style: str, query: str, args: QueryArgs) -> tuple[str, Qu
                 if prev_c == '-':
                     state = INSIDE_CO
 
-            elif c == '$':
+            elif c == '*':
                 output_query.append(c)
-                if prev_c == '$':
-                    state = INSIDE_DQ
+                if prev_c == '/':
+                    state = INSIDE_BQ
+                    nesting_level = [None]
+
+            elif c == '$':
+                state = INSIDE_DQ
+                output_query.append(c)
+                nesting_level = []
+                tag = ''
 
             elif style == 'qmark' and c == '?':
                 output_query.append(next(param_idx))
@@ -293,8 +303,8 @@ def convert_paramstyle(style: str, query: str, args: QueryArgs) -> tuple[str, Qu
             elif (
                     style == 'named' and
                     c == ':' and
-                    next_c and
-                    next_c not in ':=' and
+                    next_c is not None and
+                    next_c.isidentifier() and
                     prev_c != ':'
             ):
                 # Same logic for : as in numeric parameters
@@ -341,15 +351,42 @@ def convert_paramstyle(style: str, query: str, args: QueryArgs) -> tuple[str, Qu
             output_query.append(c)
 
         elif state == INSIDE_ES:
-            if c == "'" and prev_c != '\\':
-                # check for escaped single-quote
-                state = OUTSIDE
+            if in_quote_escape:
+                in_quote_escape = False
+            else:
+                if c == '\\':
+                    in_quote_escape = True
+
+                if c == "'":
+                    state = OUTSIDE
             output_query.append(c)
 
         elif state == INSIDE_DQ:
-            if c == '$' and prev_c == '$':
-                state = OUTSIDE
+            if c == '$':
+                if tag is None:
+                    tag = ''
+                else:
+                    if tag in nesting_level:
+                        idx = nesting_level.index(tag)
+                        nesting_level = nesting_level[:idx]
+                        if len(nesting_level) == 0:
+                            state = OUTSIDE
+                    else:
+                        nesting_level.append(tag)
+                    tag = None
+            else:
+                if tag is not None:
+                    tag += c
             output_query.append(c)
+
+        elif state == INSIDE_BQ:
+            output_query.append(c)
+            if c == '/' and prev_c == '*':
+                nesting_level.pop()
+                if len(nesting_level) == 0:
+                    state = OUTSIDE
+            elif c == '*' and prev_c == '/':
+                nesting_level.append(None)
 
         elif state == INSIDE_PN:
             if style == 'named':
@@ -452,7 +489,7 @@ class Cursor:
         :param stream:
              This is a og8000 extension for use with the PostgreSQL
             `COPY <http://www.postgresql.org/docs/current/static/sql-copy.html>`_ command. For a COPY FROM the parameter
-            must be a readable file-like object, and for COPY TO it must be writable.
+            must be a readable file-like object or an Iterable, and for COPY TO it must be writable.
         """
 
         try:

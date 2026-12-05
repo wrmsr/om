@@ -118,3 +118,32 @@ These changes did not need their Rust implementation ported:
   implementation after adding the pending task marker to `OpenParagraph`.
 - Final pytest run: **587 passed** (523 pdcmark tests plus 64 minitui markdown consumer tests), using
   `./python -m pytest -q omcore/text/pdcmark omdev/minitui/text/markdown/tests` after generation.
+
+## Follow-up review, 2026-12-05 (`1c1a312..a9dc6d9`)
+
+Reviewed commits from [`1c1a312`](https://github.com/pulldown-cmark/pulldown-cmark/commit/1c1a3123207d9e07fdfcf3d3418a047907185afb)
+through [`a9dc6d9`](https://github.com/pulldown-cmark/pulldown-cmark/commit/a9dc6d93641238c5256e6e7a6a6ed072483c6e5e)
+(2026-11-30; 4 merged PRs: #1193, #1195, #1194, #1197).
+
+### Implemented
+
+- **[Table delimiter-row parsing, #1193 / #1195](https://github.com/pulldown-cmark/pulldown-cmark/pull/1193)**
+  (`8e4471a`, `9af192c`, issue #1190): Rewrote `scanning/tables.py::parse_alignment_row` into a single-pass scanner that
+  requires at least one `|` in the delimiter row (so single-column `|b|\n:-\n|b|` no longer promotes to a table,
+  matching `specs/table.txt` line 1209) and rejects trailing back-to-back pipes such as `|-||` and `--- ||` (previously
+  accepted because one trailing `|` was stripped upfront). Verified exhaustively against a direct translation of Rust's
+  `TableDelimiterCellState` + `scan_table_head` across all 55,987 strings of length 0..6 over `{' ', '\t', '|', '-', ':', 'x'}`.
+
+### Already satisfied; regression coverage added
+
+- **Malformed delimiter tokens (#1193, issue #1190)** and **[whitespace separating delimiter tokens, #1194](https://github.com/pulldown-cmark/pulldown-cmark/pull/1194)**
+  (`2f49210`, issue #1191): `parse_alignment_row` already rejected lone colons (`-|:`), repeated colons/dashes (`-::`,
+  `:-:-`), and inner whitespace (`| - - |`, `| : - |`, `| - : |`, `| : -: |`, `| :- : |`). Added all 11 new upstream
+  `specs/regression.txt` cases (298..308) to `tests/upstream.txt` (exercising exact HTML and streaming equivalence) plus
+  targeted unit and block-level tests in `scanning/tests/test_tables.py` and `blocks/tests/test_tables.py`.
+
+### Scope/design decision
+
+- **[`CASE_SENSITIVE_REFDEF`, #1197](https://github.com/pulldown-cmark/pulldown-cmark/pull/1197)** (`5e4797f`): New
+  opt-in config option disabling case-folding for reference link (and footnote) definitions. Left out of `Options`
+  pending explicit adoption; default CommonMark case-insensitive behavior is unchanged.

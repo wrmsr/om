@@ -1,6 +1,6 @@
 # ruff: noqa: N802
 """
-https://github.com/python/cpython/blob/21d2a9ab2f4dcbf1be462d3b7f7a231a46bc1cb7/Parser/asdl.py
+https://github.com/python/cpython/blob/483d130e504f63aaf3afe8af3a37650edcdb07a3/Parser/asdl.py
 
 -------------------------------------------------------------------------------
 
@@ -15,7 +15,7 @@ definitions   ::= { TypeId "=" type }
 type          ::= product | sum
 product       ::= fields ["attributes" fields]
 fields        ::= "(" { field, "," } field ")"
-field         ::= TypeId ["?" | "*"] [Id]
+field         ::= TypeId { "?" | "*" } [Id]
 sum           ::= constructor { "|" constructor } ["attributes" fields]
 constructor   ::= ConstructorId [fields]
 
@@ -80,30 +80,47 @@ class Ast(lang.Abstract):
         raise NotImplementedError
 
 
+class Quantifier(enum.Enum):
+    OPTIONAL = enum.auto()
+    SEQUENCE = enum.auto()
+
+
 @dc.dataclass(frozen=True)
 class Field(Ast):
     type: str
     name: str | None = None
-    seq: bool = False
-    opt: bool = False
+    quantifiers: ta.Sequence[Quantifier] = ()
+
+    @property
+    def seq(self) -> bool:
+        return bool(self.quantifiers) and self.quantifiers[-1] is Quantifier.SEQUENCE
+
+    @property
+    def opt(self) -> bool:
+        return bool(self.quantifiers) and self.quantifiers[-1] is Quantifier.OPTIONAL
 
     def __str__(self) -> str:
-        if self.seq:
-            extra = '*'
-        elif self.opt:
-            extra = '?'
-        else:
-            extra = ''
+        extra = ''
+        for mod in self.quantifiers:
+            if mod is Quantifier.SEQUENCE:
+                extra += '*'
+            elif mod is Quantifier.OPTIONAL:
+                extra += '?'
 
         return f'{self.type}{extra} {self.name}'
 
     def __repr__(self) -> str:
-        if self.seq:
-            extra = ', seq=True'
-        elif self.opt:
-            extra = ', opt=True'
+        if self.quantifiers:
+            texts: list[str] = []
+            for mod in self.quantifiers:
+                if mod is Quantifier.SEQUENCE:
+                    texts.append('SEQUENCE')
+                elif mod is Quantifier.OPTIONAL:
+                    texts.append('OPTIONAL')
+            extra = f', quantifiers=[{", ".join(texts)}]'
         else:
             extra = ''
+
         if self.name is None:
             return f'Field({self.type}{extra})'
         else:
@@ -352,9 +369,9 @@ class AsdlParser:
         self._match(TokenKind.L_PAREN)
         while self.cur().kind == TokenKind.TYPE_ID:
             typename = check.non_empty_str(self._advance())
-            is_seq, is_opt = self._parse_optional_field_quantifier()
+            quantifiers = self._parse_optional_field_quantifier()
             id = self._advance() if self.cur().kind in self._id_kinds else None  # noqa
-            fields.append(Field(typename, id, seq=is_seq, opt=is_opt))
+            fields.append(Field(typename, id, quantifiers=quantifiers))
             if self.cur().kind == TokenKind.R_PAREN:
                 break
             elif self.cur().kind == TokenKind.COMMA:
@@ -375,15 +392,15 @@ class AsdlParser:
         else:
             return None
 
-    def _parse_optional_field_quantifier(self) -> tuple[bool, bool]:  # (seq, opt)
-        is_seq, is_opt = False, False
-        if self.cur().kind == TokenKind.ASTERISK:
-            is_seq = True
+    def _parse_optional_field_quantifier(self) -> tuple[Quantifier, ...]:
+        quantifiers: list[Quantifier] = []
+        while self.cur().kind in (TokenKind.ASTERISK, TokenKind.QUESTION):
+            if self.cur().kind == TokenKind.ASTERISK:
+                quantifiers.append(Quantifier.SEQUENCE)
+            elif self.cur().kind == TokenKind.QUESTION:
+                quantifiers.append(Quantifier.OPTIONAL)
             self._advance()
-        elif self.cur().kind == TokenKind.QUESTION:
-            is_opt = True
-            self._advance()
-        return is_seq, is_opt
+        return tuple(quantifiers)
 
     def _advance(self) -> str | None:
         """Return the value of the current token and read the next one into self.cur_token."""

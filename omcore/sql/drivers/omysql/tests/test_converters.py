@@ -5,6 +5,8 @@ import decimal
 import pytest
 
 from .. import converters
+from ..constants import SERVER_STATUS
+from ..core.sync import SyncConnection
 from ..errors import ProgrammingError
 
 
@@ -104,3 +106,35 @@ def test_decimal_special_values():
     for value in values:
         with pytest.raises(ProgrammingError, match=f'{str(value).lower()} can not be used with MySQL'):
             converters.Decimal2Literal(value, None)
+
+
+def test_escape_not_supported_and_deprecated_sequence():
+    vals: tuple[object, ...] = ((), [], set(), frozenset(), {})
+    for val in vals:
+        with pytest.raises(TypeError, match=f'{type(val).__name__} can not be used as parameter'):
+            converters.escape_item(val, 'utf8mb4')
+
+    with pytest.warns(DeprecationWarning, match='escape_sequence is deprecated'):
+        assert converters.escape_sequence((1, 'a'), 'utf8mb4') == "(1,'a')"
+
+
+def test_connection_escape_sequence_no_backslash_escapes():
+    con = SyncConnection(user='u', defer_connect=True)
+
+    # Normal mode (backslash escapes enabled)
+    assert con.escape(("foo'bar", 'foo\\bar')) == "('foo\\'bar','foo\\\\bar')"
+    assert con.escape(["foo'bar", b"a'b"]) == "('foo\\'bar','a\\'b')"
+
+    # NO_BACKSLASH_ESCAPES mode
+    con._session._server_status |= SERVER_STATUS.SERVER_STATUS_NO_BACKSLASH_ESCAPES  # noqa: SLF001
+    for container in (tuple, list, set, frozenset):
+        escaped = con.escape(container(["foo'bar"]))
+        assert escaped == "('foo''bar')"
+
+    assert con.escape(("foo'bar", 'foo\\bar', "foo\\'bar")) == "('foo''bar','foo\\bar','foo\\''bar')"
+    assert con.escape((("foo'bar", 'foo\\bar'), ('baz', 'qux'))) == "(('foo''bar','foo\\bar'),('baz','qux'))"
+    assert con.escape([b"a'b"]) == "('a''b')"
+
+    # Tuple subclasses such as time.struct_time still use their registered encoder.
+    val = datetime.datetime(2012, 3, 4, 5, 6)
+    assert con.escape(val.timetuple()) == "'2012-03-04 05:06:00'"

@@ -5,6 +5,7 @@ async drivers differ only in how they shuttle bytes between a transport and a se
 """
 import codecs
 import collections
+import collections.abc
 import hashlib
 import io
 import itertools
@@ -31,7 +32,13 @@ from .encoding import FrontendMessageEncoder
 
 T = ta.TypeVar('T')
 
-CopyStream: ta.TypeAlias = ta.IO[ta.Any] | ta.Iterable[str | bytes]
+CopyStream: ta.TypeAlias = ta.Union[  # noqa: UP007
+    ta.IO[ta.Any],
+    '_CopyReadStream',
+    '_CopyReadIntoStream',
+    '_CopyWriteStream',
+    ta.Iterable[str | bytes],
+]
 
 Columns: ta.TypeAlias = ta.Sequence[ta.Mapping[str, ta.Any]]
 
@@ -41,6 +48,34 @@ OperationGenerator: ta.TypeAlias = ta.Generator['Step', msgs.BackendMessage | No
 
 
 ##
+
+
+class _CopyReadStream(ta.Protocol):
+    def read(self, size: int, /) -> ta.Any: ...
+
+
+class _CopyReadIntoStream(ta.Protocol):
+    def readinto(self, buf: bytearray, /) -> int | None: ...
+
+
+class _CopyWriteStream(ta.Protocol):
+    def write(self, data: ta.Any, /) -> ta.Any: ...
+
+
+def _iter_chunks(stream: ta.Any, size: int = io.DEFAULT_BUFFER_SIZE) -> ta.Iterator[ta.Any]:
+    """Yield str or bytes-like chunks from a file-like object or an Iterable."""
+
+    if hasattr(stream, 'read'):
+        while chunk := stream.read(size):
+            yield chunk
+    elif hasattr(stream, 'readinto'):
+        buf = bytearray(size)
+        while n := stream.readinto(buf):
+            yield bytes(buf[:n])
+    elif isinstance(stream, collections.abc.Iterable):
+        yield from stream
+    else:
+        raise InterfaceError('A context stream must be a file-like object or an Iterable')
 
 
 @dc.dataclass(frozen=True)
@@ -484,50 +519,25 @@ class ProtocolSession:
             msg: msgs.CopyInResponse,
     ) -> ta.Generator[Step, msgs.BackendMessage | None, msgs.BackendMessage | None]:
         stream = context.stream
-
         if stream is None:
             raise InterfaceError(
                 "The 'stream' parameter is required for the COPY IN response. The "
-                "'stream' parameter can be an I/O stream or an iterable.",
+                "'stream' parameter can be a file-like object or an iterable.",
             )
 
-        if isinstance(stream, io.IOBase):
-            readinto: ta.Callable[[bytearray], int]
-
-            if isinstance(stream, io.TextIOBase):
+        for item in _iter_chunks(stream):
+            if isinstance(item, str):
                 if msg.is_binary:
-                    raise InterfaceError('The COPY IN stream is binary, but the stream parameter is a text stream.')
-
-                def ri(bffr: bytearray) -> int:
-                    bffr.clear()
-                    bffr.extend(stream.read(4096).encode(self._client_encoding))
-                    return len(bffr)
-
-                readinto = ri
-
+                    raise InterfaceError(
+                        'The COPY IN stream is binary, but the stream parameter yields str items.',
+                    )
+                data = item.encode(self._client_encoding)
+            elif isinstance(item, bytes):
+                data = item
             else:
-                readinto = stream.readinto  # type: ignore[attr-defined]
+                data = memoryview(item).tobytes()
 
-            bffr = bytearray(8192)
-            while True:
-                bytes_read = readinto(bffr)
-                if bytes_read == 0:
-                    break
-                yield Step([msgs.CopyData(bytes(bffr[:bytes_read]))], more=True)
-
-        else:
-            for k in stream:
-                if isinstance(k, str):
-                    if msg.is_binary:
-                        raise InterfaceError(
-                            'The COPY IN stream is binary, but the stream parameter '
-                            'is an iterable with str type items.',
-                        )
-                    b = k.encode(self._client_encoding)
-                else:
-                    b = k
-
-                yield Step([msgs.CopyData(b)], more=True)
+            yield Step([msgs.CopyData(data)], more=True)
 
         return (yield Step([msgs.CopyDone(), msgs.Sync()]))
 

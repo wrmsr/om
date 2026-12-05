@@ -21,11 +21,21 @@
 # WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 import io
+import os
+import stat
+import sys
+import threading
 
 import pytest
 
+from ..dotenv import Dotenv
 from ..dotenv import DotenvBinding
 from ..dotenv import DotenvOriginal
+from ..dotenv import _dotenv_discard_temp_file
+from ..dotenv import dotenv_get_key
+from ..dotenv import dotenv_set_key
+from ..dotenv import dotenv_unset_key
+from ..dotenv import dotenv_values
 from ..dotenv import parse_dotenv_stream
 
 
@@ -188,8 +198,236 @@ from ..dotenv import parse_dotenv_stream
             DotenvBinding(key='a', value='b', original=DotenvOriginal(string='a=b', line=2), error=False),
         ],
     ),
+    # UTF-8 BOM at the start of the file should be stripped
+    (
+        '\ufeffa=b',
+        [DotenvBinding(key='a', value='b', original=DotenvOriginal(string='a=b', line=1), error=False)],
+    ),
+    (
+        '\ufeffa=b\nc=d',
+        [
+            DotenvBinding(key='a', value='b', original=DotenvOriginal(string='a=b\n', line=1), error=False),
+            DotenvBinding(key='c', value='d', original=DotenvOriginal(string='c=d', line=2), error=False),
+        ],
+    ),
+    # Escaped backslashes in quoted values must not consume closing quote
+    (
+        "a='b\\\\'",
+        [DotenvBinding(key='a', value='b\\', original=DotenvOriginal(string="a='b\\\\'", line=1), error=False)],
+    ),
+    (
+        "a='b\\\\'\nc=d",
+        [
+            DotenvBinding(key='a', value='b\\', original=DotenvOriginal(string="a='b\\\\'\n", line=1), error=False),
+            DotenvBinding(key='c', value='d', original=DotenvOriginal(string='c=d', line=2), error=False),
+        ],
+    ),
+    (
+        'a="b\\\\"\nc=d',
+        [
+            DotenvBinding(key='a', value='b\\', original=DotenvOriginal(string='a="b\\\\"\n', line=1), error=False),
+            DotenvBinding(key='c', value='d', original=DotenvOriginal(string='c=d', line=2), error=False),
+        ],
+    ),
+    (
+        "a='b\\\\\\'c'",
+        [DotenvBinding(key='a', value="b\\'c", original=DotenvOriginal(string="a='b\\\\\\'c'", line=1), error=False)],
+    ),
+    (
+        'a="b\\\\\\"c"',
+        [DotenvBinding(key='a', value='b\\"c', original=DotenvOriginal(string='a="b\\\\\\"c"', line=1), error=False)],
+    ),
+    # Empty unquoted values with inline comments vs `#` directly after `=`
+    (
+        'a= #b',
+        [DotenvBinding(key='a', value='', original=DotenvOriginal(string='a= #b', line=1), error=False)],
+    ),
+    (
+        'a=  # b',
+        [DotenvBinding(key='a', value='', original=DotenvOriginal(string='a=  # b', line=1), error=False)],
+    ),
+    (
+        'a=\t# comment',
+        [DotenvBinding(key='a', value='', original=DotenvOriginal(string='a=\t# comment', line=1), error=False)],
+    ),
+    (
+        'a=#b',
+        [DotenvBinding(key='a', value='#b', original=DotenvOriginal(string='a=#b', line=1), error=False)],
+    ),
+    (
+        'a=# # comment',
+        [DotenvBinding(key='a', value='#', original=DotenvOriginal(string='a=# # comment', line=1), error=False)],
+    ),
+    # CRLF invalid lines in parser recovery
+    (
+        'a: b\r\nc=d\r\ne: f',
+        [
+            DotenvBinding(key=None, value=None, original=DotenvOriginal(string='a: b\r\n', line=1), error=True),
+            DotenvBinding(key='c', value='d', original=DotenvOriginal(string='c=d\r\n', line=2), error=False),
+            DotenvBinding(key=None, value=None, original=DotenvOriginal(string='e: f', line=3), error=True),
+        ],
+    ),
 ])
 def test_parse_stream(test_input, expected):
     result = parse_dotenv_stream(io.StringIO(test_input))
 
     assert list(result) == expected
+
+
+@pytest.mark.parametrize(('string', 'expected'), [
+    ('KEY= # comment', {'KEY': ''}),
+    ('KEY=  # comment', {'KEY': ''}),
+    ('KEY=val # comment', {'KEY': 'val'}),
+    ('KEY=a#b', {'KEY': 'a#b'}),
+    ('KEY=#novalue', {'KEY': '#novalue'}),
+    ('KEY=# # comment', {'KEY': '#'}),
+    ('KEY=\t# comment', {'KEY': ''}),
+    ('KEY= # comment\nOTHER=val', {'KEY': '', 'OTHER': 'val'}),
+])
+def test_dotenv_values_empty_value_with_inline_comment(string, expected):
+    assert dotenv_values(stream=io.StringIO(string)) == expected
+
+
+def test_empty_dotenv_dict_is_cached(tmp_path):
+    path = os.path.join(str(tmp_path), '.env')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('')
+
+    class CountingDotenv(Dotenv):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+
+            self.parse_count = 0
+
+        def parse(self):
+            self.parse_count += 1
+            return super().parse()
+
+    dotenv_obj = CountingDotenv(path)
+    assert dotenv_obj.dict() == {}
+    assert dotenv_obj.dict() == {}
+    assert dotenv_obj.parse_count == 1
+
+
+@pytest.mark.parametrize('value', [
+    'C:\\Users',
+    'C:\\Users\\',
+    '\\d+',
+    "b\\'c",
+    '\\\\',
+    "'\\'",
+])
+def test_set_key_roundtrip_backslashes(tmp_path, value):
+    path = os.path.join(str(tmp_path), '.env')
+    dotenv_set_key(path, 'P', value)
+    dotenv_set_key(path, 'NEXT', 'ok')
+    assert dotenv_get_key(path, 'P') == value
+    assert dotenv_get_key(path, 'NEXT') == 'ok'
+
+
+def test_set_key_preserves_mode_and_respects_symlinks(tmp_path):
+    target = os.path.join(str(tmp_path), 'target.env')
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write('a=1\n')
+    os.chmod(target, 0o644)
+
+    dotenv_set_key(target, 'b', '2')
+    assert stat.S_IMODE(os.lstat(target).st_mode) == 0o644
+    assert dotenv_values(target) == {'a': '1', 'b': '2'}
+
+    link = os.path.join(str(tmp_path), 'link.env')
+    os.symlink(target, link)
+
+    dotenv_set_key(link, 'c', '3', follow_symlinks=True)
+    assert os.path.islink(link)
+    assert dotenv_values(target) == {'a': '1', 'b': '2', 'c': '3'}
+
+    dotenv_set_key(link, 'd', '4')
+    assert not os.path.islink(link)
+    assert dotenv_values(link) == {'a': '1', 'b': '2', 'c': '3', 'd': '4'}
+    assert dotenv_values(target) == {'a': '1', 'b': '2', 'c': '3'}
+
+
+def test_unset_key_respects_symlinks(tmp_path):
+    target = os.path.join(str(tmp_path), 'target.env')
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write('a=1\nb=2\n')
+
+    link = os.path.join(str(tmp_path), 'link.env')
+    os.symlink(target, link)
+
+    dotenv_unset_key(link, 'a', follow_symlinks=True)
+    assert os.path.islink(link)
+    assert dotenv_values(target) == {'b': '2'}
+
+    dotenv_unset_key(link, 'b')
+    assert not os.path.islink(link)
+    assert dotenv_values(link) == {}
+    assert dotenv_values(target) == {'b': '2'}
+
+
+def test_set_key_missing_directory_names_target_path(tmp_path):
+    missing_path = os.path.join(str(tmp_path), 'nx_dir', '.env')
+    with pytest.raises(FileNotFoundError) as exc_info:
+        dotenv_set_key(missing_path, 'a', 'b')
+    assert exc_info.value.filename == missing_path
+
+
+@pytest.mark.skipif(
+    sys.platform != 'win32' and os.geteuid() == 0,
+    reason='Root user can access files even with 000 permissions.',
+)
+def test_set_key_permission_error_leaves_no_temp_file(tmp_path):
+    path = os.path.join(str(tmp_path), '.env')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('')
+    os.chmod(path, 0o000)
+
+    try:
+        with pytest.raises(PermissionError):
+            dotenv_set_key(path, 'a', 'b')
+
+        assert [n for n in os.listdir(str(tmp_path)) if n.startswith('.tmp_')] == []
+    finally:
+        os.chmod(path, 0o600)
+
+
+def test_discard_temp_file_handles_missing_and_readonly(tmp_path):
+    missing = os.path.join(str(tmp_path), 'does-not-exist')
+    _dotenv_discard_temp_file(missing)
+
+    readonly = os.path.join(str(tmp_path), 'ro.tmp')
+    with open(readonly, 'w', encoding='utf-8') as f:
+        f.write('x')
+    os.chmod(readonly, 0o400)
+    _dotenv_discard_temp_file(readonly)
+    assert not os.path.exists(readonly)
+
+
+def test_expanduser_in_paths(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+
+    dotenv_set_key('~/.env', 'FOO', 'bar')
+    assert dotenv_get_key('~/.env', 'FOO') == 'bar'
+    assert dotenv_values('~/.env') == {'FOO': 'bar'}
+    assert dotenv_values(tmp_path / '.env') == {'FOO': 'bar'}
+
+    dotenv_unset_key('~/.env', 'FOO')
+    assert dotenv_values('~/.env') == {}
+
+
+@pytest.mark.skipif(sys.platform.startswith('win'), reason='FIFOs are Unix-only')
+def test_dotenv_values_from_fifo(tmp_path):
+    fifo = os.path.join(str(tmp_path), '.env')
+    os.mkfifo(fifo)
+
+    def writer():
+        with open(fifo, 'w', encoding='utf-8') as w:
+            w.write('MY_PASSWORD=pipe-secret\n')
+
+    t = threading.Thread(target=writer)
+    t.start()
+    try:
+        assert dotenv_values(fifo) == {'MY_PASSWORD': 'pipe-secret'}
+    finally:
+        t.join(timeout=2)

@@ -6,7 +6,7 @@ implementation plan and module layout.
 
 Based on pulldown-cmark - see LICENSE file.
 Applicable upstream changes reviewed and backported through:
-~ https://github.com/pulldown-cmark/pulldown-cmark/tree/1c1a3123207d9e07fdfcf3d3418a047907185afb
+~ https://github.com/pulldown-cmark/pulldown-cmark/tree/a9dc6d93641238c5256e6e7a6a6ed072483c6e5e
 See _devdocs/05_Upstream.md for the review and intentional divergences.
 """
 from ... import dataclasses as _dc  # noqa

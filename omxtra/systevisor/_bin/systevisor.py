@@ -77,7 +77,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '31e7aa4da53c669829cf3c7135556adf663ad4fe'
+__om_amalg_sha1__ = '54f14f4c5370f9eb0461c260fa71c08e3867621a'
 
 
 def __om_amalg__():  # noqa
@@ -85,7 +85,7 @@ def __om_amalg__():  # noqa
         src_files=[
             dict(sha1='6abb34596a340c3804dc53a813473739047b1c7d', mod='omcore.configs.types', path='../../omcore/configs/types.py'),  # noqa
             dict(sha1='66a0b99ffe63766420ec18d25341699dabcfa55e', mod='omcore.formats.ini.sections', path='../../omcore/formats/ini/sections.py'),  # noqa
-            dict(sha1='e7534f4af180c41cedd5257e96e30d79d747b7a0', mod='omcore.formats.toml.parser', path='../../omcore/formats/toml/parser.py'),  # noqa
+            dict(sha1='2d0b331aa82e3c921514fe070b03013fb78e34e1', mod='omcore.formats.toml.parser', path='../../omcore/formats/toml/parser.py'),  # noqa
             dict(sha1='34b51b06f942650ae8528eea69af9202a007065e', mod='omcore.formats.yaml.goyaml.gostd', path='../../omcore/formats/yaml/goyaml/gostd.py'),  # noqa
             dict(sha1='f026d0fe4567b68d31ce774ce8a05eadb5a36e8b', mod='omcore.http.statuses', path='../../omcore/http/statuses.py'),  # noqa
             dict(sha1='b903c3bec4fdbe699ff0536c89c0f9c40b6ee890', mod='omcore.http.versions', path='../../omcore/http/versions.py'),  # noqa
@@ -423,6 +423,7 @@ def render_ini_sections(
 #
 # https://github.com/python/cpython/blob/9ce90206b7a4649600218cf0bd4826db79c9a312/Lib/tomllib/_parser.py
 # https://github.com/python/cpython/blob/bb917d83b16231ad5193731f0405fbc53122d68b/Lib/tomllib/_parser.py
+# https://github.com/python/cpython/blob/bc7c102f3462a9f014f3ac2546acfb471b2a7eae/Lib/tomllib/_parser.py
 """
 A lite-compatible port of the standard library's tomllib, supporting TOML 1.1 and extended with optional full-fidelity
 token emission.
@@ -2021,6 +2022,11 @@ class TomlParser:
         self._tok_line = 1
         self._tok_line_start = 0
 
+    # Pathologically excessive number of parts in a key runs into quadratic behavior (e.g. in TomlFlags.is_). Even if
+    # keys aren't currently parsed using recursion, they name a recursive structure, so it makes sense to limit it using
+    # getrecursionlimit() and RecursionError.
+    MAX_KEY_PARTS = sys.getrecursionlimit()
+
     ASCII_CTRL = frozenset(chr(i) for i in range(32)) | frozenset(chr(127))
 
     # Neither of these sets include quotation mark or backslash. They are currently handled as separate cases in the
@@ -2374,6 +2380,8 @@ class TomlParser:
 
             key_part = self.parse_key_part()
             key += (key_part,)
+            if len(key) > self.MAX_KEY_PARTS:
+                raise RecursionError(f'TOML key has more than the allowed {self.MAX_KEY_PARTS} parts')
 
             self.skip_ws()
 

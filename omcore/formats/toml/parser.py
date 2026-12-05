@@ -42,6 +42,7 @@
 #
 # https://github.com/python/cpython/blob/9ce90206b7a4649600218cf0bd4826db79c9a312/Lib/tomllib/_parser.py
 # https://github.com/python/cpython/blob/bb917d83b16231ad5193731f0405fbc53122d68b/Lib/tomllib/_parser.py
+# https://github.com/python/cpython/blob/bc7c102f3462a9f014f3ac2546acfb471b2a7eae/Lib/tomllib/_parser.py
 """
 A lite-compatible port of the standard library's tomllib, supporting TOML 1.1 and extended with optional full-fidelity
 token emission.
@@ -59,6 +60,7 @@ import functools
 import math
 import re
 import string
+import sys
 import types
 import typing as ta
 
@@ -1657,6 +1659,11 @@ class TomlParser:
         self._tok_line = 1
         self._tok_line_start = 0
 
+    # Pathologically excessive number of parts in a key runs into quadratic behavior (e.g. in TomlFlags.is_). Even if
+    # keys aren't currently parsed using recursion, they name a recursive structure, so it makes sense to limit it using
+    # getrecursionlimit() and RecursionError.
+    MAX_KEY_PARTS = sys.getrecursionlimit()
+
     ASCII_CTRL = frozenset(chr(i) for i in range(32)) | frozenset(chr(127))
 
     # Neither of these sets include quotation mark or backslash. They are currently handled as separate cases in the
@@ -2010,6 +2017,8 @@ class TomlParser:
 
             key_part = self.parse_key_part()
             key += (key_part,)
+            if len(key) > self.MAX_KEY_PARTS:
+                raise RecursionError(f'TOML key has more than the allowed {self.MAX_KEY_PARTS} parts')
 
             self.skip_ws()
 

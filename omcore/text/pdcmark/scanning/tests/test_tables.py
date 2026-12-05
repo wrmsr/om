@@ -117,3 +117,57 @@ def test_row_escaped_backslash_pipe():
 def test_line_could_be_table_row_escaped_backslash_pipe():
     assert not line_could_be_table_row(r'a \\| b')
     assert line_could_be_table_row(r'a \\| b | c')
+
+
+# Delimiter row validation (upstream issues #1190, #1191).
+
+
+def test_align_requires_pipe():
+    for s in ('-', '---', ':-', '-:', ':-:'):
+        assert parse_alignment_row(s) is None
+
+
+def test_align_single_column_with_pipe():
+    cases = [
+        ('|-', Alignment.NONE),
+        ('-|', Alignment.NONE),
+        ('|-|', Alignment.NONE),
+        ('|:-', Alignment.LEFT),
+        (':-|', Alignment.LEFT),
+        ('|:-|', Alignment.LEFT),
+        ('|-:', Alignment.RIGHT),
+        ('-:|', Alignment.RIGHT),
+        ('|-:|', Alignment.RIGHT),
+        ('|:-:', Alignment.CENTER),
+        (':-:|', Alignment.CENTER),
+        ('|:-:|', Alignment.CENTER),
+        ('|\t:-:\t|\t ', Alignment.CENTER),
+    ]
+    for s, align in cases:
+        assert parse_alignment_row(s) == (align,), s
+
+
+def test_align_rejects_empty_and_double_pipes():
+    for s in ('|', '|   ', '||', '| ||', '|-||', '-||', '| - | - ||', '| - || - |', '| - | |', '| | - |'):
+        assert parse_alignment_row(s) is None, s
+
+
+def test_align_rejects_malformed_colons_dashes_and_inner_ws():
+    for s in (
+            '-|:',
+            '-|::',
+            ':|-',
+            '|-::',
+            '|:-::',
+            '|-:-',
+            '|:-:-',
+            '|-:-:-:',
+            '|:-:-:-:',
+            '| - - |',
+            '| : - |',
+            '| - : |',
+            '| : -: |',
+            '| :- : |',
+            '| - \t - |',
+    ):
+        assert parse_alignment_row(s) is None, s

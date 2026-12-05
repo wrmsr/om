@@ -22,15 +22,14 @@
 # SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
 # WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-# https://github.com/theskumar/python-dotenv/tree/4d505f2c9bc3569791e64bca0f2e4300f43df0e0/src/dotenv
+# https://github.com/theskumar/python-dotenv/tree/4fbc6ff07215367ece731006855e732d1405992c/src/dotenv
 import abc
 import codecs
 import contextlib
 import io
 import os
-import pathlib
 import re
-import shutil
+import stat
 import tempfile
 import typing as ta
 
@@ -143,12 +142,14 @@ _dotenv_export_pat = _make_dotenv_regex(r'(?:export[^\S\r\n]+)?')
 _dotenv_single_quoted_key_pat = _make_dotenv_regex(r"'([^']+)'")
 _dotenv_unquoted_key_pat = _make_dotenv_regex(r'([^=\#\s]+)')
 _dotenv_equal_sign_pat = _make_dotenv_regex(r'(=[^\S\r\n]*)')
-_dotenv_single_quoted_value_pat = _make_dotenv_regex(r"'((?:\\'|[^'])*)'")
-_dotenv_double_quoted_value_pat = _make_dotenv_regex(r'"((?:\\"|[^"])*)"')
+# A backslash always escapes the character after it, so that an escaped backslash (`\\`) is not mistaken for the start
+# of an escaped quote.
+_dotenv_single_quoted_value_pat = _make_dotenv_regex(r"'((?:\\.|[^'\\])*)'", extra_flags=re.DOTALL)
+_dotenv_double_quoted_value_pat = _make_dotenv_regex(r'"((?:\\.|[^"\\])*)"', extra_flags=re.DOTALL)
 _dotenv_unquoted_value_pat = _make_dotenv_regex(r'([^\r\n]*)')
 _dotenv_comment_pat = _make_dotenv_regex(r'(?:[^\S\r\n]*#[^\r\n]*)?')
 _dotenv_end_of_line_pat = _make_dotenv_regex(r'[^\S\r\n]*(?:\r\n|\n|\r|$)')
-_dotenv_rest_of_line_pat = _make_dotenv_regex(r'[^\r\n]*(?:\r|\n|\r\n)?')
+_dotenv_rest_of_line_pat = _make_dotenv_regex(r'[^\r\n]*(?:\r\n|\n|\r)?')
 _dotenv_double_quote_escapes_pat = _make_dotenv_regex(r"\\[\\'\"abfnrtv]")
 _dotenv_single_quote_escapes_pat = _make_dotenv_regex(r"\\[\\']")
 
@@ -193,7 +194,10 @@ class _DotenvReader:
     def __init__(self, stream: ta.IO[str]) -> None:
         super().__init__()
 
-        self.string = stream.read()
+        string = stream.read()
+        if string.startswith('\ufeff'):  # noqa: FURB188
+            string = string[1:]
+        self.string = string
         self.position = _DotenvPosition.start()
         self.mark = _DotenvPosition.start()
 
@@ -279,8 +283,14 @@ def _parse_dotenv_binding(reader: _DotenvReader) -> DotenvBinding:
         key = _parse_dotenv_key(reader)
         reader.read_regex(_dotenv_whitespace_pat)
         if reader.peek(1) == '=':
-            reader.read_regex(_dotenv_equal_sign_pat)
-            value: ta.Optional[str] = _parse_dotenv_value(reader)
+            (equal_sign,) = reader.read_regex(_dotenv_equal_sign_pat)
+            # If there is whitespace after `=` and the value starts with `#`, the value is empty and the rest of the
+            # line is an inline comment (e.g. `KEY= # comment`). Without whitespace (`KEY=#novalue`) the `#` is part of
+            # the unquoted value.
+            if len(equal_sign) > 1 and reader.peek(1) == '#':
+                value: ta.Optional[str] = ''
+            else:
+                value = _parse_dotenv_value(reader)
         else:
             value = None
         reader.read_regex(_dotenv_comment_pat)
@@ -324,6 +334,20 @@ def _dotenv_with_warn_for_invalid_lines(
         yield mapping
 
 
+def _dotenv_is_file_or_fifo(path: ta.Union[str, 'os.PathLike[str]']) -> bool:
+    """Return True if `path` exists and is either a regular file or a FIFO."""
+
+    if os.path.isfile(path):
+        return True
+
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+
+    return stat.S_ISFIFO(st.st_mode)
+
+
 StrStrMutableMappingT = ta.TypeVar('StrStrMutableMappingT', bound=ta.MutableMapping[str, str])
 
 
@@ -341,7 +365,7 @@ class Dotenv:
     ) -> None:
         super().__init__()
 
-        self.path: ta.Union[str, 'os.PathLike[str]', None] = path
+        self.path: ta.Optional[str] = os.path.expanduser(path) if path is not None else None
         self.stream: ta.Optional[ta.IO[str]] = stream
         self._dict: ta.Optional[ta.Dict[str, ta.Optional[str]]] = None
         self.verbose: bool = verbose
@@ -353,7 +377,7 @@ class Dotenv:
 
     @contextlib.contextmanager
     def _get_stream(self) -> ta.Iterator[ta.IO[str]]:
-        if self.path and os.path.isfile(self.path):
+        if self.path and _dotenv_is_file_or_fifo(self.path):
             with open(self.path, encoding=self.encoding) as stream:
                 yield stream
         elif self.stream is not None:
@@ -368,7 +392,7 @@ class Dotenv:
             yield io.StringIO('')
 
     def dict(self) -> ta.Dict[str, ta.Optional[str]]:
-        if self._dict:
+        if self._dict is not None:
             return self._dict
 
         raw_values = self.parse()
@@ -431,25 +455,94 @@ def dotenv_get_key(
     ).get(key_to_get)
 
 
+def _dotenv_discard_temp_file(
+    path: str,
+    log: ta.Optional[LoggerLike] = None,
+) -> None:
+    """
+    Delete `_dotenv_rewrite`'s temporary file, ignoring any failure to do so.
+
+    This runs while another exception is propagating, so it must not raise: that error is the one worth reporting. On
+    Windows, a file whose mode has no owner-write bit carries the read-only attribute and can't be unlinked, so the mode
+    is reset before a second attempt.
+    """
+
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        return
+    except OSError:
+        try:
+            os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            os.unlink(path)
+        except FileNotFoundError:
+            return
+        except OSError:
+            if log is not None:
+                log.warning('dotenv could not remove the temporary file %s', path)
+
+
 @contextlib.contextmanager
 def _dotenv_rewrite(
     path: ta.Union[str, 'os.PathLike[str]'],
     encoding: ta.Optional[str],
+    follow_symlinks: bool = False,
+    log: ta.Optional[LoggerLike] = None,
 ) -> ta.Iterator[ta.Tuple[ta.IO[str], ta.IO[str]]]:
-    pathlib.Path(path).touch()
+    if follow_symlinks:
+        path = os.path.realpath(path)
 
-    with tempfile.NamedTemporaryFile(mode='w', encoding=encoding, delete=False) as dest:
-        error = None
+    try:
+        source: ta.IO[str] = open(path, encoding=encoding)  # noqa: SIM115
         try:
-            with open(path, encoding=encoding) as source:
+            path_stat = os.lstat(path)
+            original_mode: ta.Optional[int] = (
+                stat.S_IMODE(path_stat.st_mode)
+                if stat.S_ISREG(path_stat.st_mode)
+                else None
+            )
+        except BaseException:
+            source.close()
+            raise
+    except FileNotFoundError:
+        source = io.StringIO('')
+        original_mode = None
+
+    try:
+        temp_file = tempfile.NamedTemporaryFile(  # noqa: SIM115
+            mode='w',
+            encoding=encoding,
+            delete=False,
+            prefix='.tmp_',
+            dir=os.path.dirname(os.path.abspath(path)),
+        )
+    except OSError as err:
+        source.close()
+        # Report the target path, not the name of the temporary file.
+        err.filename = os.fspath(path)
+        raise
+
+    with temp_file as dest:
+        dest_path = dest.name
+        error: ta.Optional[BaseException] = None
+
+        try:
+            with source:
                 yield (source, dest)
         except BaseException as err:  # noqa
             error = err
 
     if error is None:
-        shutil.move(dest.name, path)
+        try:
+            if original_mode is not None:
+                os.chmod(dest_path, original_mode)
+
+            os.replace(dest_path, path)
+        except BaseException:
+            _dotenv_discard_temp_file(dest_path, log=log)
+            raise
     else:
-        os.unlink(dest.name)
+        _dotenv_discard_temp_file(dest_path, log=log)
         raise error from None
 
 
@@ -461,25 +554,33 @@ def dotenv_set_key(
     quote_mode: str = 'always',
     export: bool = False,
     encoding: ta.Optional[str] = 'utf-8',
+    follow_symlinks: bool = False,
     log: ta.Optional[LoggerLike] = None,
 ) -> ta.Tuple[ta.Optional[bool], str, str]:
     """
-    Adds or Updates a key/value to the given .env
+    Adds or Updates a key/value to the given .env.
 
-    If the .env path given doesn't exist, fails instead of risking creating
-    an orphan .env somewhere in the filesystem
+    The target .env file is created if it doesn't exist.
+
+    This function doesn't follow symlinks by default, to avoid accidentally modifying a file at a potentially untrusted
+    path. If you don't need this protection and need symlinks to be followed, use `follow_symlinks`.
     """
 
+    path = os.path.expanduser(path)
     if quote_mode not in ('always', 'auto', 'never'):
         raise ValueError(f'Unknown quote_mode: {quote_mode}')
 
     quote = (
-        quote_mode == 'always'
-        or (quote_mode == 'auto' and not value_to_set.isalnum())
+        quote_mode == 'always' or
+        (quote_mode == 'auto' and not value_to_set.isalnum())
     )
 
     if quote:
-        value_out = "'{}'".format(value_to_set.replace("'", "\\'"))
+        # The single-quoted-value parser decodes `\\` and `\'`, so both have to be escaped here for the value to survive
+        # a write/read round-trip. Backslashes first, otherwise the backslash added by the quote escaping would be
+        # escaped in turn.
+        escaped = value_to_set.replace('\\', '\\\\').replace("'", "\\'")
+        value_out = f"'{escaped}'"
     else:
         value_out = value_to_set
     if export:
@@ -487,7 +588,7 @@ def dotenv_set_key(
     else:
         line_out = f'{key_to_set}={value_out}\n'
 
-    with _dotenv_rewrite(path, encoding=encoding) as (source, dest):
+    with _dotenv_rewrite(path, encoding=encoding, follow_symlinks=follow_symlinks, log=log) as (source, dest):
         replaced = False
         missing_newline = False
         for mapping in _dotenv_with_warn_for_invalid_lines(parse_dotenv_stream(source), log):
@@ -511,6 +612,7 @@ def dotenv_unset_key(
     *,
     quote_mode: str = 'always',
     encoding: ta.Optional[str] = 'utf-8',
+    follow_symlinks: bool = False,
     log: ta.Optional[LoggerLike] = None,
 ) -> ta.Tuple[ta.Optional[bool], str]:
     """
@@ -518,15 +620,19 @@ def dotenv_unset_key(
 
     If the .env path given doesn't exist, fails.
     If the given key doesn't exist in the .env, fails.
+
+    This function doesn't follow symlinks by default, to avoid accidentally modifying a file at a potentially untrusted
+    path. If you don't need this protection and need symlinks to be followed, use `follow_symlinks`.
     """
 
+    path = os.path.expanduser(path)
     if not os.path.exists(path):
         if log is not None:
             log.warning("Can't delete from %s - it doesn't exist.", path)
         return None, key_to_unset
 
     removed = False
-    with _dotenv_rewrite(path, encoding=encoding) as (source, dest):
+    with _dotenv_rewrite(path, encoding=encoding, follow_symlinks=follow_symlinks, log=log) as (source, dest):
         for mapping in _dotenv_with_warn_for_invalid_lines(parse_dotenv_stream(source), log):
             if mapping.key == key_to_unset:
                 removed = True
@@ -585,13 +691,11 @@ def dotenv_values(
     `{"foo": None}`
 
     Args:
-        path: Absolute or relative path to the .env file.
+        path: Absolute or relative path to the .env file. A leading `~` is expanded to the user's home directory.
         stream: `StringIO` object with .env content, used if `path` is `None`.
         verbose: Whether to output a warning if the .env file is missing.
+        interpolate: Whether to interpolate variables using POSIX variable expansion.
         encoding: Encoding to be used to read the file.
-
-    If both `path` and `stream` are `None`, `find_dotenv()` is used to find the
-    .env file.
     """
 
     if path is None and stream is None:

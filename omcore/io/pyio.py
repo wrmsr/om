@@ -4,8 +4,8 @@
 """
 Python implementation of the io module.
 
-https://github.com/python/cpython/blob/v3.14.6/Lib/_pyio.py
-https://github.com/python/cpython/blob/c63aec69bd59c55314c06c23f4c22c03de76fe45/Lib/_pyio.py
+https://github.com/python/cpython/blob/v3.15.2/Lib/_pyio.py
+https://github.com/python/cpython/blob/814a3031d3d13bb7eb0b9f597c458dca4b0d4067/Lib/_pyio.py
 """
 # PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
 # --------------------------------------------
@@ -548,7 +548,7 @@ class IOBase(metaclass=abc.ABCMeta):
                     return 1
                 n = (readahead.find(b"\n") + 1) or len(readahead)
                 if size >= 0:
-                    n = min(n, size)
+                    n = min(n, size - len(res))
                 return n
         else:
             def nreadahead():
@@ -570,7 +570,7 @@ class IOBase(metaclass=abc.ABCMeta):
             res += b
             if res.endswith(b"\n"):
                 break
-        return bytes(res)
+        return res.take_bytes()
 
     def __iter__(self):
         self._checkClosed()
@@ -645,7 +645,7 @@ class RawIOBase(IOBase):
         if n < 0 or n > len(b):
             raise ValueError(f"readinto returned {n} outside buffer size {len(b)}")
         del b[n:]
-        return bytes(b)
+        return b.take_bytes()
 
     def readall(self):
         """Read until EOF, using multiple read() call."""
@@ -654,7 +654,7 @@ class RawIOBase(IOBase):
         while data := self.read(DEFAULT_BUFFER_SIZE):
             res += data
         if res:
-            return bytes(res)
+            return res.take_bytes()
         else:
             # b'' or None
             return data
@@ -750,6 +750,8 @@ class BufferedIOBase(IOBase):
             data = self.read1(len(b))
         else:
             data = self.read(len(b))
+        if data is None:
+            return None
         n = len(data)
 
         b[:n] = data
@@ -897,16 +899,28 @@ class BytesIO(BufferedIOBase):
     _buffer = None
 
     def __init__(self, initial_bytes=None):
+        # Use to keep self._buffer and self._pos consistent.
+        self._lock = threading.Lock()
+
         buf = bytearray()
         if initial_bytes is not None:
             buf += initial_bytes
-        self._buffer = buf
-        self._pos = 0
+
+        with self._lock:
+            self._buffer = buf
+            self._pos = 0
 
     def __getstate__(self):
         if self.closed:
             raise ValueError("__getstate__ on closed file")
-        return self.__dict__.copy()
+        with self._lock:
+            state = self.__dict__.copy()
+        del state['_lock']
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._lock = threading.Lock()
 
     def getvalue(self):
         """Return the bytes value (contents) of the buffer"""
@@ -924,7 +938,7 @@ class BytesIO(BufferedIOBase):
 
     def close(self):
         if self._buffer is not None:
-            self._buffer.clear()
+            self._buffer = bytearray()
         super().close()
 
     def read(self, size=-1):
@@ -939,14 +953,16 @@ class BytesIO(BufferedIOBase):
                 raise TypeError(f"{size!r} is not an integer")
             else:
                 size = size_index()
-        if size < 0:
-            size = len(self._buffer)
-        if len(self._buffer) <= self._pos:
-            return b""
-        newpos = min(len(self._buffer), self._pos + size)
-        b = self._buffer[self._pos: newpos]
-        self._pos = newpos
-        return bytes(b)
+
+        with self._lock:
+            if size < 0:
+                size = len(self._buffer)
+            if len(self._buffer) <= self._pos:
+                return b""
+            newpos = min(len(self._buffer), self._pos + size)
+            b = self._buffer[self._pos: newpos]
+            self._pos = newpos
+            return b.take_bytes()
 
     def read1(self, size=-1):
         """This is the same as read."""
@@ -964,13 +980,14 @@ class BytesIO(BufferedIOBase):
             if n == 0:
                 return 0
 
-            pos = self._pos
-            if pos > len(self._buffer):
-                # Pad buffer to pos with null bytes.
-                self._buffer.resize(pos)
-            self._buffer[pos:pos + n] = view
-            self._pos += n
-        return n
+            with self._lock:
+                pos = self._pos
+                if pos > len(self._buffer):
+                    # Pad buffer to pos with null bytes.
+                    self._buffer.resize(pos)
+                self._buffer[pos:pos + n] = view
+                self._pos += n
+            return n
 
     def seek(self, pos, whence=0):
         if self.closed:
@@ -986,9 +1003,11 @@ class BytesIO(BufferedIOBase):
                 raise ValueError("negative seek position %r" % (pos,))
             self._pos = pos
         elif whence == 1:
-            self._pos = max(0, self._pos + pos)
+            with self._lock:
+                self._pos = max(0, self._pos + pos)
         elif whence == 2:
-            self._pos = max(0, len(self._buffer) + pos)
+            with self._lock:
+                self._pos = max(0, len(self._buffer) + pos)
         else:
             raise ValueError("unsupported whence value")
         return self._pos
@@ -998,21 +1017,40 @@ class BytesIO(BufferedIOBase):
             raise ValueError("tell on closed file")
         return self._pos
 
+    def peek(self, size=0):
+        if self.closed:
+            raise ValueError("peek on closed file")
+        try:
+            size_index = size.__index__
+        except AttributeError:
+            raise TypeError(f"{size!r} is not an integer")
+        else:
+            size = size_index()
+
+        if size < 1:
+            size = io.DEFAULT_BUFFER_SIZE
+
+        with self._lock:
+            b = self._buffer[self._pos:self._pos + size]
+            return b.take_bytes()
+
     def truncate(self, pos=None):
         if self.closed:
             raise ValueError("truncate on closed file")
-        if pos is None:
-            pos = self._pos
-        else:
-            try:
-                pos_index = pos.__index__
-            except AttributeError:
-                raise TypeError(f"{pos!r} is not an integer")
+
+        with self._lock:
+            if pos is None:
+                pos = self._pos
             else:
-                pos = pos_index()
-            if pos < 0:
-                raise ValueError("negative truncate position %r" % (pos,))
-        del self._buffer[pos:]
+                try:
+                    pos_index = pos.__index__
+                except AttributeError:
+                    raise TypeError(f"{pos!r} is not an integer")
+                else:
+                    pos = pos_index()
+                if pos < 0:
+                    raise ValueError("negative truncate position %r" % (pos,))
+            del self._buffer[pos:]
         return pos
 
     def readable(self):
@@ -1183,7 +1221,7 @@ class BufferedReader(_BufferedIOMixin):
         with self._read_lock:
             while written < len(buf):
                 # First try to read from internal buffer
-                avail = min(len(self._read_buf) - self._read_pos, len(buf))
+                avail = min(len(self._read_buf) - self._read_pos, len(buf) - written)
                 if avail:
                     buf[written:written + avail] = self._read_buf[self._read_pos:self._read_pos + avail]
                     self._read_pos += avail
@@ -1195,13 +1233,21 @@ class BufferedReader(_BufferedIOMixin):
                 if len(buf) - written > self.buffer_size:
                     n = self.raw.readinto(buf[written:])
                     if not n:
+                        if n is None and not written:
+                            return None  # would block
                         break  # eof
                     written += n
 
                 # Otherwise refill internal buffer - unless we're in read1 mode and already got some data
                 elif not (read1 and written):
-                    if not self._peek_unlocked(1):
+                    # The internal buffer is empty here.
+                    chunk = self.raw.read(self.buffer_size)
+                    if not chunk:
+                        if chunk is None and not written:
+                            return None  # would block
                         break  # eof
+                    self._read_buf = chunk
+                    self._read_pos = 0
 
                 # In readinto1 mode, return as soon as we have some data
                 if read1 and written:
@@ -1354,8 +1400,11 @@ class BufferedRWPair(BufferedIOBase):
         if not writer.writable():
             raise OSError('"writer" argument must be writable.')
 
-        self.reader = BufferedReader(reader, buffer_size)
-        self.writer = BufferedWriter(writer, buffer_size)
+        new_reader = BufferedReader(reader, buffer_size)
+        new_writer = BufferedWriter(writer, buffer_size)
+        # Release a previous writer before a previous reader so it flushes before the reader closes a shared raw stream.
+        self.writer = new_writer
+        self.reader = new_reader
 
     def read(self, size=-1):
         if size is None:
@@ -1373,6 +1422,17 @@ class BufferedRWPair(BufferedIOBase):
 
     def read1(self, size=-1):
         return self.reader.read1(size)
+
+    def readline(self, size=-1):
+        r"""
+        Read and return a line from the stream.
+
+        If size is specified, at most size bytes will be read.
+
+        The line terminator is always b'\n'.
+        """
+
+        return self.reader.readline(size)
 
     def readinto1(self, b):
         return self.reader.readinto1(b)
@@ -1491,6 +1551,7 @@ class FileIO(RawIOBase):
     _writable = False
     _appending = False
     _seekable = None
+    _truncate = False
     _closefd = True
 
     def __init__(self, file, mode='r', closefd=True, opener=None):
@@ -1546,6 +1607,7 @@ class FileIO(RawIOBase):
             flags = 0
         elif 'w' in mode:
             self._writable = True
+            self._truncate = True
             flags = os.O_CREAT | os.O_TRUNC
         elif 'a' in mode:
             self._writable = True
@@ -1718,7 +1780,7 @@ class FileIO(RawIOBase):
 
         assert len(result) - bytes_read >= 1, "os.readinto buffer size 0 will result in erroneous EOF / returns 0"
         result.resize(bytes_read)
-        return bytes(result)
+        return result.take_bytes()
 
     def readinto(self, buffer):
         """Same as RawIOBase.readinto()."""
@@ -1876,7 +1938,10 @@ class FileIO(RawIOBase):
                 return 'ab'
         elif self._readable:
             if self._writable:
-                return 'rb+'
+                if self._truncate:
+                    return 'wb+'
+                else:
+                    return 'rb+'
             else:
                 return 'rb'
         else:
@@ -1912,7 +1977,7 @@ class TextIOBase(IOBase):
 
         self._unsupported("truncate")
 
-    def readline(self):
+    def readline(self, size=-1, /):
         """
         Read until newline or EOF.
 
@@ -2050,10 +2115,12 @@ class TextIOWrapper(TextIOBase):
     r"""
     Character and line based layer over a BufferedIOBase object, buffer.
 
-    encoding gives the name of the encoding that the stream will be decoded or encoded with. It defaults to
-    locale.getencoding().
+    encoding gives the name of the encoding that the stream will be decoded or encoded with. It defaults to UTF-8; if
+    UTF-8 Mode is disabled, the encoding returned by locale.getencoding() is used instead.  See the codecs module for
+    the list of supported encodings.
 
-    errors determines the strictness of encoding and decoding (see the codecs.register) and defaults to "strict".
+    errors determines the strictness of encoding and decoding (see help(codecs.Codec) or the documentation for
+    codecs.register) and defaults to "strict".
 
     newline can be None, '', '\n', '\r', or '\r\n'.  It controls the handling of line endings. If it is None, universal
     newlines is enabled.  With this enabled, on input, the lines endings '\n', '\r', or '\r\n' are translated to '\n'
@@ -2453,9 +2520,12 @@ class TextIOWrapper(TextIOBase):
             # has a large overhead regardless of chunk size; we want the number of such calls to be O(1) in most
             # situations (common decoders, sensible input). Actually, it will be exactly 1 for fixed-size codecs (all
             # 8-bit codecs, also UTF-16 and UTF-32).
-            skip_bytes = int(self._b2cratio * chars_to_skip)
+            skip_estimate = self._b2cratio * chars_to_skip
+            if 0 <= skip_estimate <= len(next_input):
+                skip_bytes = int(skip_estimate)
+            else:
+                skip_bytes = 0
             skip_back = 1
-            assert skip_bytes <= len(next_input)
             while skip_bytes > 0:
                 decoder.setstate((b'', dec_flags))
                 # Decode up to temptative start point

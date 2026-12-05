@@ -69,7 +69,7 @@ COMPRESS_LEVEL_BEST = 9
 
 @dc.dataclass(frozen=True, kw_only=True)
 class GzipCompression(Compression, IncrementalCompression):
-    level: int = COMPRESS_LEVEL_BEST
+    level: int = COMPRESS_LEVEL_TRADEOFF
 
     mtime: float | None = None
 
@@ -110,7 +110,7 @@ class IncrementalGzipCompressor:
     def __init__(
             self,
             *,
-            level: int = COMPRESS_LEVEL_BEST,
+            level: int = COMPRESS_LEVEL_TRADEOFF,
             name: str | bytes | None = None,
             mtime: float | None = None,
     ) -> None:
@@ -145,6 +145,8 @@ class IncrementalGzipCompressor:
         mtime = self._mtime
         if mtime is None:
             mtime = time.time()
+        if not 0 <= mtime < 2**32:
+            mtime = 0
         buf.append(struct.pack('<L', int(mtime)))
 
         if self._level == COMPRESS_LEVEL_BEST:
@@ -210,45 +212,81 @@ class IncrementalGzipDecompressor:
             wbits=-zlib.MAX_WBITS,
         )
 
+    async def _read_until_null(
+            self,
+            ctx: ByteStreamTransformContext,
+            crc: int | None = None,
+    ) -> int | None:
+        """Read until the first encountered null byte in ctx. If crc is not None, update and return the CRC."""
+
+        if crc is None:
+            while True:
+                s = await ctx.read(1)
+                if not s or s == b'\000':
+                    break
+        else:
+            while True:
+                s = await ctx.read(1)
+                crc = zlib.crc32(s, crc)
+                if not s or s == b'\000':
+                    break
+        return crc
+
     async def _read_gzip_header(
             self,
             ctx: ByteStreamTransformContext,
     ) -> int | None:
         magic = await ctx.read(2)
-        if magic == b'':
+        if not magic:
             return None
 
         if magic != b'\037\213':
             raise gzip.BadGzipFile(f'Not a gzipped file ({magic!r})')
 
-        buf = await ctx.read_exact(8)
-        method, flag, last_mtime = struct.unpack('<BBIxx', buf)
+        base_header = await ctx.read_exact(8)
+        method, flag, last_mtime = struct.unpack('<BBIxx', base_header)
         if method != 8:
             raise gzip.BadGzipFile('Unknown compression method')
 
+        # Most common cases are no flags (gzip.compress, zlib.compress) or only FNAME set (GzipFile, gzip command line
+        # application). Exit early in those cases.
+        if not flag:
+            return last_mtime
+        if flag == gzip.FNAME:
+            # Read and discard a null-terminated string containing the filename
+            await self._read_until_null(ctx)
+            return last_mtime
+
+        # Processing for more complex flags. Track header CRC incrementally for FHCRC checking.
+        if flag & gzip.FHCRC:
+            crc: int | None = zlib.crc32(magic + base_header)
+        else:
+            crc = None
+
         if flag & gzip.FEXTRA:
             # Read & discard the extra field, if present
-            buf = await ctx.read_exact(2)
-            extra_len, = struct.unpack('<H', buf)
-            if extra_len:
-                await ctx.read_exact(extra_len)
+            extra_len_bytes = await ctx.read_exact(2)
+            extra_len, = struct.unpack('<H', extra_len_bytes)
+            extra = await ctx.read_exact(extra_len) if extra_len else b''
+            if crc is not None:
+                crc = zlib.crc32(extra_len_bytes, crc)
+                if extra:
+                    crc = zlib.crc32(extra, crc)
 
         if flag & gzip.FNAME:
-            # Read and discard a null-terminated string containing the filename
-            while True:
-                s = await ctx.read(1)
-                if not s or s == b'\000':
-                    break
+            crc = await self._read_until_null(ctx, crc)
 
         if flag & gzip.FCOMMENT:
-            # Read and discard a null-terminated string containing a comment
-            while True:
-                s = await ctx.read(1)
-                if not s or s == b'\000':
-                    break
+            crc = await self._read_until_null(ctx, crc)
 
-        if flag & gzip.FHCRC:
-            await ctx.read_exact(2)  # Read & discard the 16-bit header CRC
+        if crc is not None:
+            # Header CRC is the last 16 bits of a crc32.
+            header_crc, = struct.unpack('<H', await ctx.read_exact(2))
+            crc = crc & 0xFFFF
+            if header_crc != crc:
+                raise gzip.BadGzipFile(
+                    f'Corrupted gzip header. Checksums do not match: {crc:04x} != {header_crc:04x}',
+                )
 
         return last_mtime
 

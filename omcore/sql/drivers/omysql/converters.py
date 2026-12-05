@@ -18,6 +18,7 @@ import decimal
 import re
 import time
 import typing as ta
+import warnings
 
 from .constants import FIELD_TYPE
 from .errors import ProgrammingError
@@ -26,7 +27,7 @@ from .errors import ProgrammingError
 ##
 
 
-def escape_item(val, charset, mapping=None):
+def escape_item(val, charset=None, mapping=None):
     if mapping is None:
         mapping = encoders
     encoder = mapping.get(type(val))
@@ -45,11 +46,16 @@ def escape_item(val, charset, mapping=None):
     return val
 
 
+def escape_not_supported(val, charset=None, mapping=None):
+    raise TypeError(f'{type(val).__name__} can not be used as parameter')
+
+
 def escape_dict(val, charset, mapping=None):
     raise TypeError('dict can not be used as parameter')
 
 
 def escape_sequence(val, charset, mapping=None):
+    warnings.warn('escape_sequence is deprecated', DeprecationWarning, stacklevel=2)
     n = []
     for item in val:
         quoted = escape_item(item, charset, mapping)
@@ -356,11 +362,11 @@ encoders = {
     float: escape_float,
     str: escape_str,
     bytes: escape_bytes,
-    tuple: escape_sequence,
-    list: escape_sequence,
-    set: escape_sequence,
-    frozenset: escape_sequence,
-    dict: escape_dict,
+    tuple: escape_not_supported,
+    list: escape_not_supported,
+    set: escape_not_supported,
+    frozenset: escape_not_supported,
+    dict: escape_not_supported,
     type(None): escape_none,
     datetime.date: escape_date,
     datetime.datetime: escape_datetime,

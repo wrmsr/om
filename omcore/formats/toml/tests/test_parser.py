@@ -6,8 +6,10 @@ import io
 import unittest
 
 from ..parser import TomlDecodeError
+from ..parser import TomlParser
 from ..parser import toml_load
 from ..parser import toml_loads
+from ..parser import toml_parse_document
 
 
 BS = chr(92)
@@ -375,6 +377,21 @@ class TestTomlLoads(unittest.TestCase):
                 with self.assertRaises(TomlDecodeError) as cm:
                     toml_loads(src)
                 self.assertIn(expected, str(cm.exception))
+
+    def test_key_recursion_limit(self):
+        nest_count = TomlParser.MAX_KEY_PARTS - 2
+        nested_key_toml = 'a.' * nest_count + 'a = 1'
+        toml_loads(nested_key_toml)
+        toml_parse_document(nested_key_toml)
+
+        nest_count = TomlParser.MAX_KEY_PARTS + 2
+        nested_key_toml = 'a.' * nest_count + 'a = 1'
+        for fn in (toml_loads, toml_parse_document):
+            with self.assertRaisesRegex(
+                RecursionError,
+                r'TOML key has more than the allowed [0-9]+ parts',
+            ):
+                fn(nested_key_toml)
 
 
 class TestTomlDecodeError(unittest.TestCase):

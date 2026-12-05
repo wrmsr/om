@@ -619,11 +619,39 @@ def test_escape_string(connect):
     assert con.escape("foo'bar") == "'foo''bar'"
 
 
+def test_escape_sequence(connect):
+    con = connect()
+    cur = con.cursor()
+    values = ("foo'bar", 'foo\\bar', "foo\\'bar", "foo') OR 1=1 -- ")
+
+    for sql_mode in ('', 'NO_BACKSLASH_ESCAPES'):
+        cur.execute('SET sql_mode=%s', (sql_mode,))
+        for container in (tuple, list, set, frozenset):
+            items = container(values)
+            for value in values:
+                cur.execute('SELECT %s IN %s', (value, items))
+                assert cur.fetchone() == (1,)
+            cur.execute('SELECT %s IN %s', ('not included', items))
+            assert cur.fetchone() == (0,)
+
+
+def test_escape_nested_sequence(connect):
+    con = connect()
+    cur = con.cursor()
+    cur.execute("SET sql_mode='NO_BACKSLASH_ESCAPES'")
+    rows = (("foo'bar", 'foo\\bar'), ('baz', 'qux'))
+    cur.execute('SELECT (%s, %s) IN %s', ("foo'bar", 'foo\\bar', rows))
+    assert cur.fetchone() == (1,)
+    cur.execute('SELECT (%s, %s) IN %s', ("foo'bar", 'qux', rows))
+    assert cur.fetchone() == (0,)
+
+
 def test_escape_builtin_encoders(connect):
     con = connect()
 
     val = datetime.datetime(2012, 3, 4, 5, 6)
     assert con.escape(val, con.encoders) == "'2012-03-04 05:06:00'"
+    assert con.escape(val.timetuple()) == "'2012-03-04 05:06:00'"
 
 
 def test_escape_custom_object(connect):

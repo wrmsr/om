@@ -20,8 +20,9 @@ from ..events import Alignment
 def parse_alignment_row(line: str) -> tuple[Alignment, ...] | None:
     """
     If `line` is a valid GFM table alignment row, return the per-column Alignment tuple. Else return None. The line is
-    allowed up to 3 leading spaces of indent and may have an optional leading / trailing `|`. Each cell consists of
-    optional `:`, one or more `-`, optional `:`, and surrounding whitespace.
+    allowed up to 3 leading spaces of indent and must contain at least one `|` (leading, interior, or trailing). Each
+    cell consists of optional `:`, one or more `-`, optional `:`, with optional surrounding spaces or tabs (no
+    whitespace inside a cell's delimiter token and no empty cells between pipes).
     """
 
     n = len(line)
@@ -31,26 +32,22 @@ def parse_alignment_row(line: str) -> tuple[Alignment, ...] | None:
     if i < n and (line[i] == ' ' or line[i] == '\t'):
         # Indented 4+ columns: paragraph continuation text, never a delimiter row (cf. cmark-gfm's `!indented` gate).
         return None
-    # Trim trailing whitespace.
-    end = n
-    while end > i and (line[end - 1] == ' ' or line[end - 1] == '\t'):
-        end -= 1
-    if i == end:
+    if i == n:
         return None
 
+    found_pipe = False
     if line[i] == '|':
         i += 1
-
-    if i < end and line[end - 1] == '|':
-        end -= 1
+        found_pipe = True
 
     cells: list[Alignment] = []
-    while i < end:
-        # Skip whitespace.
-        while i < end and (line[i] == ' ' or line[i] == '\t'):
+    while True:
+        # Skip leading whitespace in this cell.
+        while i < n and (line[i] == ' ' or line[i] == '\t'):
             i += 1
-        if i >= end:
-            return None
+        if i == n:
+            break
+
         left_colon = False
         right_colon = False
         if line[i] == ':':
@@ -58,20 +55,18 @@ def parse_alignment_row(line: str) -> tuple[Alignment, ...] | None:
             i += 1
         # At least one `-`.
         dash_start = i
-        while i < end and line[i] == '-':
+        while i < n and line[i] == '-':
             i += 1
         if i == dash_start:
             return None
-        if i < end and line[i] == ':':
+        if i < n and line[i] == ':':
             right_colon = True
             i += 1
-        # Skip whitespace.
-        while i < end and (line[i] == ' ' or line[i] == '\t'):
+
+        # Skip trailing whitespace in this cell.
+        while i < n and (line[i] == ' ' or line[i] == '\t'):
             i += 1
-        if i < end:
-            if line[i] != '|':
-                return None
-            i += 1
+
         if left_colon and right_colon:
             cells.append(Alignment.CENTER)
         elif left_colon:
@@ -81,7 +76,14 @@ def parse_alignment_row(line: str) -> tuple[Alignment, ...] | None:
         else:
             cells.append(Alignment.NONE)
 
-    if not cells:
+        if i == n:
+            break
+        if line[i] != '|':
+            return None
+        found_pipe = True
+        i += 1
+
+    if not found_pipe or not cells:
         return None
     return tuple(cells)
 

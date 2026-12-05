@@ -1,4 +1,4 @@
-"""Regressions from upstream b93cbc0..1c1a312; see _devdocs/05_Upstream.md for the audit."""
+"""Regressions from upstream b93cbc0..a9dc6d9; see _devdocs/05_Upstream.md for the audit."""
 import os.path
 
 import pytest

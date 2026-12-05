@@ -200,6 +200,12 @@ class BaseConnection(lang.Abstract):
             if self._binary_prefix:
                 ret = '_binary' + ret
             return ret
+        # don't use isinstance here. it breaks subclasses like time.struct_time.
+        if type(obj) in (tuple, list, set, frozenset):
+            escape = self.escape
+            return '(' + ','.join([escape(item, mapping) for item in obj]) + ')'
+        if mapping is None:
+            mapping = self._encoders
         return converters.escape_item(obj, self._charset, mapping=mapping)
 
     def literal(self, obj: ta.Any) -> ta.Any:

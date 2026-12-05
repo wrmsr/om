@@ -1,4 +1,5 @@
 import io
+import tempfile
 
 import pytest
 
@@ -228,6 +229,103 @@ def test_copy_in_from_iterable_of_strs():
     assert s.handle(msgs.CopyInResponse(False, (0, 0))) == Step([msgs.CopyData(b'1\t2\n')], more=True)
     assert s.resume() == Step([msgs.CopyData(b'3\t4\n')], more=True)
     assert s.resume() == Step([msgs.CopyDone(), msgs.Sync()])
+
+
+def test_copy_in_from_spooled_temporary_file():
+    with tempfile.SpooledTemporaryFile() as stream:
+        stream.write(b'1\t2\n3\t4\n')
+        stream.seek(0)
+
+        s = new_session()
+        op = s.execute_unnamed('copy t from stdin', stream=stream)
+        op.start()
+        s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+        s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+
+        assert s.handle(msgs.CopyInResponse(False, (0, 0))) == Step([msgs.CopyData(b'1\t2\n3\t4\n')], more=True)
+        assert s.resume() == Step([msgs.CopyDone(), msgs.Sync()])
+
+
+def test_copy_in_from_custom_read_stream():
+    class CustomReader:
+        def __init__(self, chunks):
+            self._chunks = iter(chunks)
+
+        def read(self, size):
+            return next(self._chunks, b'')
+
+    s = new_session()
+    op = s.execute_unnamed('copy t from stdin', stream=CustomReader([memoryview(b'1\t2\n'), bytearray(b'3\t4\n')]))
+    op.start()
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+
+    assert s.handle(msgs.CopyInResponse(False, (0, 0))) == Step([msgs.CopyData(b'1\t2\n')], more=True)
+    assert s.resume() == Step([msgs.CopyData(b'3\t4\n')], more=True)
+    assert s.resume() == Step([msgs.CopyDone(), msgs.Sync()])
+
+
+def test_copy_in_from_custom_readinto_stream():
+    class ReadIntoOnly:
+        def __init__(self, chunks):
+            self._chunks = iter(chunks)
+
+        def readinto(self, buf):
+            chunk = next(self._chunks, b'')
+            buf[:len(chunk)] = chunk
+            return len(chunk)
+
+    s = new_session()
+    op = s.execute_unnamed('copy t from stdin', stream=ReadIntoOnly([b'1\t2\n', b'3\t4\n']))
+    op.start()
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+
+    assert s.handle(msgs.CopyInResponse(False, (0, 0))) == Step([msgs.CopyData(b'1\t2\n')], more=True)
+    assert s.resume() == Step([msgs.CopyData(b'3\t4\n')], more=True)
+    assert s.resume() == Step([msgs.CopyDone(), msgs.Sync()])
+
+
+def test_copy_in_binary_rejects_str_stream():
+    s = new_session()
+    op = s.execute_unnamed('copy t from stdin binary', stream=io.StringIO('1\t2\n'))
+    op.start()
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+
+    s.handle(msgs.CopyInResponse(True, (1,)))
+    assert op.done
+    with pytest.raises(InterfaceError, match='yields str items'):
+        op.result()
+
+
+def test_copy_in_io_base_without_read_raises():
+    class Stream(io.IOBase):
+        pass
+
+    s = new_session()
+    op = s.execute_unnamed('copy t from stdin', stream=Stream())
+    op.start()
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+
+    s.handle(msgs.CopyInResponse(False, (0, 0)))
+    assert op.done
+    with pytest.raises(AttributeError, match='read'):
+        op.result()
+
+
+def test_copy_in_invalid_stream_raises():
+    s = new_session()
+    op = s.execute_unnamed('copy t from stdin', stream=42)
+    op.start()
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+    s.handle(msgs.ReadyForQuery(TransactionStatus.IDLE))
+
+    s.handle(msgs.CopyInResponse(False, (0, 0)))
+    assert op.done
+    with pytest.raises(InterfaceError, match='file-like object or an Iterable'):
+        op.result()
 
 
 def test_copy_out_to_text_stream():
