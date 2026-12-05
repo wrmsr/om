@@ -285,7 +285,7 @@ def get_crt(
     ))
 
     pub_hex, pub_exp = check.not_none(re.search(
-        r'modulus:\s+?00:([a-f0-9:\s]+?)\npublicExponent: ([0-9]+)',
+        r'modulus:\s*(?:00:)?00:([a-f0-9:\s]+?)\npublicExponent: ([0-9]+)',
         out.decode('utf8'),
         re.MULTILINE | re.DOTALL,
     )).groups()

@@ -34,6 +34,7 @@
 - omcore/text/widths.py
 - omdev/cexts/_distutils
 - omdev/hy
+- omdev/hy/funcparserlib
 - omdev/interp/providers/standalone.py
 - omdev/minitui/screens/cells.py
 - omdev/minitui/screens/diffs.py
@@ -49,6 +50,5 @@
 - omllm/interop/mlx
 - omllm/interop/tinygrad/models
 - omllm/local/load/gguf
-- omxtra/hy/funcparserlib
 - omxtra/text/gotmpl
 - omxtra/text/shparse
