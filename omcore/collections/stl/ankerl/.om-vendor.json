@@ -1,7 +1,7 @@
 {
   "url": "https://github.com/martinus/unordered_dense",
-  "rev": "7c58a8b7a48e790fe72f6508eb3b46317cbba9d5",
-  "ref": "v5.3.3",
+  "rev": "6d8ee70d02c1aed774c0070129ced6e71dfaccbd",
+  "ref": "v5.4.0",
   "files": [
     "LICENSE",
     "include/ankerl/stl.h",

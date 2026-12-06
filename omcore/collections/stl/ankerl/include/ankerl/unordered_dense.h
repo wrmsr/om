@@ -1,7 +1,7 @@
 ///////////////////////// ankerl::unordered_dense::{map, set} /////////////////////////
 
 // A fast & densely stored hashmap and hashset.
-// Version 5.3.3
+// Version 5.4.0
 // https://github.com/martinus/unordered_dense
 //
 // Licensed under the MIT License <http://opensource.org/licenses/MIT>.
@@ -31,8 +31,8 @@
 
 // see https://semver.org/spec/v2.0.0.html
 #define ANKERL_UNORDERED_DENSE_VERSION_MAJOR 5 // NOLINT(cppcoreguidelines-macro-usage) incompatible API changes
-#define ANKERL_UNORDERED_DENSE_VERSION_MINOR 3 // NOLINT(cppcoreguidelines-macro-usage) backwards compatible functionality
-#define ANKERL_UNORDERED_DENSE_VERSION_PATCH 3 // NOLINT(cppcoreguidelines-macro-usage) backwards compatible bug fixes
+#define ANKERL_UNORDERED_DENSE_VERSION_MINOR 4 // NOLINT(cppcoreguidelines-macro-usage) backwards compatible functionality
+#define ANKERL_UNORDERED_DENSE_VERSION_PATCH 0 // NOLINT(cppcoreguidelines-macro-usage) backwards compatible bug fixes
 
 // API versioning with inline namespace, see https://www.foonathan.net/2018/11/inline-namespaces/
 
@@ -67,11 +67,9 @@
 #ifdef _MSC_VER
 #    define ANKERL_UNORDERED_DENSE_NOINLINE __declspec(noinline)
 #    define ANKERL_UNORDERED_DENSE_FORCEINLINE __forceinline
-#    define ANKERL_UNORDERED_DENSE_FLATTEN
 #else
 #    define ANKERL_UNORDERED_DENSE_NOINLINE __attribute__((noinline))
 #    define ANKERL_UNORDERED_DENSE_FORCEINLINE inline __attribute__((always_inline))
-#    define ANKERL_UNORDERED_DENSE_FLATTEN __attribute__((flatten))
 #endif
 
 // Data prefetch hint, a no-op where there is nothing to spell it with. MSVC has no
@@ -362,13 +360,15 @@ inline void mum(std::uint64_t* a, std::uint64_t* b) {
 // harmless because the chain carries the position. The secrets have wyhash's property, every
 // byte with four bits set, odd, and were drawn once from a fixed seed.
 [[maybe_unused]] [[nodiscard]] inline auto hash_bytes(void const* key, std::size_t len) -> std::uint64_t {
-    static constexpr auto secret = std::array{
-        UINT64_C(0xa0761d6478bd642f), UINT64_C(0xe7037ed1a0b428db), UINT64_C(0x8ebc6af09c88c6e3), UINT64_C(0x589965cc75374cc3),
-        UINT64_C(0x2d358dccaa6c78a5), UINT64_C(0x8bb84b93962eacc9), UINT64_C(0x4b33a62ed433d4a3), UINT64_C(0xa693c93927d87217),
-        UINT64_C(0x2b63728e53473c2b), UINT64_C(0x696cb2a95635a3c5), UINT64_C(0xa9ccd81ed1b29359), UINT64_C(0x5c2d66ace48db84d),
-        UINT64_C(0x69a99c5c53b4ca2d), UINT64_C(0x9a9c5a1b27d10f69), UINT64_C(0x2b27f02dc3d4360f), UINT64_C(0x2b39665c8d2d5553),
-        UINT64_C(0x966cd8878bb4b187), UINT64_C(0xc6351e99932b1ee1), UINT64_C(0xd1c5d24d63c959c9), UINT64_C(0x56c54d9c955aca2b),
-        UINT64_C(0xd136d27872563559)};
+    // Double braces for clang 5, which warns about the single pair (-Wmissing-braces).
+    static constexpr auto secret = std::array<std::uint64_t, 21>{
+        {UINT64_C(0xa0761d6478bd642f), UINT64_C(0xe7037ed1a0b428db), UINT64_C(0x8ebc6af09c88c6e3),
+         UINT64_C(0x589965cc75374cc3), UINT64_C(0x2d358dccaa6c78a5), UINT64_C(0x8bb84b93962eacc9),
+         UINT64_C(0x4b33a62ed433d4a3), UINT64_C(0xa693c93927d87217), UINT64_C(0x2b63728e53473c2b),
+         UINT64_C(0x696cb2a95635a3c5), UINT64_C(0xa9ccd81ed1b29359), UINT64_C(0x5c2d66ace48db84d),
+         UINT64_C(0x69a99c5c53b4ca2d), UINT64_C(0x9a9c5a1b27d10f69), UINT64_C(0x2b27f02dc3d4360f),
+         UINT64_C(0x2b39665c8d2d5553), UINT64_C(0x966cd8878bb4b187), UINT64_C(0xc6351e99932b1ee1),
+         UINT64_C(0xd1c5d24d63c959c9), UINT64_C(0x56c54d9c955aca2b), UINT64_C(0xd136d27872563559)}};
 
     auto const* p = static_cast<std::uint8_t const*>(key);
     std::uint64_t seed = secret[0];
@@ -825,6 +825,13 @@ enum class trust : std::uint8_t { checked, unchecked };
 // How much of a table verify() checks: `spot` 16 values spread over the table, `full` every value.
 enum class verify_level : std::uint8_t { spot, full };
 
+// How clear(clear_mode) takes the entries out of the index (#381). `reset` is what clear() does: zero
+// every group, which costs the size of the bucket array and never calls the hash, so it works on keys
+// that were moved from. `sparse` hashes every stored key: below one entry per 16 groups it takes each
+// entry out the way an erase does, so it costs what the table holds instead of the largest size it
+// had, and at or above that it resets.
+enum class clear_mode : std::uint8_t { reset, sparse };
+
 namespace bucket_type {
 
 // The index is groups of sixteen slots. A group holds one byte of fingerprint per slot, compared
@@ -1028,7 +1035,7 @@ struct require_avalanching : Hash {
 // exactly, and 32 of an 80 byte value rather than 51 -- 2560 bytes. `segmented_map` takes this as a
 // trailing parameter, which is worth setting when the rounding is what decides whether a segment
 // reaches an allocator's threshold: a "2 MB" segment is one whole huge page for a 16 byte pair and
-// 1.28 MB for a 40 byte one -- and when the values own heap memory: small segments land between the
+// 1.31 MB for a 40 byte one -- and when the values own heap memory: small segments land between the
 // values' own allocations, and iterating a map of strings at 4M entries is 3.3x `map` with 4096
 // byte segments and 1.24x with 256 KB. Kept small because a non-empty map holds a whole segment
 // (#350; notes/index-design.md, "segment size").
@@ -1224,8 +1231,9 @@ private:
         }
     };
 
-    // slow path: need to allocate a new segment every once in a while
-    void increase_capacity() {
+    // Slow path, once per segment, so out of line: the allocator's allocation path stays out of every
+    // insert site (#395).
+    ANKERL_UNORDERED_DENSE_NOINLINE void increase_capacity() {
         auto ba = Allocator(m_blocks.get_allocator());
 
         // Room for the pointer first. push_back is the other thing here that can throw -- it
@@ -1297,8 +1305,12 @@ public:
     // used to delegate to move assignment, which cannot express it: assignment has to consult
     // propagate_on_container_move_assignment, so with a propagating allocator it adopted other's
     // and the allocator the caller named was quietly dropped.
+    //
+    // This and both copy constructors delegate, so the object is complete before anything is moved
+    // or copied, and a throw partway runs the destructor. Initializing m_blocks directly left only
+    // its own destructor, which frees the array of segment pointers and not the segments (#401).
     segmented_vector(segmented_vector&& other, Allocator alloc) noexcept(allocators_always_equal)
-        : m_blocks(vec_alloc(alloc)) {
+        : segmented_vector(alloc) {
         if (allocators_always_equal || alloc == other.get_allocator()) {
             // Nothing to move element by element, the blocks just change hands.
             m_blocks = std::move(other.m_blocks);
@@ -1309,7 +1321,7 @@ public:
     }
 
     segmented_vector(segmented_vector const& other, Allocator alloc)
-        : m_blocks(vec_alloc(alloc)) {
+        : segmented_vector(alloc) {
         append_everything_from(other);
     }
 
@@ -1317,7 +1329,7 @@ public:
         : segmented_vector(std::move(other), other.get_allocator()) {}
 
     segmented_vector(segmented_vector const& other)
-        : m_blocks(vec_alloc_traits::select_on_container_copy_construction(other.m_blocks.get_allocator())) {
+        : segmented_vector(std::allocator_traits<Allocator>::select_on_container_copy_construction(other.get_allocator())) {
         append_everything_from(other);
     }
 
@@ -1515,12 +1527,15 @@ struct group_block : Group {
 // The bytes table::index() hands out (#299): no padding, so the bytes are the whole state, and the
 // sizes every number about the index in notes/index-design.md is in. group_big's index is four bytes
 // on a 32 bit target, which makes its block 88 there; index_format_id keeps the two apart.
-static_assert(sizeof(group_block<bucket_type::group>) == 88 &&
-                  std::has_unique_object_representations_v<group_block<bucket_type::group>>,
-              "group_block<group> must stay 88 bytes without padding");
-static_assert((sizeof(std::size_t) != 8 || sizeof(group_block<bucket_type::group_big>) == 152) &&
-                  std::has_unique_object_representations_v<group_block<bucket_type::group_big>>,
+static_assert(sizeof(group_block<bucket_type::group>) == 88, "group_block<group> must stay 88 bytes without padding");
+static_assert(sizeof(std::size_t) != 8 || sizeof(group_block<bucket_type::group_big>) == 152,
               "group_block<group_big> must stay 152 bytes without padding on a 64 bit target");
+#    if defined(__cpp_lib_has_unique_object_representations)
+static_assert(std::has_unique_object_representations_v<group_block<bucket_type::group>>,
+              "group_block<group> must have unique object representations");
+static_assert(std::has_unique_object_representations_v<group_block<bucket_type::group_big>>,
+              "group_block<group_big> must have unique object representations");
+#    endif
 
 // An empty table's index (#329): as many groups as the smallest array has, every slot empty and every
 // counter zero, shared by every table of this group type without an array of its own, and never
@@ -1530,7 +1545,7 @@ static_assert((sizeof(std::size_t) != 8 || sizeof(group_block<bucket_type::group
 inline constexpr std::size_t sentinel_groups = 4;
 
 template <typename Group>
-[[nodiscard]] auto sentinel_blocks() -> group_block<Group>* {
+[[nodiscard]] auto sentinel_blocks() noexcept -> group_block<Group>* {
     static std::array<group_block<Group>, sentinel_groups> static_blocks{};
     return static_blocks.data();
 }
@@ -1990,6 +2005,9 @@ public:
 template <typename T>
 using detect_is_view = typename T::is_view;
 
+template <typename Container>
+using detect_data = decltype(std::declval<Container const&>().data());
+
 template <typename Container, typename It>
 using detect_range_assign = decltype(std::declval<Container&>().assign(std::declval<It>(), std::declval<It>()));
 
@@ -2018,22 +2036,18 @@ template <class Key,
           class Hash,
           class KeyEqual,
           class AllocatorOrContainer,
-          class Bucket,
-          bool IsSegmented>
+          class Bucket>
 class table : public std::conditional_t<is_map_v<T>, base_table_type_map<T>, base_table_type_set> {
     using underlying_value_type = std::conditional_t<is_map_v<T>, std::pair<Key, T>, Key>;
-    using underlying_container_type = std::conditional_t<IsSegmented,
-                                                         segmented_vector<underlying_value_type, AllocatorOrContainer>,
-                                                         std::vector<underlying_value_type, AllocatorOrContainer>>;
 
 public:
-    using value_container_type = std::
-        conditional_t<is_detected_v<detect_iterator, AllocatorOrContainer>, AllocatorOrContainer, underlying_container_type>;
+    using value_container_type = std::conditional_t<is_detected_v<detect_iterator, AllocatorOrContainer>,
+                                                    AllocatorOrContainer,
+                                                    std::vector<underlying_value_type, AllocatorOrContainer>>;
 
 private:
-    // IsSegmented is about the values -- stable references, no reallocation of the payload. The
-    // index is two plain arrays either way: it is 5.5 bytes per slot, and a probe reads it by
-    // pointer.
+    // Whatever holds the values -- a segmented_vector for stable references, say -- the index is
+    // one plain array: it is 5.5 bytes per slot, and a probe reads it by pointer.
     using bucket_container_type = detail::index_container_for<Bucket, AllocatorOrContainer, value_container_type>;
     static_assert(std::is_same_v<typename bucket_container_type::block, detail::group_block<Bucket>>,
                   "an index container holds detail::group_block<Bucket>, see \"A custom index container\" in doc/usage.md");
@@ -2149,7 +2163,12 @@ public:
     using index_block = detail::group_block<Bucket>;
     using index_view = detail::group_view<Bucket>;
     static constexpr bool is_view_v = detail::is_detected_v<detail::detect_is_view, value_container_type>;
-    using view_type = table<Key, T, Hash, KeyEqual, detail::view_container<value_type>, Bucket, false>;
+    // Whether the values are one array that data() points at: std::vector and realloc_vector, not
+    // segmented_vector or std::deque. view() needs it.
+    static constexpr bool has_contiguous_values_v = std::is_convertible_v<
+        typename detail::detector<detail::nonesuch, void, detail::detect_data, value_container_type>::type,
+        value_type const*>;
+    using view_type = table<Key, T, Hash, KeyEqual, detail::view_container<value_type>, Bucket>;
     // What at() returns on a non-const table: the mapped value, const on a view, whose values are.
     template <typename Q>
     using mapped_ref = std::conditional_t<is_view_v, Q const&, Q&>;
@@ -2178,14 +2197,14 @@ private:
     // Wider than the need -- every table is a friend of every other, where merge wants only the ones
     // holding the same value type in the same container -- and C++17 has no way to say less: a friend
     // template cannot constrain its own argument list.
-    template <class, class, class, class, class, class, bool>
+    template <class, class, class, class, class, class>
     friend class table;
 
     // What merge() accepts: this table with another hash or another key_equal, which is the pair the
     // standard allows to differ. Everything else has to match, because the elements move out of one
     // container and into the other.
     template <class H2, class KE2>
-    using sibling_table = table<Key, T, H2, KE2, AllocatorOrContainer, Bucket, IsSegmented>;
+    using sibling_table = table<Key, T, H2, KE2, AllocatorOrContainer, Bucket>;
 
     static_assert(std::is_trivially_destructible_v<Bucket>, "assert there's no need to call destructor / std::destroy");
     static_assert(std::is_trivially_copyable_v<Bucket>, "assert we can just memset / memcpy");
@@ -2250,8 +2269,8 @@ private:
 
     // the index ///////////////////////////////////////////////////////////////
     //
-    // Sixteen one-byte fingerprints per group, compared at once, a second array with the value
-    // index of every slot, quadratic probing over groups, and eight overflow counters per group
+    // Sixteen one-byte fingerprints per group, compared at once, each slot's value index in the
+    // same 88 byte block, quadratic probing over groups, and eight overflow counters per group
     // that an insert increments in every full group it passes and an erase decrements again. A
     // probe stops at the first group whose counter for this hash is zero, since no entry with
     // those bits ever went past it. There are no tombstones, so no rehash is ever needed to
@@ -2261,7 +2280,7 @@ private:
     // was full sits in a later group and stays there even after the home group empties again, so a
     // table that has churned probes a little further than one built from the same contents: at
     // load 0.76, measured, 1.14 groups per hit against 1.03 and 1.27 per miss against 1.05. It
-    // plateaus after about a dozen turnovers rather than growing, which is the difference from a
+    // plateaus after about four turnovers rather than growing, which is the difference from a
     // design that leaves tombstones behind. An erase cannot know where the element it frees would
     // have gone had the table been built from what is left; what does take the drift back is the
     // element itself, the next time a writing operation finds it: see move_home below.
@@ -3039,6 +3058,92 @@ private:
         m_buckets.clear_metadata();
     }
 
+    // Below one entry per this many groups, clear(clear_mode::sparse) takes each entry out of the
+    // index the way an erase does instead of resetting every group, so that it costs what the table
+    // holds and not the largest size it ever had: at a 4M peak holding 16 entries a reset writes
+    // 46 MB (#381). A reset costs 1.2-6 ns a group; taking one entry out costs its hash and its
+    // probe, which is what its insert paid. Measured break-even, in groups per entry: 4 for
+    // integers, 8 for 16 byte strings, 16 for 135 byte ones, 48-64 for 1 KB ones. 16 is within 5% of
+    // the best geomean over those four key kinds, in and out of cache, both compilers; what it gives
+    // up is a 1 KB key just past it, whose clear is up to 2x slower than a reset
+    // (notes/index-design.md, "clear(clear_mode::sparse) costs what the table holds"). The threshold
+    // depends only on size() and the group count, like growth (#248), so bucket_count() never
+    // changes.
+    static constexpr std::size_t clear_per_entry_groups = 16;
+
+    // Empties the slot of every value and takes the value out of each counter its insert put it in:
+    // slot_of_value's walk, which compares value indices and never keys, with uncount's decrement
+    // folded in so that each group on the way is visited once. Nothing is moved or repointed, since
+    // m_values.clear() follows. False when it cannot finish exactly -- a counter saturated at 255,
+    // which no erase decrements and only a reset zeroes; a counter already at zero on the way, which
+    // is a key mutated in place; or as many group visits as the index has groups -- and the caller
+    // then resets every group, which is right from whatever state this stopped in. A hash that
+    // throws leaves the index half emptied: reset it, drop the values, and pass the exception on.
+    [[nodiscard]] auto clear_slots_of_values() -> bool {
+        if constexpr (ANKERL_UNORDERED_DENSE_HAS_EXCEPTIONS() &&
+                      !noexcept(std::declval<Hash const&>()(std::declval<key_type const&>()))) {
+            try {
+                return clear_slots_of_values_unguarded();
+            } catch (...) {
+                clear_buckets();
+                m_values.clear();
+                throw;
+            }
+        } else {
+            return clear_slots_of_values_unguarded();
+        }
+    }
+
+    [[nodiscard]] auto clear_slots_of_values_unguarded() -> bool {
+        static_assert(!is_view_v, "map_view and set_view are read only");
+        // Read before the first fingerprint store, which may alias anything (fill_buckets_from_values
+        // says why), and the values are walked with an iterator for the same reason.
+        auto* groups = m_buckets.data();
+        auto const mask = m_group_mask;
+        auto const shifts = m_shifts;
+        // One visit per group in all: survivors far from home cannot make the walk visit more groups
+        // than the reset that follows it writes. The visits are scattered and each hashes, so this
+        // bounds the walk's visits, not its time.
+        auto budget = m_buckets.size();
+        value_idx_type value_idx = 0;
+        for (auto const& value : m_values) {
+            auto const mh = mixed_hash(get_key(value));
+            auto const word = fingerprint_word(mh);
+            auto const counter = word & 7U;
+            auto group_idx = static_cast<value_idx_type>(mh >> shifts);
+            value_idx_type delta = 0;
+            while (true) {
+                if (budget == 0) {
+                    return false;
+                }
+                --budget;
+                auto& group = groups[group_idx];
+                auto lanes = match_fingerprint(group, word);
+                while (lanes != 0) {
+                    auto const lane = first_lane(lanes);
+                    if (group.m_index[lane] == value_idx) {
+                        group.m_fingerprints[lane] = 0;
+                        break;
+                    }
+                    lanes &= lanes - 1;
+                }
+                if (lanes != 0) {
+                    break;
+                }
+                // A value's own insert counted it here, so zero means its key is not the one it was
+                // placed with, and the walk would otherwise wrap that counter to 255.
+                auto& passed = group.m_overflows[counter];
+                if (passed == 0 || passed == 255) {
+                    return false;
+                }
+                --passed;
+                group_idx = static_cast<value_idx_type>((group_idx + (++delta)) & mask);
+            }
+            ++value_idx;
+        }
+        return true;
+    }
+
     // Into an index just allocated, so already empty.
     ANKERL_UNORDERED_DENSE_NOINLINE void fill_buckets_from_values() {
         static_assert(!is_view_v, "map_view and set_view are read only");
@@ -3219,11 +3324,15 @@ private:
         return it_isinserted;
     }
 
-    // The value container's emplace_back, inlined whatever the caller's inlining budget: gcc runs
-    // out of it in a large insert loop and calls emplace_back out of line, and a map that is a local
-    // of the caller is then written to the stack and read back around every call (#321).
+    // The value container's emplace_back. The always_inline wrapper is not neutral: calling
+    // emplace_back directly from place_element_at makes clang call it out of line for a
+    // map<std::string, std::vector<std::string>>, which it inlines through this.
+    //
+    // Not `flatten` (5.2.0 to 5.3.3): it inlined the value's constructor, the container's growth
+    // and the allocator too, up to a minute of gcc per try_emplace, for a few percent of gcc's
+    // instructions in one benchmark binary (#395, notes "`flatten` on `append_value` removed").
     template <typename... Args>
-    ANKERL_UNORDERED_DENSE_FORCEINLINE ANKERL_UNORDERED_DENSE_FLATTEN void append_value(Args&&... args) {
+    ANKERL_UNORDERED_DENSE_FORCEINLINE void append_value(Args&&... args) {
         m_values.emplace_back(std::forward<Args>(args)...);
     }
 
@@ -4169,6 +4278,24 @@ public:
         }
     }
 
+    // clear_mode::sparse hashes every stored key whenever it walks, so each must still hash as it did
+    // when it was inserted: not after keys were moved out, for which there is clear(). Below one entry per
+    // clear_per_entry_groups groups it takes each entry out of the index by its own walk and costs what
+    // the table holds; otherwise it resets as clear() does, and so does a walk that meets a saturated
+    // counter or has visited as many groups as the index has, so the walk never visits more groups
+    // than the reset writes. If the hash throws, the table is left empty and the exception passes on.
+    // Neither frees the array (#381).
+    void clear(clear_mode mode) {
+        if (mode == clear_mode::sparse && !empty() && m_values.size() < m_buckets.size() / clear_per_entry_groups) {
+            if (!clear_slots_of_values()) {
+                clear_buckets();
+            }
+            m_values.clear();
+        } else {
+            clear();
+        }
+    }
+
     ANKERL_UNORDERED_DENSE_FORCEINLINE auto insert(value_type const& value) -> std::pair<iterator, bool> {
         return emplace(value);
     }
@@ -4978,8 +5105,9 @@ public:
     }
 
     // nonstandard API (#299): a read only view of this table, sharing its bytes; invalidated like
-    // index() and values(). For values in one array; a segmented table has none.
-    template <bool V = is_view_v, std::enable_if_t<!V && !IsSegmented, bool> = true>
+    // index() and values(). Only for a value container whose data() points at its values in one
+    // array: a segmented_vector has none.
+    template <bool V = !is_view_v && has_contiguous_values_v, std::enable_if_t<V, bool> = true>
     [[nodiscard]] auto view() const noexcept -> view_type {
         return view_type(
             detail::view_container<value_type>(m_values.data(), m_values.size()), index(), trust::unchecked, m_hash, m_equal);
@@ -5125,20 +5253,15 @@ public:
     }
 };
 
-// What a segmented alias puts in the container slot, so that the segment size can be chosen there.
-//
-// `table` builds `segmented_vector<value_type, Alloc>` itself from its IsSegmented flag, and that
-// spelling has no room for a size. Resolving the container in the alias reaches it without an eighth
-// `table` parameter, which would change `erase_if`'s deduction and every mangled name. The default
-// size passes the allocator through instead of wrapping it, because `table` then builds exactly this
-// type anyway and `segmented_map<K, V>` stays the type it has always been.
+// What a segmented alias puts in the container slot: a segmented_vector on the allocator it was
+// given, or a container given in the allocator slot as it is. A segmented_map is a map with this
+// container in its fifth parameter, the way realloc_map is one with a realloc_vector (#399).
 template <class Value, class AllocatorOrContainer, std::size_t MaxSegmentSizeBytes>
 struct segmented_container {
     static_assert(!is_detected_v<detect_iterator, AllocatorOrContainer> || MaxSegmentSizeBytes == default_segment_size_bytes,
                   "a container in the allocator slot carries its own segment size; drop the size argument");
 
-    using type = std::conditional_t<is_detected_v<detect_iterator, AllocatorOrContainer> ||
-                                        MaxSegmentSizeBytes == default_segment_size_bytes,
+    using type = std::conditional_t<is_detected_v<detect_iterator, AllocatorOrContainer>,
                                     AllocatorOrContainer,
                                     segmented_vector<Value, AllocatorOrContainer, MaxSegmentSizeBytes>>;
 };
@@ -5154,8 +5277,17 @@ template <class Key,
           class KeyEqual = std::equal_to<Key>,
           class AllocatorOrContainer = std::allocator<std::pair<Key, T>>,
           class Bucket = bucket_type::group>
-using map = detail::table<Key, T, Hash, KeyEqual, AllocatorOrContainer, Bucket, false>;
+using map = detail::table<Key, T, Hash, KeyEqual, AllocatorOrContainer, Bucket>;
 
+template <class Key,
+          class Hash = hash<Key>,
+          class KeyEqual = std::equal_to<Key>,
+          class AllocatorOrContainer = std::allocator<Key>,
+          class Bucket = bucket_type::group>
+using set = detail::table<Key, void, Hash, KeyEqual, AllocatorOrContainer, Bucket>;
+
+// A map and a set whose values are in a segmented_vector: `map` with that container in the container
+// slot, built here from the allocator so that the segment size can be given after the bucket.
 template <class Key,
           class T,
           class Hash = hash<Key>,
@@ -5163,21 +5295,12 @@ template <class Key,
           class AllocatorOrContainer = std::allocator<std::pair<Key, T>>,
           class Bucket = bucket_type::group,
           std::size_t MaxSegmentSizeBytes = default_segment_size_bytes>
-using segmented_map =
-    detail::table<Key,
-                  T,
-                  Hash,
-                  KeyEqual,
-                  detail::segmented_container_for<std::pair<Key, T>, AllocatorOrContainer, MaxSegmentSizeBytes>,
-                  Bucket,
-                  true>;
-
-template <class Key,
-          class Hash = hash<Key>,
-          class KeyEqual = std::equal_to<Key>,
-          class AllocatorOrContainer = std::allocator<Key>,
-          class Bucket = bucket_type::group>
-using set = detail::table<Key, void, Hash, KeyEqual, AllocatorOrContainer, Bucket, false>;
+using segmented_map = map<Key,
+                          T,
+                          Hash,
+                          KeyEqual,
+                          detail::segmented_container_for<std::pair<Key, T>, AllocatorOrContainer, MaxSegmentSizeBytes>,
+                          Bucket>;
 
 template <class Key,
           class Hash = hash<Key>,
@@ -5185,22 +5308,17 @@ template <class Key,
           class AllocatorOrContainer = std::allocator<Key>,
           class Bucket = bucket_type::group,
           std::size_t MaxSegmentSizeBytes = default_segment_size_bytes>
-using segmented_set = detail::table<Key,
-                                    void,
-                                    Hash,
-                                    KeyEqual,
-                                    detail::segmented_container_for<Key, AllocatorOrContainer, MaxSegmentSizeBytes>,
-                                    Bucket,
-                                    true>;
+using segmented_set =
+    set<Key, Hash, KeyEqual, detail::segmented_container_for<Key, AllocatorOrContainer, MaxSegmentSizeBytes>, Bucket>;
 
 // A read only map or set over memory the caller owns (#299): the values as one array and the index
 // as table::index() gave it out, constructed from both with no hashing and nothing copied. See
 // "Loading a map from its values and its index" in doc/usage.md for what the caller must provide.
 template <class Key, class T, class Hash = hash<Key>, class KeyEqual = std::equal_to<Key>, class Bucket = bucket_type::group>
-using map_view = detail::table<Key, T, Hash, KeyEqual, detail::view_container<std::pair<Key, T>>, Bucket, false>;
+using map_view = detail::table<Key, T, Hash, KeyEqual, detail::view_container<std::pair<Key, T>>, Bucket>;
 
 template <class Key, class Hash = hash<Key>, class KeyEqual = std::equal_to<Key>, class Bucket = bucket_type::group>
-using set_view = detail::table<Key, void, Hash, KeyEqual, detail::view_container<Key>, Bucket, false>;
+using set_view = detail::table<Key, void, Hash, KeyEqual, detail::view_container<Key>, Bucket>;
 
 #    if defined(ANKERL_UNORDERED_DENSE_PMR)
 
@@ -5208,7 +5326,10 @@ namespace pmr {
 
 template <class Key, class T, class Hash = hash<Key>, class KeyEqual = std::equal_to<Key>, class Bucket = bucket_type::group>
 using map =
-    detail::table<Key, T, Hash, KeyEqual, ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<std::pair<Key, T>>, Bucket, false>;
+    unordered_dense::map<Key, T, Hash, KeyEqual, ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<std::pair<Key, T>>, Bucket>;
+
+template <class Key, class Hash = hash<Key>, class KeyEqual = std::equal_to<Key>, class Bucket = bucket_type::group>
+using set = unordered_dense::set<Key, Hash, KeyEqual, ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<Key>, Bucket>;
 
 template <class Key,
           class T,
@@ -5216,33 +5337,21 @@ template <class Key,
           class KeyEqual = std::equal_to<Key>,
           class Bucket = bucket_type::group,
           std::size_t MaxSegmentSizeBytes = default_segment_size_bytes>
-using segmented_map =
-    detail::table<Key,
-                  T,
-                  Hash,
-                  KeyEqual,
-                  detail::segmented_container_for<std::pair<Key, T>,
-                                                  ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<std::pair<Key, T>>,
-                                                  MaxSegmentSizeBytes>,
-                  Bucket,
-                  true>;
-
-template <class Key, class Hash = hash<Key>, class KeyEqual = std::equal_to<Key>, class Bucket = bucket_type::group>
-using set = detail::table<Key, void, Hash, KeyEqual, ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<Key>, Bucket, false>;
+using segmented_map = unordered_dense::segmented_map<Key,
+                                                     T,
+                                                     Hash,
+                                                     KeyEqual,
+                                                     ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<std::pair<Key, T>>,
+                                                     Bucket,
+                                                     MaxSegmentSizeBytes>;
 
 template <class Key,
           class Hash = hash<Key>,
           class KeyEqual = std::equal_to<Key>,
           class Bucket = bucket_type::group,
           std::size_t MaxSegmentSizeBytes = default_segment_size_bytes>
-using segmented_set = detail::table<
-    Key,
-    void,
-    Hash,
-    KeyEqual,
-    detail::segmented_container_for<Key, ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<Key>, MaxSegmentSizeBytes>,
-    Bucket,
-    true>;
+using segmented_set = unordered_dense::
+    segmented_set<Key, Hash, KeyEqual, ANKERL_UNORDERED_DENSE_PMR::polymorphic_allocator<Key>, Bucket, MaxSegmentSizeBytes>;
 
 } // namespace pmr
 
@@ -5260,18 +5369,11 @@ using segmented_set = detail::table<
 
 namespace std { // NOLINT(cert-dcl58-cpp)
 
-template <class Key,
-          class T,
-          class Hash,
-          class KeyEqual,
-          class AllocatorOrContainer,
-          class Bucket,
-          class Pred,
-          bool IsSegmented>
+template <class Key, class T, class Hash, class KeyEqual, class AllocatorOrContainer, class Bucket, class Pred>
 // NOLINTNEXTLINE(cert-dcl58-cpp)
-auto erase_if(ankerl::unordered_dense::detail::table<Key, T, Hash, KeyEqual, AllocatorOrContainer, Bucket, IsSegmented>& map,
-              Pred pred) -> std::size_t {
-    using map_t = ankerl::unordered_dense::detail::table<Key, T, Hash, KeyEqual, AllocatorOrContainer, Bucket, IsSegmented>;
+auto erase_if(ankerl::unordered_dense::detail::table<Key, T, Hash, KeyEqual, AllocatorOrContainer, Bucket>& map, Pred pred)
+    -> std::size_t {
+    using map_t = ankerl::unordered_dense::detail::table<Key, T, Hash, KeyEqual, AllocatorOrContainer, Bucket>;
 
     // going back to front because erase() invalidates the end iterator
     auto const old_size = map.size();
