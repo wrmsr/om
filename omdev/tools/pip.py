@@ -54,7 +54,7 @@ class Cli(ap.Cli):
         for l in src.splitlines(keepends=True):
             if l.startswith('-e'):
                 continue
-            pr = parse_requirement(l)
+            pr = parse_requirement(l.strip())
             if pr.name in DEV_DEP_NAMES:
                 continue
             out.append(l)
