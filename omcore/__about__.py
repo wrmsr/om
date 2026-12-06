@@ -125,7 +125,7 @@ class Project(ProjectBase):
 
             'pygments ~= 2.21',
 
-            'regex ~= 2026.11',
+            'regex ~= 2026.12',
         ],
     }
 
