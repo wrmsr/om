@@ -88,6 +88,10 @@ interp = '@12'
 inherits = ['_lite']
 interp = '@13'
 
+[tool.om.pyproject.venvs.'13t']
+inherits = ['_lite']
+interp = '@13t'
+
 [tool.om.pyproject.venvs.'14']
 inherits = ['_lite']
 interp = '@14'
