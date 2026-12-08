@@ -57,14 +57,6 @@ interp = '@15t'
 inherits = ['_defaults']
 interp = '@15dt'
 
-[tool.om.pyproject.venvs.'14']
-inherits = ['_defaults']
-interp = '@14'
-
-[tool.om.pyproject.venvs.'14t']
-inherits = ['_defaults']
-interp = '@14t'
-
 
 #
 
@@ -95,6 +87,14 @@ interp = '@12'
 [tool.om.pyproject.venvs.'13']
 inherits = ['_lite']
 interp = '@13'
+
+[tool.om.pyproject.venvs.'14']
+inherits = ['_lite']
+interp = '@14'
+
+[tool.om.pyproject.venvs.'14t']
+inherits = ['_lite']
+interp = '@14t'
 
 #
 
