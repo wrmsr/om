@@ -42,7 +42,7 @@ mypy==2.4.1
 astpretty==3.0.0
 
 gprof2dot==2026.12.5
-guppy3==3.2.0  # @om-venv !14t !14dt
+guppy3==3.2.0
 objgraph==3.7.0
 memray==1.21.0
 
@@ -84,7 +84,7 @@ uvicorn[standard]==0.55.0
 sqlean.py==3.54.1.0
 # git+https://github.com/wrmsr/sqlean.py.git
 
-duckdb==2.0.1  # @om-venv !14t !14dt !15t  # SLOW COMPILE
+duckdb==2.0.1  # @om-venv !15t  # SLOW COMPILE
 
 pycparser==3.12
 pcpp==1.30
@@ -106,27 +106,27 @@ numpy==2.5.5
 
 # !! These install but enable the GIL on import
 # FIXME: tree-sitter==0.26.1 segfaults
-tree-sitter==0.26.0  # @om-venv !14t !14dt !15t
-tree-sitter-bash==0.25.1  # @om-venv !14t !14dt !15t
-tree-sitter-css==0.25.0  # @om-venv !14t !14dt !15t
-tree-sitter-go==0.25.0  # @om-venv !14t !14dt !15t
-tree-sitter-html==0.23.2  # @om-venv !14t !14dt !15t
-tree-sitter-java==0.23.5  # @om-venv !14t !14dt !15t
-tree-sitter-javascript==0.25.0  # @om-venv !14t !14dt !15t
-tree-sitter-json==0.24.8  # @om-venv !14t !14dt !15t
-tree-sitter-markdown==0.5.4  # @om-venv !14t !14dt !15t
-tree-sitter-python==0.25.0  # @om-venv !14t !14dt !15t
-tree-sitter-regex==0.25.0  # @om-venv !14t !14dt !15t
-tree-sitter-rust==0.24.2  # @om-venv !14t !14dt !15t
-tree-sitter-sql==0.3.13  # @om-venv !14t !14dt !15t
-tree-sitter-toml==0.7.0  # @om-venv !14t !14dt !15t
-tree-sitter-xml==0.7.0  # @om-venv !14t !14dt !15t
-tree-sitter-yaml==0.7.2  # @om-venv !14t !14dt !15t
+tree-sitter==0.26.0  # @om-venv !15t
+tree-sitter-bash==0.25.1  # @om-venv !15t
+tree-sitter-css==0.25.0  # @om-venv !15t
+tree-sitter-go==0.25.0  # @om-venv !15t
+tree-sitter-html==0.23.2  # @om-venv !15t
+tree-sitter-java==0.23.5  # @om-venv !15t
+tree-sitter-javascript==0.25.0  # @om-venv !15t
+tree-sitter-json==0.24.8  # @om-venv !15t
+tree-sitter-markdown==0.5.4  # @om-venv !15t
+tree-sitter-python==0.25.0  # @om-venv !15t
+tree-sitter-regex==0.25.0  # @om-venv !15t
+tree-sitter-rust==0.24.2  # @om-venv !15t
+tree-sitter-sql==0.3.13  # @om-venv !15t
+tree-sitter-toml==0.7.0  # @om-venv !15t
+tree-sitter-xml==0.7.0  # @om-venv !15t
+tree-sitter-yaml==0.7.2  # @om-venv !15t
 
 snowflake-connector-python==5.2.0
 # snowflake-sqlalchemy==1.7.7
 
-trino==0.340.0  # @om-venv !14t !14dt !15t  # orjson
+trino==0.340.0  # @om-venv !15t  # orjson
 
 huggingface-hub==2.6.0
 hf-xet==1.8.2
@@ -144,7 +144,7 @@ sentence-transformers==6.3.0  # @om-venv !15t
 
 sentencepiece==0.2.3
 tiktoken==0.14.0
-tokenizers==0.23.3  # @om-venv !14t !14dt !15t
+tokenizers==0.23.3  # @om-venv !15t
 
 llama-cpp-python; sys_platform == "darwin"
 
@@ -162,11 +162,11 @@ pynacl==1.6.2
 bcrypt==5.1.0  # @om-venv !15t
 
 mlx==0.32.5; sys_platform == "darwin"
-mlx-lm==0.32.2; sys_platform == "darwin"  # @om-venv !14t !14dt !15t
+mlx-lm==0.32.2; sys_platform == "darwin"  # @om-venv !15t
 
 apsw==3.54.1.0
 
-rapidocr==3.10.0  # @om-venv !14t !14dt !15t
+rapidocr==3.10.0  # @om-venv !15t
 omegaconf==2.4.0
 
 pillow==13.0.0
