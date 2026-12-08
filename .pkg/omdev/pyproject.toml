@@ -34,7 +34,7 @@ omllm = [
     'omllm == 0.0.78',
 ]
 black = [
-    'black ~= 26.10',
+    'black ~= 26.12',
 ]
 c = [
     'pycparser ~= 3.12',
@@ -51,7 +51,7 @@ pillow = [
     'pillow ~= 13.0',
 ]
 prof = [
-    'gprof2dot ~= 2025.4',
+    'gprof2dot ~= 2026.12',
 ]
 pyright = [
     'basedpyright ~= 1.40',
@@ -95,14 +95,14 @@ cli = [
 all = [
     'ominfra == 0.0.78',
     'omllm == 0.0.78',
-    'black ~= 26.10',
+    'black ~= 26.12',
     'pycparser ~= 3.12',
     'pcpp ~= 1.30',
     'docutils ~= 0.23',
     'rapidocr ~= 3.10',
     'onnxruntime ~= 1.32',
     'pillow ~= 13.0',
-    'gprof2dot ~= 2025.4',
+    'gprof2dot ~= 2026.12',
     'basedpyright ~= 1.40',
     'segno ~= 1.6',
     'ruff ~= 0.17',

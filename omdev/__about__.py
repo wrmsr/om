@@ -26,7 +26,7 @@ class Project(ProjectBase):
         #
 
         'black': [
-            'black ~= 26.10',
+            'black ~= 26.12',
         ],
 
         'c': [
@@ -49,7 +49,7 @@ class Project(ProjectBase):
         ],
 
         'prof': [
-            'gprof2dot ~= 2025.4',
+            'gprof2dot ~= 2026.12',
         ],
 
         'pyright': [
