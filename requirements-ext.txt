@@ -71,7 +71,7 @@ wasmtime==51.0.0
 ##
 # bins
 
-deno==2.9.8
+deno==2.9.9
 playwright==1.65.3
 ripgrep==15.1.0
 # mojo==1.2.0
