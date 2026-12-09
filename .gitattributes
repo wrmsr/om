@@ -80,6 +80,7 @@ omllm/llm/backends/scripted/_dataclasses.py linguist-generated
 omllm/llm/models/_dataclasses.py linguist-generated
 omllm/local/_dataclasses.py linguist-generated
 omllm/modeldb/_dataclasses.py linguist-generated
+omllm/mux/_dataclasses.py linguist-generated
 omllm/specs/acp/_dataclasses.py linguist-generated
 omllm/specs/acp/protocol.py linguist-generated
 omllm/specs/mcp/_dataclasses.py linguist-generated

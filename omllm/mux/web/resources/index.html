@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="omllm-mux-token" content="__OMLLM_MUX_TOKEN__">
+  <title>omllm.mux</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="shell" id="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="brand">
+            <span class="brand-mark"></span>
+            <span class="brand-name">omllm.mux</span>
+          </div>
+          <span class="conn-pill" id="conn-pill" data-state="connecting">connecting</span>
+        </div>
+        <div class="sidebar-controls">
+          <input
+            type="search"
+            id="session-filter"
+            class="filter-input"
+            placeholder="Filter sessions..."
+            autocomplete="off"
+          >
+          <div class="filter-pills" id="filter-pills">
+            <button type="button" class="pill active" data-filter="all">All</button>
+            <button type="button" class="pill" data-filter="attention">Attention</button>
+            <button type="button" class="pill" data-filter="busy">Running</button>
+            <button type="button" class="pill" data-filter="idle">Idle</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="session-list" id="session-list" role="listbox" aria-label="Harness sessions"></div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn btn-primary btn-full" id="btn-new-session">+ New Session</button>
+        <button type="button" class="btn btn-ghost btn-palette" id="btn-palette" title="Quick switcher (Ctrl+K)">Ctrl+K</button>
+      </div>
+    </aside>
+
+    <div class="workspace" id="workspace">
+      <div class="attention-strip hidden" id="attention-strip"></div>
+      <header class="ws-header" id="ws-header"></header>
+      <div class="plan-bar hidden" id="plan-bar"></div>
+
+      <div class="ws-body" id="ws-body" data-view="chat">
+        <main class="transcript-pane" id="transcript-pane">
+          <div class="transcript" id="transcript"></div>
+        </main>
+        <section class="terminal-pane hidden" id="terminal-pane"></section>
+      </div>
+
+      <footer class="composer-footer" id="composer-footer">
+        <div class="toast hidden" id="toast"></div>
+        <div class="composer-wrap" id="composer-wrap"></div>
+      </footer>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true"></div>
+
+  <script type="module" src="/static/app.mjs"></script>
+</body>
+</html>

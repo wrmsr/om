@@ -107,6 +107,13 @@ exclude = [
     '_cache/*.json',
     '_cache/*.json.*',
 ]
+'omllm.mux.web' = [
+    'resources/*',
+    'resources/core/*',
+    'resources/ui/*',
+    'resources/vendor/*',
+    'resources/vendor/packages/marked/*',
+]
 'omllm.ui.web' = [
     'resources/*',
     'resources/core/*',

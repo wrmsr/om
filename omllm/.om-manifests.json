@@ -874,6 +874,20 @@
     }
   },
   {
+    "module": ".mux.__main__",
+    "attr": null,
+    "file": "omllm/mux/__main__.py",
+    "line": 1,
+    "value": {
+      "!omdev.cli.types.CliModule": {
+        "name": [
+          "mux"
+        ],
+        "module": "omllm.mux.__main__"
+      }
+    }
+  },
+  {
     "module": ".ui.__main__",
     "attr": null,
     "file": "omllm/ui/__main__.py",
