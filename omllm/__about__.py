@@ -20,7 +20,7 @@ class Project(ProjectBase):
         ],
 
         'interop': [
-            'huggingface-hub ~= 2.6',
+            'huggingface-hub ~= 2.7',
 
             'llama-cpp-python ~= 0.3',
 

@@ -31,7 +31,7 @@ omdev = [
     'omdev == 0.0.78',
 ]
 interop = [
-    'huggingface-hub ~= 2.6',
+    'huggingface-hub ~= 2.7',
     'llama-cpp-python ~= 0.3',
     'mlx ~= 0.32; sys_platform == "darwin"',
     'mlx-lm ~= 0.32; sys_platform == "darwin"',
@@ -47,7 +47,7 @@ search = [
 ]
 all = [
     'omdev == 0.0.78',
-    'huggingface-hub ~= 2.6',
+    'huggingface-hub ~= 2.7',
     'llama-cpp-python ~= 0.3',
     'mlx ~= 0.32; sys_platform == "darwin"',
     'mlx-lm ~= 0.32; sys_platform == "darwin"',

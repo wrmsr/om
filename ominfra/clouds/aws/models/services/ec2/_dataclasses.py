@@ -8973,7 +8973,7 @@ def _process_dataclass__7d895904a7e9e1ba8f8f91d3cd8561392674b2f4():
 
 
 @_register(
-    installer_sha1='87220d581c6604d52d7009a47e01ba03de0a4e14',
+    installer_sha1='98cfc979bd5c4c48a4f8786335d324aee2593702',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -9009,27 +9009,28 @@ def _process_dataclass__7d895904a7e9e1ba8f8f91d3cd8561392674b2f4():
             "e, False, False, False), (('image_watermarks', True, True, None, True, True, False, None), 'instance', 'va"
             "lue', None, False, False, False), (('scan_results', True, True, None, True, True, False, None), 'instance'"
             ", 'value', None, False, False, False), (('instance_type_specification', True, True, None, True, True, Fals"
-            "e, None), 'instance', 'value', None, False, False, False), (('image_id', True, True, None, True, True, Fal"
-            "se, None), 'instance', 'value', None, False, False, False), (('image_location', True, True, None, True, Tr"
-            "ue, False, None), 'instance', 'value', None, False, False, False), (('state', True, True, None, True, True"
-            ", False, None), 'instance', 'value', None, False, False, False), (('owner_id', True, True, None, True, Tru"
-            "e, False, None), 'instance', 'value', None, False, False, False), (('creation_date', True, True, None, Tru"
-            "e, True, False, None), 'instance', 'value', None, False, False, False), (('public', True, True, None, True"
-            ", True, False, None), 'instance', 'value', None, False, False, False), (('product_codes', True, True, None"
-            ", True, True, False, None), 'instance', 'value', None, False, False, False), (('architecture', True, True,"
-            " None, True, True, False, None), 'instance', 'value', None, False, False, False), (('image_type', True, Tr"
-            "ue, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('kernel_id', True, "
-            "True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('ramdisk_id', Tru"
-            "e, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('platform', Tr"
-            "ue, True, None, True, True, False, None), 'instance', 'value', None, False, False, False)), False, 0, ()),"
-            " ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
+            "e, None), 'instance', 'value', None, False, False, False), (('owner_organization_paths', True, True, None,"
+            " True, True, False, None), 'instance', 'value', None, False, False, False), (('image_id', True, True, None"
+            ", True, True, False, None), 'instance', 'value', None, False, False, False), (('image_location', True, Tru"
+            "e, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('state', True, True,"
+            " None, True, True, False, None), 'instance', 'value', None, False, False, False), (('owner_id', True, True"
+            ", None, True, True, False, None), 'instance', 'value', None, False, False, False), (('creation_date', True"
+            ", True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('public', True,"
+            " True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('product_codes',"
+            " True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('architect"
+            "ure', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('imag"
+            "e_type', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (('k"
+            "ernel_id', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False), (("
+            "'ramdisk_id', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False),"
+            " (('platform', True, True, None, True, True, False, None), 'instance', 'value', None, False, False, False)"
+            "), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'Image'),
     ),
 )
-def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
+def _process_dataclass__98cfc979bd5c4c48a4f8786335d324aee2593702():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -9119,6 +9120,8 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
         __dataclass__init__fields__40__default = __dataclass__spec.fields[40].default.must()
         __dataclass__init__fields__41__annotation = __dataclass__spec.fields[41].annotation
         __dataclass__init__fields__41__default = __dataclass__spec.fields[41].default.must()
+        __dataclass__init__fields__42__annotation = __dataclass__spec.fields[42].annotation
+        __dataclass__init__fields__42__default = __dataclass__spec.fields[42].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -9158,6 +9161,7 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
                 image_watermarks=self.image_watermarks,
                 scan_results=self.scan_results,
                 instance_type_specification=self.instance_type_specification,
+                owner_organization_paths=self.owner_organization_paths,
                 image_id=self.image_id,
                 image_location=self.image_location,
                 state=self.state,
@@ -9209,6 +9213,7 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
                 self.image_watermarks == other.image_watermarks and
                 self.scan_results == other.scan_results and
                 self.instance_type_specification == other.instance_type_specification and
+                self.owner_organization_paths == other.owner_organization_paths and
                 self.image_id == other.image_id and
                 self.image_location == other.image_location and
                 self.state == other.state and
@@ -9256,6 +9261,7 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
             'image_watermarks',
             'scan_results',
             'instance_type_specification',
+            'owner_organization_paths',
             'image_id',
             'image_location',
             'state',
@@ -9321,6 +9327,7 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
                 self.image_watermarks,
                 self.scan_results,
                 self.instance_type_specification,
+                self.owner_organization_paths,
                 self.image_id,
                 self.image_location,
                 self.state,
@@ -9369,18 +9376,19 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
             image_watermarks: __dataclass__init__fields__27__annotation = __dataclass__init__fields__27__default,
             scan_results: __dataclass__init__fields__28__annotation = __dataclass__init__fields__28__default,
             instance_type_specification: __dataclass__init__fields__29__annotation = __dataclass__init__fields__29__default,
-            image_id: __dataclass__init__fields__30__annotation = __dataclass__init__fields__30__default,
-            image_location: __dataclass__init__fields__31__annotation = __dataclass__init__fields__31__default,
-            state: __dataclass__init__fields__32__annotation = __dataclass__init__fields__32__default,
-            owner_id: __dataclass__init__fields__33__annotation = __dataclass__init__fields__33__default,
-            creation_date: __dataclass__init__fields__34__annotation = __dataclass__init__fields__34__default,
-            public: __dataclass__init__fields__35__annotation = __dataclass__init__fields__35__default,
-            product_codes: __dataclass__init__fields__36__annotation = __dataclass__init__fields__36__default,
-            architecture: __dataclass__init__fields__37__annotation = __dataclass__init__fields__37__default,
-            image_type: __dataclass__init__fields__38__annotation = __dataclass__init__fields__38__default,
-            kernel_id: __dataclass__init__fields__39__annotation = __dataclass__init__fields__39__default,
-            ramdisk_id: __dataclass__init__fields__40__annotation = __dataclass__init__fields__40__default,
-            platform: __dataclass__init__fields__41__annotation = __dataclass__init__fields__41__default,
+            owner_organization_paths: __dataclass__init__fields__30__annotation = __dataclass__init__fields__30__default,
+            image_id: __dataclass__init__fields__31__annotation = __dataclass__init__fields__31__default,
+            image_location: __dataclass__init__fields__32__annotation = __dataclass__init__fields__32__default,
+            state: __dataclass__init__fields__33__annotation = __dataclass__init__fields__33__default,
+            owner_id: __dataclass__init__fields__34__annotation = __dataclass__init__fields__34__default,
+            creation_date: __dataclass__init__fields__35__annotation = __dataclass__init__fields__35__default,
+            public: __dataclass__init__fields__36__annotation = __dataclass__init__fields__36__default,
+            product_codes: __dataclass__init__fields__37__annotation = __dataclass__init__fields__37__default,
+            architecture: __dataclass__init__fields__38__annotation = __dataclass__init__fields__38__default,
+            image_type: __dataclass__init__fields__39__annotation = __dataclass__init__fields__39__default,
+            kernel_id: __dataclass__init__fields__40__annotation = __dataclass__init__fields__40__default,
+            ramdisk_id: __dataclass__init__fields__41__annotation = __dataclass__init__fields__41__default,
+            platform: __dataclass__init__fields__42__annotation = __dataclass__init__fields__42__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'platform_details', platform_details)
             __dataclass__object_setattr(self, 'usage_operation', usage_operation)
@@ -9411,6 +9419,7 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
             __dataclass__object_setattr(self, 'image_watermarks', image_watermarks)
             __dataclass__object_setattr(self, 'scan_results', scan_results)
             __dataclass__object_setattr(self, 'instance_type_specification', instance_type_specification)
+            __dataclass__object_setattr(self, 'owner_organization_paths', owner_organization_paths)
             __dataclass__object_setattr(self, 'image_id', image_id)
             __dataclass__object_setattr(self, 'image_location', image_location)
             __dataclass__object_setattr(self, 'state', state)
@@ -9458,6 +9467,7 @@ def _process_dataclass__87220d581c6604d52d7009a47e01ba03de0a4e14():
             parts.append(f"image_watermarks={self.image_watermarks!r}")
             parts.append(f"scan_results={self.scan_results!r}")
             parts.append(f"instance_type_specification={self.instance_type_specification!r}")
+            parts.append(f"owner_organization_paths={self.owner_organization_paths!r}")
             parts.append(f"image_id={self.image_id!r}")
             parts.append(f"image_location={self.image_location!r}")
             parts.append(f"state={self.state!r}")
@@ -18461,6 +18471,113 @@ def _process_dataclass__612d48cca9d742803b449b0da368ed9338f3da01():
             parts.append(f"managed={self.managed!r}")
             parts.append(f"principal={self.principal!r}")
             parts.append(f"hidden_by_default={self.hidden_by_default!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='7eb7713594c6e1564e658015dcffc67f0e87344b',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
+            "e, False, False, False), ((('__shape__', True, True, None, True, None, False, None), 'class_var', 'missing"
+            "', None, False, False, False), (('path', True, True, None, True, True, False, None), 'instance', 'value', "
+            "None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), "
+            "(), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('ominfra.clouds.aws.models.services.ec2', 'OwnerOrganizationPath'),
+    ),
+)
+def _process_dataclass__7eb7713594c6e1564e658015dcffc67f0e87344b():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                path=self.path,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.path == other.path
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            '__shape__',
+            'path',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.path,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            *,
+            path: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'path', path)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"path={self.path!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"

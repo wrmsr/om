@@ -98,7 +98,7 @@ class Project(ProjectBase):
             'mysql-connector-python ~= 26.10',
             'mysqlclient ~= 2.3',
 
-            'snowflake-connector-python ~= 5.2',
+            'snowflake-connector-python ~= 5.3',
 
             'aiomysql ~= 0.3',
             'aiosqlite ~= 0.22',

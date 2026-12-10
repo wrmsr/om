@@ -4139,6 +4139,18 @@ class OperatorResponse(
     ))
 
 
+@_dc.dataclass(frozen=True, kw_only=True)
+class OwnerOrganizationPath(
+    _base.Shape,
+    shape_name='OwnerOrganizationPath',
+):
+    path: str | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='Path',
+        serialization_name='path',
+        shape_name='String',
+    ))
+
+
 OwnerStringList: _ta.TypeAlias = _ta.Sequence[str]
 
 
@@ -5203,6 +5215,9 @@ class NitroTpmInfo(
         value_type=_base.ListValueType(NitroTpmSupportedVersionType),
         shape_name='NitroTpmSupportedVersionsList',
     ))
+
+
+OwnerOrganizationPathList: _ta.TypeAlias = _ta.Sequence[OwnerOrganizationPath]
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
@@ -8840,6 +8855,14 @@ class Image(
         shape_name='InstanceTypeSpecification',
     ))
 
+    owner_organization_paths: OwnerOrganizationPathList | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='OwnerOrganizationPaths',
+        serialization_name='ownerOrganizationPathSet',
+        list_member_name='item',
+        value_type=_base.ListValueType(OwnerOrganizationPath),
+        shape_name='OwnerOrganizationPathList',
+    ))
+
     image_id: str | None = _dc.field(default=None, metadata=_base.field_metadata(
         member_name='ImageId',
         serialization_name='imageId',
@@ -9804,6 +9827,7 @@ ALL_SHAPES: frozenset[type[_base.Shape]] = frozenset([
     NitroTpmInfo,
     OperatorRequest,
     OperatorResponse,
+    OwnerOrganizationPath,
     Placement,
     PlacementGroupInfo,
     PrefixListId,
