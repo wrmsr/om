@@ -139,7 +139,7 @@ pyzmq==27.3.0
 
 datasets==5.2.0
 
-transformers==5.27.0
+transformers==5.27.0  # @om-venv !15t
 sentence-transformers==6.3.0  # @om-venv !15t
 
 sentencepiece==0.2.3
