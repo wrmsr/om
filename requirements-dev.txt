@@ -4,7 +4,7 @@ build>=1.6.1
 twine>=6.2.0
 wheel>=0.48.0
 
-uv>=0.13.14
+uv>=0.13.15
 
 pytest==9.1.1  # FIXME: 9.2.0 breaks xdist groups
 pytest-benchmark==5.3.1
@@ -25,7 +25,7 @@ asyncpg-stubs==0.32.0
 docutils-stubs==0.0.22
 lxml-stubs==0.5.1
 types-awscrt==0.37.0
-types-docutils==0.23.0.20261122
+types-docutils==0.23.1.20261212
 types-greenlet==3.5.0.20260518
 types-paramiko==5.1.0.20261125
 types-psutil==7.2.2.20261206
@@ -81,7 +81,7 @@ markupsafe==3.0.4
 asgiref==3.13.0
 uvicorn[standard]==0.56.0
 
-sqlean.py==3.54.1.0
+sqlean.py==3.55.0
 # git+https://github.com/wrmsr/sqlean.py.git
 
 duckdb==2.0.1  # @om-venv !15t  # SLOW COMPILE
@@ -99,7 +99,7 @@ mdit-py-plugins==0.7.0
 
 pygments==2.21.0
 
-mwparserfromhell==0.7.2
+mwparserfromhell==0.7.3
 wikitextparser==3.0.0  # !! GPL
 
 numpy==2.5.5
@@ -139,7 +139,7 @@ pyzmq==27.3.0
 
 datasets==5.2.0
 
-transformers==5.27.0  # @om-venv !15t
+transformers==5.27.1  # @om-venv !15t
 sentence-transformers==6.3.0  # @om-venv !15t
 
 sentencepiece==0.2.3
@@ -151,9 +151,9 @@ llama-cpp-python; sys_platform == "darwin"
 segno==1.6.6
 
 # Used for codegen
-boto3==1.44.22
-botocore==1.44.22
-types-boto3==1.44.22
+boto3==1.44.23
+botocore==1.44.23
+types-boto3==1.44.23
 botocore-stubs==1.43.126
 
 asn1crypto==1.5.1
@@ -166,7 +166,7 @@ mlx-lm==0.32.2; sys_platform == "darwin"  # @om-venv !15t
 
 apsw==3.54.1.0
 
-rapidocr==3.10.0  # @om-venv !15t
+rapidocr==3.10.1  # @om-venv !15t
 omegaconf==2.4.0
 
 pillow==13.0.0
@@ -175,9 +175,9 @@ pillow==13.0.0
 # accelerate==1.15.0 "linux"  # @omlish-venv !15t
 # # causal-conv1d==1.7.0; sys_platform == "linux"  # @omlish-venv !15 !15t
 
-bitsandbytes==0.50.2
+bitsandbytes==0.51.0
 
-regex==2026.12.8
+regex==2026.12.10
 
 gguf==0.19.0
 

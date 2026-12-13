@@ -5981,7 +5981,7 @@ def _process_dataclass__1760d4304024df94abca933f75211d37664c209e():
 
 
 @_register(
-    installer_sha1='fcd1be6f7162be3fc1f35b51ee5d588ff3217649',
+    installer_sha1='e0f41c6cce4a8030020e3d69d3d998f3a2ec728a',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -6001,15 +6001,16 @@ def _process_dataclass__1760d4304024df94abca933f75211d37664c209e():
             "(('volume_initialization_rate', True, True, None, True, True, False, None), 'instance', 'value', None, Fal"
             "se, False, False), (('availability_zone_id', True, True, None, True, True, False, None), 'instance', 'valu"
             "e', None, False, False, False), (('ebs_card_index', True, True, None, True, True, False, None), 'instance'"
-            ", 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ("
-            ")), ((),), (), (False,)))"
+            ", 'value', None, False, False, False), (('volume_placement', True, True, None, True, True, False, None), '"
+            "instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False,"
+            " False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'EbsBlockDevice'),
     ),
 )
-def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
+def _process_dataclass__e0f41c6cce4a8030020e3d69d3d998f3a2ec728a():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -6045,6 +6046,8 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
         __dataclass__init__fields__13__default = __dataclass__spec.fields[13].default.must()
         __dataclass__init__fields__14__annotation = __dataclass__spec.fields[14].annotation
         __dataclass__init__fields__14__default = __dataclass__spec.fields[14].default.must()
+        __dataclass__init__fields__15__annotation = __dataclass__spec.fields[15].annotation
+        __dataclass__init__fields__15__default = __dataclass__spec.fields[15].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -6069,6 +6072,7 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
                 volume_initialization_rate=self.volume_initialization_rate,
                 availability_zone_id=self.availability_zone_id,
                 ebs_card_index=self.ebs_card_index,
+                volume_placement=self.volume_placement,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -6092,7 +6096,8 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
                 self.encrypted == other.encrypted and
                 self.volume_initialization_rate == other.volume_initialization_rate and
                 self.availability_zone_id == other.availability_zone_id and
-                self.ebs_card_index == other.ebs_card_index
+                self.ebs_card_index == other.ebs_card_index and
+                self.volume_placement == other.volume_placement
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -6113,6 +6118,7 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
             'volume_initialization_rate',
             'availability_zone_id',
             'ebs_card_index',
+            'volume_placement',
         }
 
         def __setattr__(self, name, value):
@@ -6151,6 +6157,7 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
                 self.volume_initialization_rate,
                 self.availability_zone_id,
                 self.ebs_card_index,
+                self.volume_placement,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -6172,6 +6179,7 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
             volume_initialization_rate: __dataclass__init__fields__12__annotation = __dataclass__init__fields__12__default,
             availability_zone_id: __dataclass__init__fields__13__annotation = __dataclass__init__fields__13__default,
             ebs_card_index: __dataclass__init__fields__14__annotation = __dataclass__init__fields__14__default,
+            volume_placement: __dataclass__init__fields__15__annotation = __dataclass__init__fields__15__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'delete_on_termination', delete_on_termination)
             __dataclass__object_setattr(self, 'iops', iops)
@@ -6187,6 +6195,7 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
             __dataclass__object_setattr(self, 'volume_initialization_rate', volume_initialization_rate)
             __dataclass__object_setattr(self, 'availability_zone_id', availability_zone_id)
             __dataclass__object_setattr(self, 'ebs_card_index', ebs_card_index)
+            __dataclass__object_setattr(self, 'volume_placement', volume_placement)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -6207,6 +6216,7 @@ def _process_dataclass__fcd1be6f7162be3fc1f35b51ee5d588ff3217649():
             parts.append(f"volume_initialization_rate={self.volume_initialization_rate!r}")
             parts.append(f"availability_zone_id={self.availability_zone_id!r}")
             parts.append(f"ebs_card_index={self.ebs_card_index!r}")
+            parts.append(f"volume_placement={self.volume_placement!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -23784,6 +23794,123 @@ def _process_dataclass__12f789e93a7240283a5a319e893d47516aeb0897():
             parts.append(f"default_threads_per_core={self.default_threads_per_core!r}")
             parts.append(f"valid_cores={self.valid_cores!r}")
             parts.append(f"valid_threads_per_core={self.valid_threads_per_core!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='e20e5c8777c135b6e2c5d14105b69baf10d6a812',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
+            "e, False, False, False), ((('__shape__', True, True, None, True, None, False, None), 'class_var', 'missing"
+            "', None, False, False, False), (('group_id', True, True, None, True, True, False, None), 'instance', 'valu"
+            "e', None, False, False, False), (('partition_number', True, True, None, True, True, False, None), 'instanc"
+            "e', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False,"
+            " ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('ominfra.clouds.aws.models.services.ec2', 'VolumePlacement'),
+    ),
+)
+def _process_dataclass__e20e5c8777c135b6e2c5d14105b69baf10d6a812():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                group_id=self.group_id,
+                partition_number=self.partition_number,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.group_id == other.group_id and
+                self.partition_number == other.partition_number
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            '__shape__',
+            'group_id',
+            'partition_number',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.group_id,
+                self.partition_number,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            *,
+            group_id: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
+            partition_number: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'group_id', group_id)
+            __dataclass__object_setattr(self, 'partition_number', partition_number)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"group_id={self.group_id!r}")
+            parts.append(f"partition_number={self.partition_number!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"

@@ -4638,6 +4638,22 @@ VirtualizationTypeList: _ta.TypeAlias = _ta.Sequence[VirtualizationType]
 
 
 @_dc.dataclass(frozen=True, kw_only=True)
+class VolumePlacement(
+    _base.Shape,
+    shape_name='VolumePlacement',
+):
+    group_id: PlacementGroupId | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='GroupId',
+        shape_name='PlacementGroupId',
+    ))
+
+    partition_number: int | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='PartitionNumber',
+        shape_name='Integer',
+    ))
+
+
+@_dc.dataclass(frozen=True, kw_only=True)
 class VpcCidrBlockState(
     _base.Shape,
     shape_name='VpcCidrBlockState',
@@ -7173,6 +7189,11 @@ class EbsBlockDevice(
     ebs_card_index: int | None = _dc.field(default=None, metadata=_base.field_metadata(
         member_name='EbsCardIndex',
         shape_name='Integer',
+    ))
+
+    volume_placement: VolumePlacement | None = _dc.field(default=None, metadata=_base.field_metadata(
+        member_name='VolumePlacement',
+        shape_name='VolumePlacement',
     ))
 
 
@@ -9864,6 +9885,7 @@ ALL_SHAPES: frozenset[type[_base.Shape]] = frozenset([
     TerminateInstancesResult,
     UserIdGroupPair,
     VCpuInfo,
+    VolumePlacement,
     Vpc,
     VpcCidrBlockAssociation,
     VpcCidrBlockState,

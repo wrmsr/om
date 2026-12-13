@@ -76,7 +76,7 @@ sqldrivers = [
     'aiosqlite ~= 0.22',
     'asyncpg ~= 0.32',
     'apsw ~= 3.54',
-    'sqlean.py ~= 3.54',
+    'sqlean.py ~= 3.55',
     'duckdb ~= 2.0',
 ]
 testing = [
@@ -136,7 +136,7 @@ all = [
     'aiosqlite ~= 0.22',
     'asyncpg ~= 0.32',
     'apsw ~= 3.54',
-    'sqlean.py ~= 3.54',
+    'sqlean.py ~= 3.55',
     'duckdb ~= 2.0',
     'pytest ~= 9.1',
     'markupsafe ~= 3.0',

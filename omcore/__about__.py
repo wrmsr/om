@@ -106,7 +106,7 @@ class Project(ProjectBase):
 
             'apsw ~= 3.54',
 
-            'sqlean.py ~= 3.54',
+            'sqlean.py ~= 3.55',
 
             'duckdb ~= 2.0',
         ],
