@@ -104,6 +104,21 @@ class StateLayout(lang.Abstract):
 
         raise NotImplementedError
 
+    def commit_into(
+            self,
+            ops: Ops,
+            state: tuple[Array, ...],
+            dst: tuple[Array, ...],
+            n: Array,
+            stacked: bool,
+    ) -> tuple[Array, ...]:
+        """
+        Like `commit`, writing into the carried buffers `dst` where the backend updates in place (eliminating the
+        extra copy in `Decoder._settle_fn`). Default: `commit`.
+        """
+
+        return self.commit(ops, state, n, stacked)
+
     @abc.abstractmethod
     def capacity(self, ops: Ops, state: tuple[Array, ...]) -> int | None:
         """The positions the state's buffers hold, or None for a fixed-size state."""
@@ -221,6 +236,20 @@ class CompositeStateLayout(StateLayout):
     def commit(self, ops: Ops, state: tuple[Array, ...], n: Array, stacked: bool) -> tuple[Array, ...]:
         return tuple(a for p, s in zip(self._parts, self._split(ops, state)) for a in p.commit(ops, s, n, stacked))
 
+    def commit_into(
+            self,
+            ops: Ops,
+            state: tuple[Array, ...],
+            dst: tuple[Array, ...],
+            n: Array,
+            stacked: bool,
+    ) -> tuple[Array, ...]:
+        return tuple(
+            a
+            for p, s, d in zip(self._parts, self._split(ops, state), self._split(ops, dst))
+            for a in p.commit_into(ops, s, d, n, stacked)
+        )
+
     def capacity(self, ops: Ops, state: tuple[Array, ...]) -> int | None:
         caps = [c for p, s in zip(self._parts, self._split(ops, state)) if (c := p.capacity(ops, s)) is not None]
         return caps[0] if caps else None
@@ -313,12 +342,28 @@ class LayerEmbedding(lang.Abstract):
 
         return False
 
+    def read_host_state(self, ops: Ops, state: tuple[Array, ...]) -> ta.Any:
+        """
+        Read a host-side mirror of the part of `state` needed by `prepare_host_embed`, once per decoder lifecycle or
+        after a restore, so steady-state steps do not round-trip it from the device. Default: none.
+        """
+
+        return None
+
+    def advance_host_state(self, host_state: ta.Any, toks_host: ta.Any, n: int) -> ta.Any:
+        """Advance the host-side mirror after committing the first `n` tokens of `toks_host` [B, T]."""
+
+        return host_state
+
     def prepare_host_embed(
             self,
             ops: Ops,
             toks: Array,
             state: tuple[Array, ...],
             dtype: ta.Any,
+            *,
+            toks_host: ta.Any = None,
+            host_state: ta.Any = None,
     ) -> Array:
         """Gather this layer's host-resident rows for `toks` [B, T] and `state` into a device array in `dtype`."""
 

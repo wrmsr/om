@@ -919,6 +919,105 @@ def _process_dataclass__030e598f2fd59ebe3517822a2ee45e56cbb497ac():
 
 
 @_register(
+    installer_sha1='fd8e8e9f80e0604bc247ab2a0b6194d95f4f6d3d',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('codes', True, True, None, True, False, False, None), 'instance', 'missing',"
+            " None, False, False, False), (('scale_inv', True, True, None, True, False, False, None), 'instance', 'miss"
+            "ing', None, False, False, False), (('block_n', True, True, None, True, False, False, None), 'instance', 'm"
+            "issing', None, False, False, False), (('block_k', True, True, None, True, False, False, None), 'instance',"
+            " 'missing', None, False, False, False), (('shape', True, True, None, True, False, False, None), 'instance'"
+            ", 'missing', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False,"
+            " ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.backends.torch', 'TorchBlockFp8Experts'),
+    ),
+)
+def _process_dataclass__fd8e8e9f80e0604bc247ab2a0b6194d95f4f6d3d():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                codes=self.codes,
+                scale_inv=self.scale_inv,
+                block_n=self.block_n,
+                block_k=self.block_k,
+                shape=self.shape,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.codes == other.codes and
+                self.scale_inv == other.scale_inv and
+                self.block_n == other.block_n and
+                self.block_k == other.block_k and
+                self.shape == other.shape
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            codes: __dataclass__init__fields__0__annotation,
+            scale_inv: __dataclass__init__fields__1__annotation,
+            block_n: __dataclass__init__fields__2__annotation,
+            block_k: __dataclass__init__fields__3__annotation,
+            shape: __dataclass__init__fields__4__annotation,
+        ) -> __dataclass__None:
+            self.codes = codes
+            self.scale_inv = scale_inv
+            self.block_n = block_n
+            self.block_k = block_k
+            self.shape = shape
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"codes={self.codes!r}")
+            parts.append(f"scale_inv={self.scale_inv!r}")
+            parts.append(f"block_n={self.block_n!r}")
+            parts.append(f"block_k={self.block_k!r}")
+            parts.append(f"shape={self.shape!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
     installer_sha1='3a24a97f8525a8add2e34aff03268d390332f1b6',
     spec_keys=(
         (
@@ -1069,6 +1168,7 @@ def _process_dataclass__3a24a97f8525a8add2e34aff03268d390332f1b6():
     ),
     cls_names=(
         ('omllm.local.backends.torch', 'TorchQExperts'),
+        ('omllm.local.ops.quant', 'QExperts'),
         ('omllm.local.ops.quant', 'QWeight'),
     ),
 )
@@ -2098,22 +2198,23 @@ def _process_dataclass__90bf2cf94e50bb7fdb24aaf0b8f9c2db886d8402():
 
 
 @_register(
-    installer_sha1='3c5d807a56a9cbfd366069fe29d2afa34e159ef0',
+    installer_sha1='4b53f5951353aba92336948103115e99cd03302d',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, False, False, False, False, False, False, False, False, Fal"
             "se, False, False, False), ((('tokens', True, True, None, True, False, False, None), 'instance', 'missing',"
             " None, False, False, False), (('q', True, True, None, True, False, False, None), 'instance', 'missing', No"
             "ne, False, False, False), (('q_d', True, True, None, True, False, False, None), 'instance', 'missing', Non"
-            "e, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), (),"
-            " (False,)))"
+            "e, False, False, False), (('tokens_host', True, True, None, True, False, False, None), 'instance', 'value'"
+            ", None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),)"
+            ", (), (False,)))"
         ),
     ),
     cls_names=(
         ('omllm.local.decode.rounds', 'Drafts'),
     ),
 )
-def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
+def _process_dataclass__4b53f5951353aba92336948103115e99cd03302d():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -2123,6 +2224,8 @@ def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
         __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
         __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
         __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -2136,6 +2239,7 @@ def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
                 tokens=self.tokens,
                 q=self.q,
                 q_d=self.q_d,
+                tokens_host=self.tokens_host,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -2148,7 +2252,8 @@ def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
             return (
                 self.tokens == other.tokens and
                 self.q == other.q and
-                self.q_d == other.q_d
+                self.q_d == other.q_d and
+                self.tokens_host == other.tokens_host
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -2157,6 +2262,7 @@ def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
             'tokens',
             'q',
             'q_d',
+            'tokens_host',
         }
 
         def __setattr__(self, name, value):
@@ -2184,6 +2290,7 @@ def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
                 self.tokens,
                 self.q,
                 self.q_d,
+                self.tokens_host,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -2193,10 +2300,12 @@ def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
             tokens: __dataclass__init__fields__0__annotation,
             q: __dataclass__init__fields__1__annotation,
             q_d: __dataclass__init__fields__2__annotation,
+            tokens_host: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'tokens', tokens)
             __dataclass__object_setattr(self, 'q', q)
             __dataclass__object_setattr(self, 'q_d', q_d)
+            __dataclass__object_setattr(self, 'tokens_host', tokens_host)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -2206,6 +2315,7 @@ def _process_dataclass__3c5d807a56a9cbfd366069fe29d2afa34e159ef0():
             parts.append(f"tokens={self.tokens!r}")
             parts.append(f"q={self.q!r}")
             parts.append(f"q_d={self.q_d!r}")
+            parts.append(f"tokens_host={self.tokens_host!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -2365,7 +2475,7 @@ def _process_dataclass__ed6d679767f56a92f671092d3accfb1525a59a37():
 
 
 @_register(
-    installer_sha1='53057b666f0c8a26eed5ede8333db87b2bafe006',
+    installer_sha1='674d186e2624799080fa22570d201646577319cd',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, False, False, False, False, False, False, False, False, Fal"
@@ -2374,15 +2484,16 @@ def _process_dataclass__ed6d679767f56a92f671092d3accfb1525a59a37():
             "', None, False, False, False), (('states', True, True, None, True, False, False, None), 'instance', 'missi"
             "ng', None, False, False, False), (('stacked', True, True, None, True, False, False, None), 'instance', 'mi"
             "ssing', None, False, False, False), (('step', True, True, None, True, False, False, None), 'instance', 'va"
-            "lue', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ("
-            "(),), (), (False,)))"
+            "lue', None, False, False, False), (('toks_host', True, True, None, True, False, False, None), 'instance', "
+            "'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ())"
+            ", ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('omllm.local.decode.rounds', 'Verified'),
     ),
 )
-def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
+def _process_dataclass__674d186e2624799080fa22570d201646577319cd():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -2395,6 +2506,8 @@ def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
         __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
         __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
         __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -2410,6 +2523,7 @@ def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
                 states=self.states,
                 stacked=self.stacked,
                 step=self.step,
+                toks_host=self.toks_host,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -2424,7 +2538,8 @@ def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
                 self.hidden == other.hidden and
                 self.states == other.states and
                 self.stacked == other.stacked and
-                self.step == other.step
+                self.step == other.step and
+                self.toks_host == other.toks_host
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -2435,6 +2550,7 @@ def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
             'states',
             'stacked',
             'step',
+            'toks_host',
         }
 
         def __setattr__(self, name, value):
@@ -2464,6 +2580,7 @@ def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
                 self.states,
                 self.stacked,
                 self.step,
+                self.toks_host,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -2475,12 +2592,14 @@ def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
             states: __dataclass__init__fields__2__annotation,
             stacked: __dataclass__init__fields__3__annotation,
             step: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
+            toks_host: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'logits', logits)
             __dataclass__object_setattr(self, 'hidden', hidden)
             __dataclass__object_setattr(self, 'states', states)
             __dataclass__object_setattr(self, 'stacked', stacked)
             __dataclass__object_setattr(self, 'step', step)
+            __dataclass__object_setattr(self, 'toks_host', toks_host)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -2492,6 +2611,7 @@ def _process_dataclass__53057b666f0c8a26eed5ede8333db87b2bafe006():
             parts.append(f"states={self.states!r}")
             parts.append(f"stacked={self.stacked!r}")
             parts.append(f"step={self.step!r}")
+            parts.append(f"toks_host={self.toks_host!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -5782,7 +5902,7 @@ def _process_dataclass__86043281ca224260645c0328594c6c7f145f419c():
 
 
 @_register(
-    installer_sha1='e79f1626b80b0af441173b1bec386ec889b53a1d',
+    installer_sha1='87c30f75c0d441d2885d6da898705088d128dc97',
     spec_keys=(
         (
             "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
@@ -5831,15 +5951,16 @@ def _process_dataclass__86043281ca224260645c0328594c6c7f145f419c():
             "se, False), (('ngram_vocab_divisor', True, True, None, True, False, False, None), 'instance', 'value', Non"
             "e, False, False, False), (('ngram_seed', True, True, None, True, False, False, None), 'instance', 'value',"
             " None, False, False, False), (('eos_id', True, True, None, True, False, False, None), 'instance', 'value',"
-            " None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),),"
-            " (), (False,)))"
+            " None, False, False, False), (('mtp_rope_theta', True, True, None, True, False, False, None), 'instance', "
+            "'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ())"
+            ", ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('omllm.local.models.qwen.core.config', 'Qwen4ExpConfig'),
     ),
 )
-def _process_dataclass__e79f1626b80b0af441173b1bec386ec889b53a1d():
+def _process_dataclass__87c30f75c0d441d2885d6da898705088d128dc97():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -5914,6 +6035,8 @@ def _process_dataclass__e79f1626b80b0af441173b1bec386ec889b53a1d():
         __dataclass__init__fields__40__default = __dataclass__spec.fields[40].default.must()
         __dataclass__init__fields__41__annotation = __dataclass__spec.fields[41].annotation
         __dataclass__init__fields__41__default = __dataclass__spec.fields[41].default.must()
+        __dataclass__init__fields__42__annotation = __dataclass__spec.fields[42].annotation
+        __dataclass__init__fields__42__default = __dataclass__spec.fields[42].default.must()
         __dataclass__HAS_DEFAULT_FACTORY = __dataclass__globals['__dataclass__HAS_DEFAULT_FACTORY']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -5965,6 +6088,7 @@ def _process_dataclass__e79f1626b80b0af441173b1bec386ec889b53a1d():
                 ngram_vocab_divisor=self.ngram_vocab_divisor,
                 ngram_seed=self.ngram_seed,
                 eos_id=self.eos_id,
+                mtp_rope_theta=self.mtp_rope_theta,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -6016,7 +6140,8 @@ def _process_dataclass__e79f1626b80b0af441173b1bec386ec889b53a1d():
                 self.ngram_vocab_size_base == other.ngram_vocab_size_base and
                 self.ngram_vocab_divisor == other.ngram_vocab_divisor and
                 self.ngram_seed == other.ngram_seed and
-                self.eos_id == other.eos_id
+                self.eos_id == other.eos_id and
+                self.mtp_rope_theta == other.mtp_rope_theta
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -6067,6 +6192,7 @@ def _process_dataclass__e79f1626b80b0af441173b1bec386ec889b53a1d():
             ngram_vocab_divisor: __dataclass__init__fields__39__annotation = __dataclass__init__fields__39__default,
             ngram_seed: __dataclass__init__fields__40__annotation = __dataclass__init__fields__40__default,
             eos_id: __dataclass__init__fields__41__annotation = __dataclass__init__fields__41__default,
+            mtp_rope_theta: __dataclass__init__fields__42__annotation = __dataclass__init__fields__42__default,
         ) -> __dataclass__None:
             if extra is __dataclass__HAS_DEFAULT_FACTORY:
                 extra = __dataclass__init__fields__21__default_factory()
@@ -6114,6 +6240,7 @@ def _process_dataclass__e79f1626b80b0af441173b1bec386ec889b53a1d():
             self.ngram_vocab_divisor = ngram_vocab_divisor
             self.ngram_seed = ngram_seed
             self.eos_id = eos_id
+            self.mtp_rope_theta = mtp_rope_theta
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -6162,6 +6289,7 @@ def _process_dataclass__e79f1626b80b0af441173b1bec386ec889b53a1d():
             parts.append(f"ngram_vocab_divisor={self.ngram_vocab_divisor!r}")
             parts.append(f"ngram_seed={self.ngram_seed!r}")
             parts.append(f"eos_id={self.eos_id!r}")
+            parts.append(f"mtp_rope_theta={self.mtp_rope_theta!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"

@@ -27,6 +27,7 @@ import typing as ta
 from omcore import dataclasses as dc
 from omcore import lang
 
+from ..ops.quant import QExperts
 from ..ops.quant import QWeight
 
 
@@ -101,7 +102,7 @@ class ParamCache:
     def _meta_path(self, name: str) -> str:
         return os.path.join(self.root, _safe(name) + '.json')
 
-    def get(self, name: str) -> np.ndarray | QWeight | None:
+    def get(self, name: str) -> np.ndarray | QWeight | QExperts | None:
         mp = self._meta_path(name)
         if not os.path.exists(mp):
             self.misses += 1
@@ -110,8 +111,18 @@ class ParamCache:
             meta = json.load(f)
         base = os.path.join(self.root, _safe(name))
         try:
-            if meta['kind'] == 'dense':
-                out: np.ndarray | QWeight = np.load(base + '.npy', mmap_mode='r')
+            kind = meta['kind']
+            if kind == 'dense':
+                out: np.ndarray | QWeight | QExperts = np.load(base + '.npy', mmap_mode='r')
+            elif kind == 'qexperts':
+                out = QExperts(
+                    np.load(base + '.q.npy', mmap_mode='r'),
+                    np.load(base + '.scale.npy', mmap_mode='r'),
+                    np.load(base + '.bias.npy', mmap_mode='r'),
+                    int(meta['bits']),
+                    int(meta['group']),
+                    tuple(meta['shape']),
+                )
             else:
                 out = QWeight(
                     np.load(base + '.q.npy', mmap_mode='r'),
@@ -127,9 +138,14 @@ class ParamCache:
         self.hits += 1
         return out
 
-    def put(self, name: str, value: np.ndarray | QWeight) -> None:
+    def put(self, name: str, value: np.ndarray | QWeight | QExperts) -> None:
         base = os.path.join(self.root, _safe(name))
-        if isinstance(value, QWeight):
+        if isinstance(value, QExperts):
+            self._save(base + '.q.npy', value.q)
+            self._save(base + '.scale.npy', np.asarray(value.scale, dtype=np.float32))
+            self._save(base + '.bias.npy', np.asarray(value.bias, dtype=np.float32))
+            meta = {'kind': 'qexperts', 'bits': value.bits, 'group': value.group, 'shape': list(value.shape)}
+        elif isinstance(value, QWeight):
             self._save(base + '.q.npy', value.q)
             self._save(base + '.scale.npy', np.asarray(value.scale, dtype=np.float32))
             self._save(base + '.bias.npy', np.asarray(value.bias, dtype=np.float32))

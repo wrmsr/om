@@ -85,8 +85,8 @@ def main() -> None:
         default=None,
         help='with --think, on a checkpoint whose chat protocol takes a reasoning effort: the level -- '
              f"{', '.join(REASONING_EFFORT_INSTRUCTIONS)} for qwen3.8 (default: the template's own, "
-             f'{DEFAULT_REASONING_EFFORT}); none, minimal, low, medium, high, xhigh or a number in [0, 0.99] for '
-             'inkling2 (default: high)',
+             f'{DEFAULT_REASONING_EFFORT}); off, low, high, xhigh for qwen4 (default: high); '
+             'none, minimal, low, medium, high, xhigh or a number in [0, 0.99] for inkling2 (default: high)',
     )
     ap.add_argument(
         '-n',

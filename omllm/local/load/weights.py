@@ -180,6 +180,23 @@ class SafetensorsFile:
         start, end = info['data_offsets']
         return self._mm[self._base + start:self._base + end].reshape(tuple(info['shape']))
 
+    def raw_view(self, name: str) -> tuple[np.ndarray, bool]:
+        """
+        Memory-mapped view `(array, is_bf16)` without copying or converting: BF16 is returned as uint16, other
+        numeric dtypes in their native numpy dtype. Used for large host-resident tables (`ShardedDenseTable`).
+        """
+
+        info = self.header[name]
+        start, end = info['data_offsets']
+        buf = self._mm[self._base + start:self._base + end]
+        dt = info['dtype']
+        shape = tuple(info['shape'])
+        if dt == 'BF16':
+            return np.frombuffer(buf, dtype=np.uint16).reshape(shape), True
+        if dt not in _st_dtypes() or _st_dtypes()[dt] is None:
+            raise ValueError(f'{name}: no numeric view for safetensors dtype {dt}')
+        return np.frombuffer(buf, dtype=_st_dtypes()[dt]).reshape(shape), False
+
     def get(self, name: str) -> np.ndarray:
         info = self.header[name]
         start, end = info['data_offsets']

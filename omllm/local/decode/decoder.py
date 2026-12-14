@@ -44,7 +44,7 @@ class TargetDecoder(lang.Abstract):
     seq_len: int
 
     @abc.abstractmethod
-    def verify(self, toks: Array, *, all_states: bool = True) -> Verified:
+    def verify(self, toks: Array, *, all_states: bool = True, toks_host: ta.Any = None) -> Verified:
         """
         T tokens ([1, T] int32 on the device) at positions seq_len..seq_len+T-1. With all_states the result can be
         committed at any prefix; without, only whole (which is all a one-token step needs).
@@ -133,6 +133,7 @@ class Decoder(TargetDecoder):
         self._layouts = model.state_layouts()  # each layer's mixer says how its state is carried
         self._flat: list[Array] = []
         self._kept: tuple[Verified, int] | None = None  # a commit not yet made of `_flat` (see `commit`)
+        self._host_states: list[ta.Any] = [None] * model.num_host_embeds
         for i, (st, layout) in enumerate(zip(cache.layers, self._layouts)):
             l_ops = model.layer_ops(i)
             if st is None:
@@ -213,7 +214,7 @@ class Decoder(TargetDecoder):
         new: list[Array] = []
         for i, (layout, st) in enumerate(self._layers(old)):
             new.extend(layout.make_room(self.model.layer_ops(i), st))
-        self.flat = self._into(old, new) or new  # (in the arrays the steps are bound to)
+        self._set_flat(self._into(old, new) or new)  # (in the arrays the steps are bound to)
 
         self._room = self._read_room()
         if self._room is not None and self._room < T:
@@ -251,7 +252,7 @@ class Decoder(TargetDecoder):
             chunk = toks[start:start + T]
             n = len(chunk)
             ids = np.asarray(chunk + [chunk[-1]] * (T - n), dtype=np.int32).reshape(1, T)
-            verified = self.verify(ops.array(ids))
+            verified = self.verify(ops.array(ids), toks_host=ids)
 
             self.commit(verified, n)
 
@@ -269,7 +270,7 @@ class Decoder(TargetDecoder):
         flat: list[Array] = []
         for i, (layout, st) in enumerate(self._layers(self.flat)):
             flat.extend(layout.pad(self.model.layer_ops(i), st, capacity))
-        self.flat = flat
+        self._set_flat(flat)
 
     def _alloc(self, capacity: int, first: bool = False) -> None:
         self.capacity = capacity
@@ -337,10 +338,17 @@ class Decoder(TargetDecoder):
         ids = np.asarray([tok] if isinstance(tok, int) else tok, dtype=np.int32).reshape(-1, 1)
         toks = ops.array(ids)
         flat = self.flat
-        host_embeds = self.model.prepare_host_embeds(toks, flat)
+        host_embeds = self.model.prepare_host_embeds(
+            toks,
+            flat,
+            toks_host=ids,
+            host_states=self._host_states,
+        )
         out = self._fn(1, False, True)(toks, *host_embeds, ops.scalar(self.seq_len), *self.tables(), *flat)
 
-        self.flat = list(out[2:])
+        self._set_flat(list(out[2:]))
+        if self._host_states:
+            self.model.advance_host_states(self._host_states, ids, 1)
         self.logits_last = out[0][:, 0]  # [B, V]
         self.hidden_last = out[1][:, -1:]  # [B, 1, H]
 
@@ -356,7 +364,7 @@ class Decoder(TargetDecoder):
             c.layers[i] = layout.export(self.model.layer_ops(i), st, self.seq_len)
         return c
 
-    def verify(self, toks: Array, *, all_states: bool = True) -> Verified:
+    def verify(self, toks: Array, *, all_states: bool = True, toks_host: ta.Any = None) -> Verified:
         """
         Run T tokens ([1, T] int32 on the device) at positions seq_len.. in one captured step. With all_states the
         DeltaNet entries of the returned state are stacked per token (speculative verify, the static prefill), so a
@@ -370,11 +378,23 @@ class Decoder(TargetDecoder):
         self._make_room(T)
 
         key = self._key(T, all_states, True)
-        flat = self.flat
-        host_embeds = self.model.prepare_host_embeds(toks, flat)
+        toks_np: np.ndarray | None = None
+        if self.model.num_host_embeds:
+            toks_np = np.asarray(toks_host if toks_host is not None else ops.numpy(toks), dtype=np.int64)
+            # Trigger any deferred settle before CPU host-table gathers so GPU settle overlaps host work.
+            flat = self.flat
+            host_embeds = self.model.prepare_host_embeds(
+                toks,
+                flat,
+                toks_host=toks_np,
+                host_states=self._host_states,
+            )
+        else:
+            flat = self.flat
+            host_embeds = ()
         out = self._fn(T, all_states, True)(toks, *host_embeds, ops.scalar(self.seq_len), *self.tables(), *flat)
 
-        return Verified(out[0], out[1], list(out[2:]), all_states, key)
+        return Verified(out[0], out[1], list(out[2:]), all_states, key, toks_host=toks_np)
 
     def commit(self, verified: Verified, n: int) -> None:
         """
@@ -399,6 +419,11 @@ class Decoder(TargetDecoder):
         self.seq_len += n
         if self._room is not None:
             self._room -= n
+        if self._host_states:
+            if verified.toks_host is not None:
+                self.model.advance_host_states(self._host_states, verified.toks_host, n)
+            else:
+                self._host_states = [None] * len(self._host_states)
 
     def _settle(self) -> None:
         kept = self._kept
@@ -457,11 +482,26 @@ class Decoder(TargetDecoder):
                     if n_l is None:
                         n_l = n_by_ops[id(l_ops)] = l_ops.transfer(n)
                     with l_ops.device_scope():
-                        out.extend(layout.commit(l_ops, tuple(arrays[o:o + k]), n_l, True))
+                        out.extend(layout.commit_into(
+                            l_ops,
+                            tuple(arrays[o:o + k]),
+                            tuple(arrays[count + o:count + o + k]),
+                            n_l,
+                            True,
+                        ))
                 return tuple(out)
 
             self.fns[key] = ops.capture_carrying(fn, 0, 1 + count)
         return self.fns[key]
+
+    def _set_flat(self, flat: list[Array], *, invalidate_host: bool = False) -> None:
+        self._kept = None
+        self._flat = flat
+        if invalidate_host and self._host_states:
+            self._host_states = [None] * len(self._host_states)
+        leaves: StepSlab | None = getattr(self, '_leaves', None)
+        if leaves is not None:
+            leaves.state = flat
 
     @property
     def flat(self) -> list[Array]:
@@ -472,11 +512,7 @@ class Decoder(TargetDecoder):
 
     @flat.setter
     def flat(self, flat: list[Array]) -> None:
-        self._kept = None
-        self._flat = flat
-        leaves: StepSlab | None = getattr(self, '_leaves', None)
-        if leaves is not None:
-            leaves.state = flat
+        self._set_flat(flat, invalidate_host=True)
 
     def snapshot(self) -> tuple[int, list[Array]]:
         """(seq_len, copies of the state) -- the prefix-cache primitive for the static path."""
@@ -521,9 +557,10 @@ class FunctionalDecoder(TargetDecoder):
         self.cache = cache
         self.seq_len = cache.seq_len
 
-    def verify(self, toks: Array, *, all_states: bool = True) -> Verified:
+    def verify(self, toks: Array, *, all_states: bool = True, toks_host: ta.Any = None) -> Verified:
         ops = self.ops
-        ids = [int(t) for t in ops.numpy(toks).reshape(-1)]
+        src = np.asarray(toks_host, dtype=np.int64) if toks_host is not None else ops.numpy(toks)
+        ids = [int(t) for t in src.reshape(-1)]
 
         logits: list[Array] = []
         hidden: list[Array] = []

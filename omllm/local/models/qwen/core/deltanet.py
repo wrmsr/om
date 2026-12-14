@@ -64,7 +64,21 @@ class RecurrentStateLayout(StateLayout):
     def commit(self, ops: Ops, state: tuple[Array, ...], n: Array, stacked: bool) -> tuple[Array, ...]:
         if not stacked:
             return state
-        return tuple(ops.select_at(a, n - 1) for a in state)
+        idx = n - 1
+        return tuple(ops.select_at(a, idx) for a in state)
+
+    def commit_into(
+            self,
+            ops: Ops,
+            state: tuple[Array, ...],
+            dst: tuple[Array, ...],
+            n: Array,
+            stacked: bool,
+    ) -> tuple[Array, ...]:
+        if not stacked:
+            return state
+        idx = n - 1
+        return tuple(ops.select_at_into(d, a, idx) for d, a in zip(dst, state))
 
     def capacity(self, ops: Ops, state: tuple[Array, ...]) -> int | None:
         return None

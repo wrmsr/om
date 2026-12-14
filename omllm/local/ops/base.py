@@ -30,8 +30,10 @@ from omcore import lang
 
 from .microscaled import BlockFp8Weight
 from .microscaled import MicroscaledWeight
+from .quant import QExperts
 from .quant import QWeight
 from .quant import quantize as quantize_np
+from .quant import quantize_experts as quantize_experts_np
 
 
 if ta.TYPE_CHECKING:
@@ -429,6 +431,14 @@ class Ops(lang.Abstract):
 
         return x[self.reshape(i, (1,))][0]
 
+    def select_at_into(self, dst: Array, x: Array, i: Array) -> Array:
+        """
+        Like `select_at`, writing into `dst` on backends that update buffers in place (eliminating the second copy in
+        `Decoder._settle`'s carried graph). Default: `assign(dst, select_at(x, i))`.
+        """
+
+        return self.assign(dst, self.select_at(x, i))
+
     def gather_rows(self, probs: Array, toks: Array) -> Array:
         """probs[i, toks[i]] for each row i of [T, V] -> [T]. Reference: a one-hot sum, O(T V)."""
 
@@ -497,6 +507,29 @@ class Ops(lang.Abstract):
 
         raise NotImplementedError
 
+    def qexperts(self, qe: QExperts, dtype: ta.Any, name: str | None = None) -> Weight:
+        """Adopt an already-quantized 3-D expert stack (`QExperts`)."""
+
+        return self.expert_weights([[self.qweight(qe.expert(e), dtype)] for e in range(qe.shape[0])])
+
+    def quantize_experts(
+            self,
+            w: np.ndarray,
+            bits: int,
+            group: int,
+            dtype: ta.Any,
+            search: bool = True,
+            name: str | None = None,
+    ) -> Weight:
+        """Quantize + adopt a 3-D expert stack `[E, N, K]`."""
+
+        return self.qexperts(quantize_experts_np(w, bits, group, search), dtype, name)
+
+    def export_qexperts(self, w: Weight) -> QExperts:
+        """The inverse of `qexperts`: a backend-adopted quantized expert stack back to numpy (for the param cache)."""
+
+        raise NotImplementedError
+
     @abc.abstractmethod
     def linear(self, x: Array, w: Weight) -> Array:
         """x @ w.T for a dense or quantized weight."""
@@ -526,13 +559,17 @@ class Ops(lang.Abstract):
             *,
             bits: int | None = None,
             group: int = 64,
+            search: bool = False,
             name: str | None = None,
     ) -> Weight:
         """
         Adopt a 2-D block-scaled FP8 expert stack (ops/microscaled.py) as a weight for `expert_linear`. Default:
-        decoded to dense in `dtype`; GPU backends may decode and quantize directly on-device when `bits` is given.
+        decoded to dense in `dtype`; GPU backends may keep it packed or decode and quantize directly on-device when
+        `bits` is given.
         """
 
+        if bits is not None and bw.shape[2] % group == 0:
+            return self.quantize_experts(bw.dequantize(), bits, group, dtype, search, name)
         return self.weight(bw.dequantize(), dtype, name)
 
     def expert_dense(self, w: Weight, e: int, dtype: ta.Any) -> Array:

@@ -329,7 +329,11 @@ class VerifyTokenSource(TokenSource):
 
         if drafts is None:
             # plain decode: one token through the step, one draw
-            verified = dec.verify(ops.reshape(ops.cast(pending_arr, i32), (1, 1)), all_states=False)
+            verified = dec.verify(
+                ops.reshape(ops.cast(pending_arr, i32), (1, 1)),
+                all_states=False,
+                toks_host=np.asarray([[pending]], dtype=np.int64),
+            )
             nxt = self._sample(gen, verified.logits[:, -1])
             return Round(
                 tokens=(pending,),
@@ -342,7 +346,12 @@ class VerifyTokenSource(TokenSource):
 
         k = drafts.n
         toks = ops.reshape(ops.concat([ops.cast(pending_arr, i32), drafts.tokens], 0), (1, k + 1))
-        verified = dec.verify(toks)
+        toks_host = (
+            np.asarray([[pending, *drafts.tokens_host]], dtype=np.int64)
+            if drafts.tokens_host is not None else
+            None
+        )
+        verified = dec.verify(toks, toks_host=toks_host)
 
         # row i is the target's logits for the position after the pending token and drafts[:i]
         contribution = self._processor.rows(gen, drafts.tokens, k + 1)

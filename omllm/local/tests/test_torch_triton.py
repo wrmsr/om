@@ -124,6 +124,98 @@ def test_qgemv_experts_kernel():
 
 
 @triton_modes('interpret', 'compiled')
+def test_fp8_block_experts_and_grouped_mm():
+    """
+    Native 2-D block-scaled FP8 expert kernels (`fp8_block_gemv_experts`, `fp8_block_dequantize`), 3-D `dequantize`
+    for `TorchQExperts`, and `TorchOps.expert_linear_grouped` (with `torch._grouped_mm` on CUDA) for `TorchQExperts`,
+    `TorchBlockFp8Experts`, and dense 3-D experts against the exact float32 reference.
+    """
+
+    from ..backends.torch import TorchBlockFp8Experts
+    from ..backends.torch import TorchOps
+    from ..backends.torch_triton import dequantize
+    from ..backends.torch_triton import fp8_block_dequantize
+    from ..backends.torch_triton import fp8_block_gemv_experts
+    from ..ops.microscaled import BlockFp8Weight
+
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    ops = TorchOps(device)
+    rng = np.random.default_rng(17)
+
+    # Test both exact tile multiples (SCALAR_BN=True) and non-power-of-2 / non-32-aligned shapes (SCALAR_BN=False).
+    for (n, k, sbn, sbk) in ((128, 256, 128, 128), (96, 192, 32, 64), (72, 192, 24, 64)):
+        E = 6
+        raw_w = (rng.standard_normal((E, n, k)) * 0.1).astype(np.float32)
+        nb = (n + sbn - 1) // sbn
+        kb = (k + sbk - 1) // sbk
+        scales = rng.uniform(0.005, 0.05, (E, nb, kb)).astype(np.float32)
+        s_exp = np.repeat(np.repeat(scales, sbn, axis=1), sbk, axis=2)[:, :n, :k]
+        codes_fp8 = torch.from_numpy(raw_w / s_exp).to(torch.float8_e4m3fn)
+        bw = BlockFp8Weight(
+            codes=codes_fp8.view(torch.uint8).numpy(),
+            scale_inv=scales,
+            block_n=sbn,
+            block_k=sbk,
+            shape=(E, n, k),
+        )
+        ref_w = torch.from_numpy(bw.dequantize()).to(device)
+
+        w_fp8 = ops.block_fp8_experts(bw, torch.float32)
+        assert isinstance(w_fp8, TorchBlockFp8Experts)
+        assert ops.nbytes(w_fp8) == bw.codes.nbytes + bw.scale_inv.nbytes
+        # bits >= 8 keeps native 8-bit FP8 experts as-is without requantizing to int8
+        w_fp8_b8 = ops.block_fp8_experts(bw, torch.float32, bits=8)
+        assert isinstance(w_fp8_b8, TorchBlockFp8Experts)
+
+        # 2-D and 3-D fp8_block_dequantize
+        deq3 = fp8_block_dequantize(w_fp8.codes, w_fp8.scale_inv, sbn, sbk, (n, k), torch.float32)
+        assert ((deq3 - ref_w).abs().max() / ref_w.abs().max()).item() < 1e-6, (n, k, sbn, sbk)
+        deq2 = fp8_block_dequantize(w_fp8.codes[2], w_fp8.scale_inv[2], sbn, sbk, (n, k), torch.float32)
+        assert ((deq2 - ref_w[2]).abs().max() / ref_w[2].abs().max()).item() < 1e-6, (n, k, sbn, sbk)
+
+        # fp8_block_gemv_experts for x_div in (1, 3) and both f32 + bf16 (on CUDA)
+        dtypes = [torch.float32] + ([torch.bfloat16] if device == 'cuda' else [])
+        for dt in dtypes:
+            for x_div in (1, 3):
+                rows = 5 * x_div
+                x = torch.from_numpy(rng.standard_normal((rows // x_div, k)).astype(np.float32)).to(device=device, dtype=dt)  # noqa: E501
+                eids = torch.from_numpy(rng.integers(0, E, rows).astype(np.int32)).to(device)
+                y = fp8_block_gemv_experts(x, eids, w_fp8.codes, w_fp8.scale_inv, sbn, sbk, (n, k), x_div=x_div)
+                ref = torch.stack([x[r // x_div].float() @ ref_w[int(eids[r])].T for r in range(rows)])
+                tol = 1e-4 if dt == torch.float32 else 2e-2
+                err = ((y.float() - ref).abs().max() / ref.abs().max()).item()
+                assert err < tol, (n, k, sbn, sbk, dt, x_div, err)
+
+                # Grouped path (prefill) on CUDA matches exact reference
+                if device == 'cuda':
+                    yg = ops.expert_linear_grouped(x, w_fp8, eids, x_div=x_div)
+                    err_g = ((yg.float() - ref).abs().max() / ref.abs().max()).item()
+                    assert err_g < tol, ('grouped_fp8', n, k, dt, x_div, err_g)
+
+    # 3-D dequantize + grouped_mm for TorchQExperts and dense 3-D weights
+    E, n, k = 6, 96, 256
+    ws = [(rng.standard_normal((n, k)) * 0.05).astype(np.float32) for _ in range(E)]
+    for bits in (4, 8):
+        experts = [ops.qweight(quantize_np(w, bits, 64), torch.float32) for w in ws]
+        qstack = ops.expert_weights([[w] for w in experts])
+        ref_q = torch.stack([e.dequant(torch.float32) for e in experts], 0)
+        got_q = dequantize(qstack.q, qstack.scale, qstack.bias, bits, 64, (n, k), torch.float32)
+        assert ((got_q - ref_q).abs().max() / ref_q.abs().max()).item() < 1e-5, bits
+
+        if device == 'cuda':
+            for dt in (torch.float32, torch.bfloat16):
+                x = torch.from_numpy(rng.standard_normal((9, k)).astype(np.float32)).to(device=device, dtype=dt)
+                eids = torch.from_numpy(rng.integers(0, E, 27).astype(np.int32)).to(device)
+                ref_y = torch.stack([x[r // 3].float() @ ref_q[int(eids[r])].T for r in range(27)])
+                tol = 1e-4 if dt == torch.float32 else 2e-2
+                yg = ops.expert_linear_grouped(x, qstack, eids, x_div=3)
+                assert ((yg.float() - ref_y).abs().max() / ref_y.abs().max()).item() < tol, ('q_grouped', bits, dt)
+                yd = ops.expert_linear_grouped(x, ref_q.to(dt), eids, x_div=3)
+                assert ((yd.float() - ref_y).abs().max() / ref_y.abs().max()).item() < tol, ('dense_grouped', dt)
+    print('block-FP8 experts, 3-D dequantize, and grouped_mm match reference')
+
+
+@triton_modes('interpret', 'compiled')
 def test_dequantize_kernel():
     """
     The fused dequantization (a prefill's dense weights) against TorchQWeight.dequant's composition in float32, for

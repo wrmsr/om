@@ -71,6 +71,61 @@ class QWeight:
         return x.reshape(n, self.shape[1])
 
 
+@dc.dataclass()
+class QExperts:
+    """
+    A stack of E affine-quantized expert matrices [N, K] in `QWeight`'s layout: `q` uint8 [E, N, K // per_byte],
+    `scale` / `bias` float32 [E, N, K // group]. Backend-independent, for caching and adopting stacked experts.
+    """
+
+    q: np.ndarray
+    scale: np.ndarray
+    bias: np.ndarray
+    bits: int
+    group: int
+    shape: tuple[int, int, int]  # (E, out, in)
+
+    def nbytes(self, scale_bytes: int = 2) -> int:
+        return self.q.nbytes + 2 * self.scale.size * scale_bytes
+
+    def expert(self, e: int) -> QWeight:
+        return QWeight(self.q[e], self.scale[e], self.bias[e], self.bits, self.group, (self.shape[1], self.shape[2]))
+
+    def dequantize(self, experts: slice | np.ndarray | None = None) -> np.ndarray:
+        q = self.q if experts is None else self.q[experts]
+        s = self.scale if experts is None else self.scale[experts]
+        b = self.bias if experts is None else self.bias[experts]
+        if self.bits == 4:
+            q = np.stack([q & 0xF, q >> 4], axis=-1).reshape(*q.shape[:-1], self.shape[2])
+        e_cnt, n, k = q.shape[0], self.shape[1], self.shape[2]
+        x = q.reshape(e_cnt, n, -1, self.group).astype(np.float32)
+        x = x * s[..., None] + b[..., None]
+        return np.ascontiguousarray(x.reshape(e_cnt, n, k), dtype=np.float32)
+
+
+def quantize_experts(
+        w: np.ndarray,
+        bits: int,
+        group: int = DEFAULT_GROUP,
+        search: bool = True,
+        threads: int | None = None,
+) -> QExperts:
+    """Canonical asymmetric affine quantization of a 3-D expert stack `[E, N, K]`."""
+
+    if w.ndim != 3:
+        raise ValueError(f'expected 3-D expert stack, got {w.shape}')
+    e_cnt, out, inn = w.shape
+    qw = quantize(w.reshape(e_cnt * out, inn), bits, group, search, threads=threads)
+    return QExperts(
+        q=qw.q.reshape(e_cnt, out, -1),
+        scale=qw.scale.reshape(e_cnt, out, -1),
+        bias=qw.bias.reshape(e_cnt, out, -1),
+        bits=bits,
+        group=group,
+        shape=(e_cnt, out, inn),
+    )
+
+
 ##
 
 

@@ -34,6 +34,7 @@ from .ops.base import QwenOps
 from .ops.mlx import MlxQwenOps
 from .ops.torch import TorchQwenOps
 from .serve.chatml import CHATML_FAMILY
+from .serve.qwen4 import QWEN4_CHAT_FAMILY
 from .spec.mtp import MtpDraftSource
 
 
@@ -72,6 +73,7 @@ def bind_qwen_family() -> inj.Elements:
             PolicyEntry('km', policy_km),
         ),
         chat_protocol_families_binder().bind_item_consts(
+            QWEN4_CHAT_FAMILY,
             CHATML_FAMILY,
         ),
         draft_source_entries_binder().bind_item_consts(

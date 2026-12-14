@@ -325,3 +325,34 @@ def test_sdpa_gathered():
                 _close(ops.sdpa_gathered(q, (kb, vb_t), pos, ok, scale), Ops.sdpa_gathered(ops, q, (kb, vb_t), pos, ok, scale), 2e-2)  # noqa: E501
                 fp8_t = ops_fp8.kv_new(kb, vb_t)
                 _close(ops_fp8.sdpa_gathered(q, fp8_t, pos, ok, scale), Ops.sdpa_gathered(ops_fp8, q, fp8_t, pos, ok, scale), 2e-2)  # noqa: E501
+
+
+@triton_modes('interpret', 'compiled')
+def test_select_at_row():
+    """Fused `select_at_row` matches `Ops.select_at` across dtypes, sizes, and in-place `out=` destination."""
+
+    torch, ops, device, dtypes = _env()
+
+    from ..backends import torch_fused
+
+    rng = np.random.default_rng(31)
+
+    for dtype in (*dtypes, torch.int32):
+        for shape in ((5, 1, 2), (4, 1, 64, 3), (4, 1, 8, 64, 64)):
+            if dtype == torch.int32:
+                x = torch.from_numpy(rng.integers(0, 1000, size=shape, dtype=np.int32)).to(device)
+            else:
+                x = torch.from_numpy(rng.standard_normal(shape).astype(np.float32)).to(device).to(dtype)
+            for idx_val in (0, shape[0] - 1):
+                i = torch.tensor(idx_val, dtype=torch.int32, device=device)
+                want = x[idx_val]
+                got = torch_fused.select_at_row(x, i)
+                assert got.shape == want.shape and got.dtype == dtype and torch.equal(got, want)
+                dst = torch.empty_like(want)
+                got_into = torch_fused.select_at_row(x, i, out=dst)
+                assert got_into is dst and torch.equal(dst, want)
+                if device == 'cuda':
+                    assert torch.equal(ops.select_at(x, i), want)
+                    dst2 = torch.empty_like(want)
+                    res2 = ops.select_at_into(dst2, x, i)
+                    assert res2 is dst2 and torch.equal(dst2, want)

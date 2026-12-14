@@ -23,6 +23,7 @@ class Verified:
     states: ta.Any
     stacked: bool
     step: ta.Any = None
+    toks_host: ta.Any = None
 
 
 @dc.dataclass(frozen=True)
@@ -35,6 +36,7 @@ class Drafts:
     tokens: Array
     q: Array
     q_d: Array
+    tokens_host: tuple[int, ...] | None = None
 
     @property
     def n(self) -> int:

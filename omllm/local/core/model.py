@@ -127,15 +127,44 @@ class Qwen35(StepSlabHolder):
     def num_host_embeds(self) -> int:
         return len(self._host_embeds)
 
-    def prepare_host_embeds(self, toks: Array, flat: ta.Sequence[Array]) -> tuple[Array, ...]:
+    def prepare_host_embeds(
+            self,
+            toks: Array,
+            flat: ta.Sequence[Array],
+            *,
+            toks_host: ta.Any = None,
+            host_states: list[ta.Any] | None = None,
+    ) -> tuple[Array, ...]:
         """Gather each host-table layer embedding's rows for `toks` [B, T] ahead of a static step."""
 
         if not self._host_embeds:
             return ()
-        return tuple(
-            emb.prepare_host_embed(self.layer_ops(idx_b), toks, tuple(flat[o:o + n]), self.dtype)
-            for idx_b, o, n, emb in self._host_embeds
-        )
+        toks_np = np.asarray(toks_host if toks_host is not None else self.ops.numpy(toks), dtype=np.int64)
+        out: list[Array] = []
+        for slot, (idx_b, o, n, emb) in enumerate(self._host_embeds):
+            l_ops = self.layer_ops(idx_b)
+            st = tuple(flat[o:o + n])
+            hs = None
+            if host_states is not None:
+                hs = host_states[slot]
+                if hs is None:
+                    hs = host_states[slot] = emb.read_host_state(l_ops, st)
+            out.append(emb.prepare_host_embed(l_ops, toks, st, self.dtype, toks_host=toks_np, host_state=hs))
+        return tuple(out)
+
+    def advance_host_states(
+            self,
+            host_states: list[ta.Any],
+            toks_host: ta.Any,
+            n: int,
+    ) -> None:
+        """Advance cached host-side embedding states after committing `n` tokens of `toks_host`."""
+
+        if not self._host_embeds or n <= 0:
+            return
+        for slot, (_, _, _, emb) in enumerate(self._host_embeds):
+            if host_states[slot] is not None:
+                host_states[slot] = emb.advance_host_state(host_states[slot], toks_host, n)
 
     def new_cache(self) -> Cache:
         """An empty functional cache for this model: one slot per layer of its execution order."""

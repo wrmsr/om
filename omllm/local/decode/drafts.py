@@ -139,9 +139,11 @@ def point_drafts(ops: Ops, vocab_size: int, tokens: ta.Sequence[int]) -> Drafts:
     """
 
     f32 = ops.dtype('f32')
-    arr = ops.array(np.asarray(tokens, dtype=np.int32))
+    toks_tuple = tuple(int(t) for t in tokens)
+    arr = ops.array(np.asarray(toks_tuple, dtype=np.int32))
     return Drafts(
         tokens=arr,
         q=ops.cast(ops.arange(vocab_size)[None, :] == arr[:, None], f32),
-        q_d=ops.zeros((len(tokens),), f32) + 1,
+        q_d=ops.zeros((len(toks_tuple),), f32) + 1,
+        tokens_host=toks_tuple,
     )

@@ -182,7 +182,15 @@ class Qwen4ExpArchitecture(Qwen35Architecture):
             raise ValueError('this source has no MTP head')
         stacked = src.has('layers.0.mlp.experts.gate_up') and src.has('layers.0.mlp.experts.down')
         mtp_stacked = src.has('mtp.layers.0.mlp.experts.gate_up') and src.has('mtp.layers.0.mlp.experts.down')
-        stage_ops = ops.stage_ops(cfg.num_layers, head_reserve_gib=2.0 if mtp else 0.0)
+        mtp_reserve_gib = 0.0
+        if mtp:
+            # Estimate resident MTP VRAM on stage 0 (~0.65 B/param at int4, ~1.2 at fp8/dense + untied lm_head copy).
+            mtp_exp_params = cfg.num_experts * 3 * cfg.hidden_size * cfg.moe_intermediate_size
+            head_params = 0 if cfg.tied_embeddings else cfg.vocab_size * cfg.hidden_size
+            b_per_param = 0.65 if recipe.quant is not None else 1.2
+            head_b = 1.0 if recipe.quant is not None else 2.0
+            mtp_reserve_gib = max(0.5, min(3.5, (mtp_exp_params * b_per_param + head_params * head_b) / 2**30 + 0.4))
+        stage_ops = ops.stage_ops(cfg.num_layers, head_reserve_gib=mtp_reserve_gib)
         ops_for: ta.Callable[[str], Ops] | None = None
         if stage_ops is not None:
             tail_ops = stage_ops[-1]
@@ -317,7 +325,12 @@ class Qwen4ExpArchitecture(Qwen35Architecture):
 
         mtp: GatedMtpHead | None = None
         if 'mtp.fc_hidden.weight' in params:
-            mtp_cfg = dc.replace(c, num_layers=1, layer_types=['indexed'])
+            mtp_cfg = dc.replace(
+                c,
+                num_layers=1,
+                layer_types=['indexed'],
+                rope_theta=c.mtp_rope_theta if c.mtp_rope_theta is not None else c.rope_theta,
+            )
             mtp_blk = Block(
                 index=c.num_layers,
                 mixer=self._mixer_of(mtp_cfg, 'indexed', params, 'mtp.layers.0.'),

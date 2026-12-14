@@ -57,6 +57,7 @@ from ....load.weights import OllamaModel
 from ....load.weights import SafetensorsFile
 from ....load.weights import TensorSource
 from ....ops.hosttable import HostEmbeddingTable
+from ....ops.hosttable import ShardedDenseTable
 from ....ops.hosttable import ShardedFp8Table
 from ....ops.microscaled import BlockFp8Weight
 from ....ops.microscaled import MicroscaledWeight
@@ -470,7 +471,8 @@ class OllamaTensorSource(TensorSource):
     @classmethod
     def _build_config(cls, cfg: dict) -> Qwen35Config:
         t = cfg.get('text_config', cfg)
-        if str(t.get('model_type', cfg.get('model_type', ''))).startswith('qwen4_exp'):
+        mt = str(t.get('model_type', cfg.get('model_type', '')))
+        if mt.startswith(('qwen4_exp', 'qwen4_moe')):
             return cls._build_qwen4exp_config(cfg, t)
         rp = t.get('rope_parameters') or t.get('rope_scaling') or {}
         head_dim = t.get('head_dim') or t['hidden_size'] // t['num_attention_heads']
@@ -512,14 +514,43 @@ class OllamaTensorSource(TensorSource):
 
     @classmethod
     def _build_qwen4exp_config(cls, cfg: dict, t: dict) -> Qwen4ExpConfig:
-        """Qwen3.8-Flash-Next (`qwen4_exp`): the geometry it shares with Qwen3.5, then its own parts (FLASHNEXT.md)."""
+        """
+        Qwen4 MoE family (`qwen4_exp` / Qwen3.8-Flash-Next, `qwen4_moe` / Qwen4-35B-A3B): the geometry shared with
+        Qwen3.5, then its own parts (FLASHNEXT.md).
+        """
 
-        base = cls._build_config({**t, 'model_type': 'qwen3_5_text', 'intermediate_size': 0})
-        layer_types = ['linear' if x == 'linear_attention' else 'indexed' for x in t['layer_types']]
+        mt = str(t.get('model_type', cfg.get('model_type', '')))
+        is_qwen4_moe = mt.startswith('qwen4_moe')
+        base = cls._build_config({
+            **t,
+            'model_type': 'qwen3_5_text',
+            'intermediate_size': 0,
+            'tie_word_embeddings': t.get('tie_word_embeddings', cfg.get('tie_word_embeddings', False)),
+        })
+        raw_lt = t.get('layer_types')
+        if raw_lt is not None:
+            layer_types = ['linear' if x == 'linear_attention' else 'indexed' for x in raw_lt]
+        else:
+            layer_types = ['linear' if x == 'linear' else 'indexed' for x in base.layer_types]
         eos = t.get('eos_token_id', cfg.get('eos_token_id'))
+        mtp_raw = t.get('mtp')
+        mtp_dict: dict[str, ta.Any] = mtp_raw if isinstance(mtp_raw, dict) else {}
+        num_mtp = int(
+            t.get('num_mtp_layers')
+            or t.get('mtp_num_hidden_layers')
+            or mtp_dict.get('num_hidden_layers')
+            or cfg.get('mtp_num_hidden_layers')
+            or 0,
+        )
+        mtp_theta = mtp_dict.get('rope_theta')
         return Qwen4ExpConfig(
-            **{f.name: getattr(base, f.name) for f in dc.fields(base) if f.name not in ('layer_types', 'output_gate')},
+            **{
+                f.name: getattr(base, f.name)
+                for f in dc.fields(base)
+                if f.name not in ('layer_types', 'output_gate', 'num_mtp_layers')
+            },
             layer_types=layer_types,
+            num_mtp_layers=num_mtp,
             num_experts=t['num_experts'],
             num_experts_per_tok=t['num_experts_per_tok'],
             moe_intermediate_size=t['moe_intermediate_size'],
@@ -528,10 +559,10 @@ class OllamaTensorSource(TensorSource):
             hc_count=t.get('hc_count', 4),
             hc_lowrank=t.get('hc_lowrank', 320),
             output_gate=t.get('output_gate_type') or t.get('hidden_act', 'silu'),
-            indexer_heads=t.get('indexer_n_heads') or 0,
-            indexer_head_dim=t.get('indexer_head_dim') or 0,
-            indexer_budget=t.get('indexer_budget') or 0,
-            indexer_compress_ratio=t.get('indexer_compress_ratio') or 0,
+            indexer_heads=t.get('indexer_n_heads') or (4 if is_qwen4_moe else 0),
+            indexer_head_dim=t.get('indexer_head_dim') or (256 if is_qwen4_moe else 0),
+            indexer_budget=t.get('indexer_budget') or (2048 if is_qwen4_moe else 0),
+            indexer_compress_ratio=t.get('indexer_compress_ratio') or (4 if is_qwen4_moe else 0),
             ple_layers=sorted(i - 1 for i in (t.get('ple_layer_ids') or [])),
             ple_embed_dim=t.get('ple_embed_dim') or t['hidden_size'],
             ple_conv_kernel=t.get('ple_conv_kernel_size', 4),
@@ -541,6 +572,7 @@ class OllamaTensorSource(TensorSource):
             ngram_vocab_divisor=t.get('make_ngram_vocab_size_divisible_by', 128),
             ngram_seed=t.get('seed', 1234),
             eos_id=(eos[0] if isinstance(eos, list) else eos) or 0,
+            mtp_rope_theta=float(mtp_theta) if mtp_theta is not None else None,
         )
 
     # the n-gram table is stored in shards (`...ngram_embedding.shard_{i}.weight`); it is one tensor to the model
@@ -654,22 +686,54 @@ class HFSource(OllamaTensorSource):
         self.hf_config = cfg
         self.config = self._build_config(cfg)
         self.config.extra['format'] = 'hf'
-        tj = os.path.join(self.path, 'tokenizer.json')
-        tc = os.path.join(self.path, 'tokenizer_config.json')
-        tok_json = None
-        if os.path.exists(tj):
-            with open(tj) as f:
-                tok_json = json.load(f)
         tcfg_json = None
-        if os.path.exists(tc):
-            with open(tc) as f:
-                tcfg_json = json.load(f)
-        self.tokenizer_spec = {
-            'kind': 'hf',
-            'tokenizer_json': tok_json,
-            'tokenizer_config': tcfg_json,
-            'eos_id': cfg.get('eos_token_id'),
-        }
+        for tc in (
+                os.path.join(self.path, 'tokenizer_config.json'),
+                os.path.join(self.path, 'tokenizer-compat', 'tokenizer_config.json'),
+        ):
+            if os.path.exists(tc):
+                with open(tc) as f:
+                    tcfg_json = json.load(f)
+                break
+        chat_template = (tcfg_json or {}).get('chat_template')
+        if not chat_template:
+            for ct in (
+                    os.path.join(self.path, 'chat_template.jinja'),
+                    os.path.join(self.path, 'tokenizer-compat', 'chat_template.jinja'),
+            ):
+                if os.path.exists(ct):
+                    with open(ct) as f:
+                        chat_template = f.read()
+                    break
+        eos_id = cfg.get('eos_token_id')
+        if eos_id is None and isinstance(cfg.get('text_config'), dict):
+            eos_id = cfg['text_config'].get('eos_token_id')
+        tiktoken_path = os.path.join(self.path, 'tiktoken.model')
+        if os.path.exists(tiktoken_path):
+            self.tokenizer_spec = {
+                'kind': 'tiktoken',
+                'tiktoken_path': tiktoken_path,
+                'tokenizer_config': tcfg_json,
+                'chat_template': chat_template,
+                'eos_id': eos_id,
+            }
+        else:
+            tok_json = None
+            for tj in (
+                    os.path.join(self.path, 'tokenizer.json'),
+                    os.path.join(self.path, 'tokenizer-compat', 'tokenizer.json'),
+            ):
+                if os.path.exists(tj):
+                    with open(tj) as f:
+                        tok_json = json.load(f)
+                    break
+            self.tokenizer_spec = {
+                'kind': 'hf',
+                'tokenizer_json': tok_json,
+                'tokenizer_config': tcfg_json,
+                'chat_template': chat_template,
+                'eos_id': eos_id,
+            }
         # canonical name -> (file, raw name)
         self._where: dict[str, tuple[str, str]] = {}
         index = os.path.join(self.path, 'model.safetensors.index.json')
@@ -690,15 +754,59 @@ class HFSource(OllamaTensorSource):
         self._layers = {n: {'name': raw} for n, (fp, raw) in self._where.items()}  # what names()/get_quant() read
         self._nvfp4_experts: set[str] = self._detect_nvfp4_experts()
         self._fp8_block_experts: set[str] = self._detect_fp8_block_experts()
+        self._fused_dense_experts: dict[str, str] = self._detect_fused_dense_experts()
         self._names_cache: list[str] | None = None
         self._names_set: frozenset[str] | None = None
 
     def shape(self, name: str) -> tuple[int, ...] | None:
+        if name in self._fused_dense_experts:
+            loc = self._where.get(self._fused_dense_experts[name])
+            if loc is not None:
+                return self._st[loc[0]].shape(loc[1])
+        if name in self._nvfp4_experts or name in self._fp8_block_experts:
+            cfg = check.isinstance(self.config, Qwen4ExpConfig)
+            prefix, kind = name.rsplit('.', 1)
+            if kind == 'gate_up':
+                g_loc = self._where.get(f'{prefix}.0.gate_proj.weight')
+                u_loc = self._where.get(f'{prefix}.0.up_proj.weight')
+                if g_loc is not None and u_loc is not None:
+                    gs = self._st[g_loc[0]].shape(g_loc[1])
+                    us = self._st[u_loc[0]].shape(u_loc[1])
+                    mul = 2 if name in self._nvfp4_experts else 1
+                    return (cfg.num_experts, int(gs[0]) + int(us[0]), int(gs[1]) * mul)
+            elif kind == 'down':
+                d_loc = self._where.get(f'{prefix}.0.down_proj.weight')
+                if d_loc is not None:
+                    ds = self._st[d_loc[0]].shape(d_loc[1])
+                    mul = 2 if name in self._nvfp4_experts else 1
+                    return (cfg.num_experts, int(ds[0]), int(ds[1]) * mul)
         loc = self._where.get(name)
         if loc is None:
             return None
         fp, raw = loc
         return self._st[fp].shape(raw)
+
+    def _detect_fused_dense_experts(self) -> dict[str, str]:
+        """Detect fused 3-D BF16/F16/F32 expert tensors (`mlp.experts.{gate_up_proj,down_proj}`)."""
+
+        if not isinstance(self.config, Qwen4ExpConfig):
+            return {}
+        found: dict[str, str] = {}
+        prefixes = [f'layers.{i}.mlp.experts.' for i in range(self.config.num_layers)]
+        if self.config.num_mtp_layers:
+            prefixes.extend(f'mtp.layers.{i}.mlp.experts.' for i in range(self.config.num_mtp_layers))
+        for pfx in prefixes:
+            for stack_suf, raw_suf in (('gate_up', 'gate_up_proj'), ('down', 'down_proj')):
+                stack_name = pfx + stack_suf
+                if stack_name in self._nvfp4_experts or stack_name in self._fp8_block_experts:
+                    continue
+                for cand in (pfx + raw_suf, pfx + raw_suf + '.weight'):
+                    if cand in self._where:
+                        fp, raw = self._where[cand]
+                        if len(self._st[fp].shape(raw)) == 3 and self._st[fp].dtype(raw) in ('BF16', 'F16', 'F32'):
+                            found[stack_name] = cand
+                            break
+        return found
 
     def _detect_nvfp4_experts(self) -> set[str]:
         """Detect per-expert ModelOpt NVFP4 weights (U8 weight + F8_E4M3 weight_scale + F32 weight_scale_2)."""
@@ -755,6 +863,8 @@ class HFSource(OllamaTensorSource):
                 out.extend(sorted(self._nvfp4_experts))
             if self._fp8_block_experts:
                 out.extend(sorted(self._fp8_block_experts))
+            if self._fused_dense_experts:
+                out.extend(sorted(self._fused_dense_experts))
             self._names_cache = out
             self._names_set = frozenset(out)
         return list(self._names_cache)
@@ -880,6 +990,10 @@ class HFSource(OllamaTensorSource):
 
         return BlockFp8Weight(codes, scales, block_n, block_k, (E, n_d, k))
 
+    # Sharded dense (BF16/F16/F32) PLE tables at or above this byte size stay memory-mapped on the host via
+    # `ShardedDenseTable` (0 VRAM), while tiny synthetic test tables keep running through the device-table path.
+    HOST_DENSE_PLE_MIN_BYTES: ta.ClassVar[int] = 64 << 20
+
     def get_host_table(self, name: str) -> HostEmbeddingTable | None:
         if not name.endswith('.ngram_embedding.weight') or name in self._where:
             return None
@@ -887,14 +1001,31 @@ class HFSource(OllamaTensorSource):
         if not shards:
             return None
         fp0, raw0 = self._where[shards[0]]
-        if self._st[fp0].dtype(raw0) != 'F8_E4M3':
-            return None
-        scale_key = name[:-len('weight')] + 'weight_scale'
-        scale = self._scalar_f32(scale_key) if scale_key in self._where else 1.0
-        raw_shards = [self._raw_u8(s) for s in shards]
-        return ShardedFp8Table(raw_shards, scale)
+        dt0 = self._st[fp0].dtype(raw0)
+        if dt0 == 'F8_E4M3':
+            scale_key = name[:-len('weight')] + 'weight_scale'
+            scale = self._scalar_f32(scale_key) if scale_key in self._where else 1.0
+            raw_shards = [self._raw_u8(s) for s in shards]
+            return ShardedFp8Table(raw_shards, scale)
+        if dt0 in ('BF16', 'F16', 'F32'):
+            elem = 4 if dt0 == 'F32' else 2
+            total_bytes = sum(
+                int(np.prod(self._st[self._where[s][0]].shape(self._where[s][1]))) * elem
+                for s in shards
+            )
+            if total_bytes >= self.HOST_DENSE_PLE_MIN_BYTES:
+                views: list[np.ndarray] = []
+                is_bf16 = False
+                for s in shards:
+                    fp, raw = self._where[s]
+                    arr, is_bf16 = self._st[fp].raw_view(raw)
+                    views.append(arr)
+                return ShardedDenseTable(views, bf16=is_bf16)
+        return None
 
     def get(self, name: str) -> np.ndarray:
+        if name in self._fused_dense_experts:
+            return self._load_hf(self._fused_dense_experts[name])
         if name in self._nvfp4_experts:
             return check.not_none(self.get_microscaled(name)).dequantize()
         if name in self._fp8_block_experts:

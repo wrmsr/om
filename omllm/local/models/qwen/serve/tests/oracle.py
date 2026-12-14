@@ -27,6 +27,9 @@ from .....tokenizer import Tokenizer
 from ..chat import QWEN38
 from ..chat import chat_format_for
 from ..chat import render_chat
+from ..qwen4 import QWEN4_EFFORTS
+from ..qwen4 import render_qwen4
+from ..qwen4 import speaks_qwen4
 from ..templates import REASONING_EFFORT_INSTRUCTIONS
 from ..templates import reasoning_instruction
 from ..templates import takes_reasoning_effort
@@ -96,18 +99,31 @@ def oracle_cases() -> dict[str, dict[str, ta.Any]]:
 
 
 def template_renderer(template: str) -> ta.Callable[..., str]:
+    import jinja2.ext
     import jinja2.sandbox
+
+    class _GenerationExt(jinja2.ext.Extension):
+        tags = {'generation'}  # noqa: RUF012
+
+        def parse(self, parser):
+            next(parser.stream)
+            return parser.parse_statements(('name:endgeneration',), drop_needle=True)
 
     def raise_exception(msg: str) -> ta.NoReturn:
         raise ValueError(msg)
 
-    env = jinja2.sandbox.ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
+    env = jinja2.sandbox.ImmutableSandboxedEnvironment(
+        trim_blocks=True,
+        lstrip_blocks=True,
+        extensions=[_GenerationExt],
+    )
     env.filters['tojson'] = lambda x, **kw: json.dumps(x, ensure_ascii=False)
     env.globals['raise_exception'] = raise_exception
     compiled = env.from_string(template)
 
     def render(**kw: ta.Any) -> str:
-        return compiled.render(add_generation_prompt=True, **kw)
+        kw.setdefault('add_generation_prompt', True)
+        return compiled.render(**kw)
 
     return render
 
@@ -137,9 +153,37 @@ def main() -> None:
         sys.exit(2)
     render = template_renderer(tok.chat_template)
     cases = oracle_cases()
+    ok = True
+
+    if speaks_qwen4(tok):
+        print(f'[oracle] {args.model}: chat format qwen4')
+        for name, kw in cases.items():
+            for think in (True, False):
+                efforts = [None, *(e for e in QWEN4_EFFORTS if (e != 'off') == think)]
+                for eff in efforts:
+                    extra = {} if eff is None else {'reasoning_effort': eff}
+                    theirs = render(enable_thinking=think, preserve_thinking=True, **kw, **extra)
+                    mine = render_qwen4(
+                        _json_args(kw['messages']),
+                        kw.get('tools'),
+                        enable_thinking=think,
+                        preserve_thinking=True,
+                        reasoning_effort=eff,
+                        escape=False,
+                    )
+                    if theirs == mine:
+                        continue
+                    ok = False
+                    d = next((i for i, (a, b) in enumerate(zip(theirs, mine)) if a != b), min(len(theirs), len(mine)))
+                    print(
+                        f'[oracle]   {name:22s} thinking={think!s:5s} effort={eff!s:6s} DIFFERS at {d}: template '
+                        f'{json.dumps(theirs[max(0, d - 30):d + 80])} / ours {json.dumps(mine[max(0, d - 30):d + 80])}',
+                    )
+        print(f'[oracle]   qwen4 every effort over every conversation: {"same" if ok else "DIFFERS"}')
+        sys.exit(0 if ok else 1)
+
     fmt = chat_format_for(tok)
     preserve = fmt is QWEN38  # the template's own way with the reasoning of earlier turns (qwen3.8 keeps it)
-    ok = True
     print(f'[oracle] {args.model}: chat format {fmt.name}; takes a reasoning effort: {takes_reasoning_effort(tok)}')
 
     def ours(kw: dict[str, ta.Any], think: bool, instruction: str | None = None) -> str:

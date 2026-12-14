@@ -586,11 +586,13 @@ def attn_prefill(
 _qlinear_jit: ta.Any = None
 _fma_jit: ta.Any = None
 _experts_jit: ta.Any = None
+_fp8_experts_jit: ta.Any = None
 _mexperts_jit: ta.Any = None
 _mexperts_tiered_jit: ta.Any = None
 _pack_expert_groups_jit: ta.Any = None
 _mexperts_tiered_grouped_jit: ta.Any = None
 _dequant_jit: ta.Any = None
+_fp8_dequant_jit: ta.Any = None
 _mdequant_jit: ta.Any = None
 _attn_jit: ta.Any = None
 _attn_prefill_jit: ta.Any = None
@@ -604,7 +606,8 @@ def ensure_kernels() -> None:
     point.
     """
 
-    global _qlinear_jit, _fma_jit, _experts_jit, _dequant_jit, _attn_jit, _attn_prefill_jit
+    global _qlinear_jit, _fma_jit, _experts_jit, _fp8_experts_jit, _dequant_jit, _fp8_dequant_jit
+    global _attn_jit, _attn_prefill_jit
     global _mexperts_jit, _mexperts_tiered_jit, _pack_expert_groups_jit, _mexperts_tiered_grouped_jit, _mdequant_jit
 
     if _qlinear_jit is not None:
@@ -622,11 +625,13 @@ def ensure_kernels() -> None:
     # the prefill attention's.
     _fma_jit = triton.jit(_qgemv_fma_kernel, do_not_specialize_on_alignment=['M'])
     _experts_jit = triton.jit(_qgemv_experts_kernel)
+    _fp8_experts_jit = triton.jit(_fp8_block_gemv_experts_kernel)
     _mexperts_jit = triton.jit(_mgemv_experts_kernel)
     _mexperts_tiered_jit = triton.jit(_mgemv_experts_tiered_kernel)
     _pack_expert_groups_jit = triton.jit(_pack_expert_groups_kernel, do_not_specialize=['R'])
     _mexperts_tiered_grouped_jit = triton.jit(_mgemv_experts_tiered_grouped_kernel)
     _mdequant_jit = triton.jit(_mdequant_kernel, do_not_specialize_on_alignment=['N'])
+    _fp8_dequant_jit = triton.jit(_fp8_block_dequant_kernel, do_not_specialize_on_alignment=['N'])
     _attn_jit = triton.jit(_attn_decode_kernel, do_not_specialize_on_alignment=['T', 'RB'])
     _attn_prefill_jit = triton.jit(_attn_prefill_kernel, do_not_specialize=['stride_sh', 'T', 'past'])
     _dequant_jit = triton.jit(_dequant_kernel, do_not_specialize_on_alignment=['N'])
@@ -659,10 +664,12 @@ def kernel_variants(name: str) -> int:
         'gemv': _qlinear_jit,
         'gemv_fma': _fma_jit,
         'gemv_experts': _experts_jit,
+        'gemv_fp8_block_experts': _fp8_experts_jit,
         'gemv_microscaled_experts': _mexperts_jit,
         'gemv_microscaled_experts_tiered': _mexperts_tiered_jit,
         'gemv_microscaled_experts_tiered_grouped': _mexperts_tiered_grouped_jit,
         'dequant': _dequant_jit,
+        'dequant_fp8_block': _fp8_dequant_jit,
         'dequant_microscaled': _mdequant_jit,
         'attn_decode': _attn_jit,
         'attn_prefill': _attn_prefill_jit,
@@ -817,11 +824,11 @@ def _qgemv_experts_kernel(
     n_groups = K // GROUP
     G: tl.constexpr = BLOCK_K // GROUP
     rg = tl.arange(0, G)
-    acc = tl.zeros((BLOCK_N,), dtype=tl.float32)
     if BITS == 4:
         KB: tl.constexpr = BLOCK_K // 2
         GB: tl.constexpr = GROUP // 2
         rb = tl.arange(0, KB)
+        acc2 = tl.zeros((BLOCK_N, KB), dtype=tl.float32)
         for k0 in range(0, K, BLOCK_K):
             kb = k0 // 2 + rb
             ke = k0 + 2 * rb
@@ -835,9 +842,11 @@ def _qgemv_experts_kernel(
             hi = tl.reshape(tl.reshape((q >> 4).to(tl.float32), (BLOCK_N, G, GB)) * s + b, (BLOCK_N, KB))
             xe = tl.load(xrow + ke).to(tl.float32)
             xo = tl.load(xrow + ke + 1).to(tl.float32)
-            acc += tl.sum(lo * xe[None, :], 1) + tl.sum(hi * xo[None, :], 1)
+            acc2 += lo * xe[None, :] + hi * xo[None, :]
+        acc = tl.sum(acc2, 1)
     else:
         rk0 = tl.arange(0, BLOCK_K)
+        acc1 = tl.zeros((BLOCK_N, BLOCK_K), dtype=tl.float32)
         for k0 in range(0, K, BLOCK_K):
             rk = k0 + rk0
             gcol = k0 // GROUP + rg
@@ -848,7 +857,8 @@ def _qgemv_experts_kernel(
             b = b.to(tl.float32)[:, :, None]
             w = tl.reshape(tl.reshape(q.to(tl.float32), (BLOCK_N, G, GROUP)) * s + b, (BLOCK_N, BLOCK_K))
             xt = tl.load(xrow + rk).to(tl.float32)
-            acc += tl.sum(w * xt[None, :], 1)
+            acc1 += w * xt[None, :]
+        acc = tl.sum(acc1, 1)
     tl.store(y_ptr + r * stride_y + rn, acc.to(y_ptr.dtype.element_ty), mask=n_mask)
 
 
@@ -898,6 +908,225 @@ def qgemv_experts(
         num_warps=4,
     )
     return y
+
+
+def _fp8_block_gemv_experts_kernel(
+        x_ptr,
+        e_ptr,
+        c_ptr,
+        s_ptr,
+        y_ptr,
+        N,
+        K,
+        stride_x,
+        stride_y,
+        stride_ce,
+        stride_se,
+        n_kb,
+        SCALE_BN: tl.constexpr,
+        SCALE_BK: tl.constexpr,
+        X_DIV: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        MASK_K: tl.constexpr,
+        SCALAR_BN: tl.constexpr,
+):
+    """
+    Per-row GEMV over native 2-D block-scaled FP8 E4M3 experts (`codes` float8_e4m3fn [E, N, K], `scale_inv` float32
+    [E, ceil(N / SCALE_BN), ceil(K / SCALE_BK)]). When `BLOCK_N` divides `SCALE_BN` and `BLOCK_K` divides `SCALE_BK`
+    (the standard 128x128 case), every element of a `[BLOCK_N, BLOCK_K]` tile shares a single scalar scale, which is
+    folded into the 1-D input vector `xt * sc` before the hardware FP8-to-FP32 FMA tile accumulation.
+    """
+
+    pid_n = tl.program_id(0)
+    r = tl.program_id(1)
+    e = tl.load(e_ptr + r).to(tl.int64)
+    xrow = x_ptr + (r // X_DIV) * stride_x
+    cb = c_ptr + e * stride_ce
+    sb = s_ptr + e * stride_se
+
+    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    n_mask = rn < N
+    rk0 = tl.arange(0, BLOCK_K)
+    acc1 = tl.zeros((BLOCK_N, BLOCK_K), dtype=tl.float32)
+
+    if SCALAR_BN:
+        sn = (pid_n * BLOCK_N) // SCALE_BN
+        for k0 in range(0, K, BLOCK_K):
+            rk = k0 + rk0
+            sc = tl.load(sb + sn * n_kb + (k0 // SCALE_BK))
+            if MASK_K:
+                km = rk < K
+                c = tl.load(cb + rn[:, None] * K + rk[None, :], mask=n_mask[:, None] & km[None, :], other=0.0)
+                xt = tl.load(xrow + rk, mask=km, other=0.0).to(tl.float32) * sc
+            else:
+                c = tl.load(cb + rn[:, None] * K + rk[None, :], mask=n_mask[:, None], other=0.0)
+                xt = tl.load(xrow + rk).to(tl.float32) * sc
+            acc1 += c.to(tl.float32) * xt[None, :]
+    else:
+        sn_v = rn // SCALE_BN
+        for k0 in range(0, K, BLOCK_K):
+            rk = k0 + rk0
+            sc_v = tl.load(sb + sn_v * n_kb + (k0 // SCALE_BK), mask=n_mask, other=0.0)
+            if MASK_K:
+                km = rk < K
+                c = tl.load(cb + rn[:, None] * K + rk[None, :], mask=n_mask[:, None] & km[None, :], other=0.0)
+                xt = tl.load(xrow + rk, mask=km, other=0.0).to(tl.float32)
+            else:
+                c = tl.load(cb + rn[:, None] * K + rk[None, :], mask=n_mask[:, None], other=0.0)
+                xt = tl.load(xrow + rk).to(tl.float32)
+            acc1 += (c.to(tl.float32) * sc_v[:, None]) * xt[None, :]
+
+    acc = tl.sum(acc1, 1)
+    tl.store(y_ptr + r * stride_y + rn, acc.to(y_ptr.dtype.element_ty), mask=n_mask)
+
+
+def _fp8_block_tile_k(scale_bk: int) -> int:
+    for c in (128, 64, 32, 16):
+        if scale_bk % c == 0:
+            return c
+    raise ValueError(f'block-FP8 scale_bk ({scale_bk}) must be a multiple of 16')
+
+
+def fp8_block_gemv_experts(
+        x: torch.Tensor,
+        eids: torch.Tensor,
+        codes: torch.Tensor,
+        scale_inv: torch.Tensor,
+        scale_bn: int,
+        scale_bk: int,
+        shape: tuple[int, int],
+        x_div: int = 1,
+        block_n: int | None = None,
+) -> torch.Tensor:
+    """
+    y [R, N]: row r = x[r // x_div] @ w[eids[r]].T, w a stack of 2-D block-scaled FP8 E4M3 experts (`codes`
+    float8_e4m3fn [E, N, K], `scale_inv` float32 [E, ceil(N / scale_bn), ceil(K / scale_bk)]).
+    """
+
+    ensure_kernels()
+    n, k = shape
+    bk = _fp8_block_tile_k(scale_bk)
+    x2 = x if x.stride(-1) == 1 else x.contiguous()
+    r = eids.shape[0]
+    if block_n is None:
+        bn = 16 if r <= 8 else 32
+        if scale_bn < bn and (scale_bn & (scale_bn - 1)) == 0 and scale_bn >= 16:
+            bn = scale_bn
+    else:
+        bn = block_n
+    y = torch.empty((r, n), dtype=x.dtype, device=x.device)
+    _fp8_experts_jit[(triton.cdiv(n, bn), r)](
+        x2,
+        eids,
+        codes,
+        scale_inv,
+        y,
+        n,
+        k,
+        x2.stride(0),
+        y.stride(0),
+        codes.stride(0),
+        scale_inv.stride(0),
+        scale_inv.shape[2],
+        SCALE_BN=scale_bn,
+        SCALE_BK=scale_bk,
+        X_DIV=x_div,
+        BLOCK_N=bn,
+        BLOCK_K=bk,
+        MASK_K=(k % bk) != 0,
+        SCALAR_BN=(scale_bn % bn) == 0,
+        num_warps=4,
+    )
+    return y
+
+
+def _fp8_block_dequant_kernel(
+        c_ptr,
+        s_ptr,
+        w_ptr,
+        N,
+        K,
+        stride_ce,
+        stride_se,
+        stride_we,
+        n_kb,
+        SCALE_BN: tl.constexpr,
+        SCALE_BK: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        SCALAR_BN: tl.constexpr,
+):
+    """
+    Dequantize one (`stack = 1`) or a stack of 2-D block-scaled FP8 E4M3 matrices into dense `[E, N, K]` in one
+    launch. Grid is `(cdiv(N, BLOCK_N), cdiv(K, BLOCK_K), E)`.
+    """
+
+    pid_n = tl.program_id(0)
+    pid_k = tl.program_id(1)
+    e = tl.program_id(2)
+    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    rk = pid_k * BLOCK_K + tl.arange(0, BLOCK_K)
+    nm = rn < N
+    km = rk < K
+    c = tl.load(
+        c_ptr + e * stride_ce + rn[:, None].to(tl.int64) * K + rk[None, :],
+        mask=nm[:, None] & km[None, :],
+        other=0.0,
+    )
+    sb = s_ptr + e * stride_se
+    sk = (pid_k * BLOCK_K) // SCALE_BK
+    if SCALAR_BN:
+        sc = tl.load(sb + ((pid_n * BLOCK_N) // SCALE_BN) * n_kb + sk)
+        w = c.to(tl.float32) * sc
+    else:
+        sc_v = tl.load(sb + (rn // SCALE_BN) * n_kb + sk, mask=nm, other=0.0)
+        w = c.to(tl.float32) * sc_v[:, None]
+    tl.store(
+        w_ptr + e * stride_we + rn[:, None].to(tl.int64) * K + rk[None, :],
+        w.to(w_ptr.dtype.element_ty),
+        mask=nm[:, None] & km[None, :],
+    )
+
+
+def fp8_block_dequantize(
+        codes: torch.Tensor,
+        scale_inv: torch.Tensor,
+        scale_bn: int,
+        scale_bk: int,
+        shape: tuple[int, int],
+        dtype: torch.dtype,
+        block_n: int = 32,
+) -> torch.Tensor:
+    """
+    Dense weight(s) of 2-D block-scaled FP8 E4M3 codes + scale_inv, in `dtype`: `[N, K]` for a 2-D input or
+    `[E, N, K]` for a 3-D stack, in one launch.
+    """
+
+    ensure_kernels()
+    n, k = shape
+    bk = _fp8_block_tile_k(scale_bk)
+    is_3d = codes.dim() == 3
+    stack = codes.shape[0] if is_3d else 1
+    w = torch.empty((stack, n, k), dtype=dtype, device=codes.device)
+    _fp8_dequant_jit[(triton.cdiv(n, block_n), triton.cdiv(k, bk), stack)](
+        codes,
+        scale_inv,
+        w,
+        n,
+        k,
+        codes.stride(0) if is_3d else 0,
+        scale_inv.stride(0) if is_3d else 0,
+        w.stride(0),
+        scale_inv.shape[-1],
+        SCALE_BN=scale_bn,
+        SCALE_BK=scale_bk,
+        BLOCK_N=block_n,
+        BLOCK_K=bk,
+        SCALAR_BN=(scale_bn % block_n) == 0,
+        num_warps=4,
+    )
+    return w if is_3d else w[0]
 
 
 def _mgemv_experts_kernel(
@@ -1819,35 +2048,41 @@ def _dequant_kernel(
         w_ptr,
         N,
         K,
+        stride_qe,
+        stride_se,
+        stride_we,
         BITS: tl.constexpr,
         GROUP: tl.constexpr,
         BLOCK_N: tl.constexpr,
         BLOCK_K: tl.constexpr,
 ):
     """
-    A quantized weight written out dense, one pass: a program reads a [BLOCK_N, BLOCK_K] tile of codes with its
-    per-group scales and biases and stores `code * scale + bias`, computed in float32 as the GEMV kernels compute it,
-    in the output's dtype. What a prefill's matmul needs from a weight, without the half dozen passes and temporaries of
-    composing it from tensor ops.
+    A quantized weight (or a stack of E expert weights) written out dense, one pass: a program reads a
+    `[BLOCK_N, BLOCK_K]` tile of codes with its per-group scales and biases and stores `code * scale + bias`, computed
+    in float32 as the GEMV kernels compute it, in the output's dtype. Grid is `(cdiv(N, BLOCK_N), K // BLOCK_K, E)`.
     """
 
     rn = tl.program_id(0) * BLOCK_N + tl.arange(0, BLOCK_N)
     k0 = tl.program_id(1) * BLOCK_K
+    e = tl.program_id(2)
     n_mask = rn < N
     n_groups = K // GROUP
     G: tl.constexpr = BLOCK_K // GROUP
     gcol = k0 // GROUP + tl.arange(0, G)
-    s = tl.load(s_ptr + rn[:, None] * n_groups + gcol[None, :], mask=n_mask[:, None], other=0.0)
-    b = tl.load(b_ptr + rn[:, None] * n_groups + gcol[None, :], mask=n_mask[:, None], other=0.0)
+    qb = q_ptr + e * stride_qe
+    sb = s_ptr + e * stride_se
+    bb = b_ptr + e * stride_se
+    s = tl.load(sb + rn[:, None] * n_groups + gcol[None, :], mask=n_mask[:, None], other=0.0)
+    b = tl.load(bb + rn[:, None] * n_groups + gcol[None, :], mask=n_mask[:, None], other=0.0)
     s = s.to(tl.float32)[:, :, None]
     b = b.to(tl.float32)[:, :, None]
-    w_row = w_ptr + rn[:, None].to(tl.int64) * K
+    w_row = w_ptr + e * stride_we + rn[:, None].to(tl.int64) * K
     if BITS == 4:
         KB: tl.constexpr = BLOCK_K // 2
         GB: tl.constexpr = GROUP // 2
         rb = tl.arange(0, KB)
         q_off = rn[:, None].to(tl.int64) * (K // 2) + (k0 // 2 + rb)[None, :]
-        q = tl.load(q_ptr + q_off, mask=n_mask[:, None], other=0)
+        q = tl.load(qb + q_off, mask=n_mask[:, None], other=0)
         lo = tl.reshape(tl.reshape((q & 0xF).to(tl.float32), (BLOCK_N, G, GB)) * s + b, (BLOCK_N, KB))
         hi = tl.reshape(tl.reshape((q >> 4).to(tl.float32), (BLOCK_N, G, GB)) * s + b, (BLOCK_N, KB))
         ke = (k0 + 2 * rb)[None, :]  # the low nibble is the even column
@@ -1855,7 +2090,7 @@ def _dequant_kernel(
         tl.store(w_row + ke + 1, hi.to(w_ptr.dtype.element_ty), mask=n_mask[:, None])
     else:
         rk = (k0 + tl.arange(0, BLOCK_K))[None, :]
-        q = tl.load(q_ptr + rn[:, None].to(tl.int64) * K + rk, mask=n_mask[:, None], other=0)
+        q = tl.load(qb + rn[:, None].to(tl.int64) * K + rk, mask=n_mask[:, None], other=0)
         w = tl.reshape(tl.reshape(q.to(tl.float32), (BLOCK_N, G, GROUP)) * s + b, (BLOCK_N, BLOCK_K))
         tl.store(w_row + rk, w.to(w_ptr.dtype.element_ty), mask=n_mask[:, None])
 
@@ -1871,9 +2106,9 @@ def dequantize(
         block_n: int = 16,
 ) -> torch.Tensor:
     """
-    The dense [N, K] weight of packed codes q with per-group scale / bias ([N, K / group]), in `dtype`: see
-    _dequant_kernel. K must be a multiple of the tile (256, 128 or 64 columns, whichever divides it) -- it is one of
-    the group, 64, for anything the quantizer made.
+    The dense weight of packed codes q with per-group scale / bias: `[N, K]` for a 2-D input or `[E, N, K]` for a 3-D
+    expert stack, in `dtype` (see _dequant_kernel). K must be a multiple of the tile (256, 128 or 64 columns,
+    whichever divides it) -- it is one of the group, 64, for anything the quantizer made.
     """
 
     ensure_kernels()
@@ -1881,21 +2116,26 @@ def dequantize(
     bk = next((c for c in (256, 128, 64) if k % c == 0 and c % group == 0), 0)
     if not bk:
         raise ValueError(f'dequantize needs K ({k}) a multiple of 64 and of the group ({group})')
-    w = torch.empty((n, k), dtype=dtype, device=q.device)
-    _dequant_jit[(triton.cdiv(n, block_n), k // bk)](
+    is_3d = q.dim() == 3
+    stack = q.shape[0] if is_3d else 1
+    w = torch.empty((stack, n, k), dtype=dtype, device=q.device)
+    _dequant_jit[(triton.cdiv(n, block_n), k // bk, stack)](
         q,
         scale,
         bias,
         w,
         n,
         k,
+        q.stride(0) if is_3d else 0,
+        scale.stride(0) if is_3d else 0,
+        w.stride(0),
         BITS=bits,
         GROUP=group,
         BLOCK_N=block_n,
         BLOCK_K=bk,
         num_warps=4,
     )
-    return w
+    return w if is_3d else w[0]
 
 
 def _block_k(k: int, cap: int = 128) -> int:

@@ -26,8 +26,10 @@ from ..ops.microscaled import e2m1_values
 from ..ops.microscaled import e4m3_values
 from ..ops.microscaled import pow2_scale_values
 from ..ops.quant import SEARCH_SHRINKS
+from ..ops.quant import QExperts
 from ..ops.quant import QWeight
 from ..ops.quant import quantize as quantize_np
+from ..ops.quant import quantize_experts as quantize_experts_np
 from .torch_fused import DENSE_ROWS_MAX_K
 from .torch_fused import dense_gemv
 from .torch_fused import dense_rows
@@ -37,6 +39,7 @@ from .torch_fused import is_pow2
 from .torch_fused import kv_append
 from .torch_fused import sdpa_gathered
 from .torch_fused import sdpa_window_rel
+from .torch_fused import select_at_row
 from .torch_fused import short_conv
 from .torch_fused import softmax_topk
 from .torch_offload import ExpertLruGroup
@@ -51,6 +54,8 @@ from .torch_triton import attn_decode_partials
 from .torch_triton import attn_prefill
 from .torch_triton import dequantize
 from .torch_triton import ensure_kernels
+from .torch_triton import fp8_block_dequantize
+from .torch_triton import fp8_block_gemv_experts
 from .torch_triton import mdequantize
 from .torch_triton import mgemv_experts
 from .torch_triton import mgemv_experts_tiered
@@ -150,6 +155,34 @@ class TorchQExperts:
         x = q.reshape(r, n, -1, self.group).to(dtype)
         x = x * self.scale[experts][..., None].to(dtype) + self.bias[experts][..., None].to(dtype)
         return x.reshape(r, n, -1)
+
+
+@dc.dataclass()
+class TorchBlockFp8Experts:
+    """
+    2-D block-scaled FP8 E4M3 experts kept natively on device (`codes` float8_e4m3fn [E, N, K], `scale_inv` float32
+    [E, ceil(N / block_n), ceil(K / block_k)]). Cuts expert VRAM in half relative to BF16 dense with zero
+    requantization loss and hardware FP8 conversion in Triton.
+    """
+
+    codes: torch.Tensor
+    scale_inv: torch.Tensor
+    block_n: int
+    block_k: int
+    shape: tuple[int, int]  # one expert's (N, K)
+
+    def nbytes(self) -> int:
+        return self.codes.numel() * self.codes.element_size() + self.scale_inv.numel() * self.scale_inv.element_size()
+
+    def dequant(self, dtype: torch.dtype, experts: torch.Tensor) -> torch.Tensor:
+        """Selected experts' weights [R, N, K] in `dtype`."""
+
+        n, k = self.shape
+        c = self.codes[experts].to(torch.float32)
+        s = self.scale_inv[experts]
+        s = s.repeat_interleave(self.block_n, dim=1)[:, :n]
+        s = s.repeat_interleave(self.block_k, dim=2)[:, :, :k]
+        return (c * s).to(dtype)
 
 
 @dc.dataclass()
@@ -648,7 +681,13 @@ class TorchOps(Ops):
     def nbytes(self, w):
         if isinstance(w, HostEmbeddingTable):
             return 0
-        if isinstance(w, (TorchQWeight, TorchQExperts, TorchMicroscaledExperts, OffloadedMicroscaledExperts)):
+        if isinstance(w, (
+                TorchQWeight,
+                TorchQExperts,
+                TorchBlockFp8Experts,
+                TorchMicroscaledExperts,
+                OffloadedMicroscaledExperts,
+        )):
             return w.nbytes()
         return w.numel() * w.element_size()
 
@@ -876,6 +915,25 @@ class TorchOps(Ops):
     def index_add(self, x, idx, vals):
         return x.index_add(0, idx.to(torch.int64), vals.to(x.dtype))
 
+    def select_at(self, x, i):
+        if self.fused and x.is_cuda and i.is_cuda and i.ndim == 0:
+            return select_at_row(x, i)
+        return super().select_at(x, i)
+
+    def select_at_into(self, dst, x, i):
+        if (
+                self.fused and
+                x.is_cuda and
+                dst.is_cuda and
+                i.is_cuda and
+                i.ndim == 0 and
+                dst.is_contiguous() and
+                dst.dtype == x.dtype and
+                dst.shape == x.shape[1:]
+        ):
+            return select_at_row(x, i, out=dst)
+        return super().select_at_into(dst, x, i)
+
     # weights
 
     def weight(self, w, dtype, name=None):
@@ -1013,6 +1071,103 @@ class TorchOps(Ops):
             w.bits,
             w.group,
             w.shape,
+        )
+
+    def _quantize_groups_torch(self, g: torch.Tensor, bits: int, dtype, search: bool):
+        """Quantize `[..., n_groups, group]` float32 tensor on device -> `(q_packed, scale, bias)`."""
+
+        qmax = (1 << bits) - 1
+        lo = g.amin(-1)
+        hi = g.amax(-1)
+        scale = (hi - lo) / qmax
+        scale = torch.where(scale == 0, torch.ones_like(scale), scale)
+        bias = lo
+        if search:
+            mid = (hi + lo) * 0.5
+            half = (hi - lo) * 0.5
+            best_err = None
+            best_q = None
+            best_s = scale
+            best_b = bias
+            for shrink in SEARCH_SHRINKS:
+                s = torch.clamp(2 * half * shrink / qmax, min=1e-12)
+                b = mid - half * shrink
+                q = torch.round((g - b[..., None]) / s[..., None]).clamp_(0, qmax)
+                s2, b2, err = _refit_torch(g, q, s, b)
+                if best_err is None:
+                    best_err = err
+                    best_q = q
+                    best_s = s2
+                    best_b = b2
+                else:
+                    better = err < best_err
+                    best_err = torch.where(better, err, best_err)
+                    best_q = torch.where(better[..., None], q, check.not_none(best_q))
+                    best_s = torch.where(better, s2, best_s)
+                    best_b = torch.where(better, b2, best_b)
+            q = torch.round((g - best_b[..., None]) / best_s[..., None]).clamp_(0, qmax)
+            s2, b2, err = _refit_torch(g, q, best_s, best_b)
+            better = err < best_err
+            qf = torch.where(better[..., None], q, check.not_none(best_q))
+            scale = torch.where(better, s2, best_s)
+            bias = torch.where(better, b2, best_b)
+        else:
+            qf = torch.round((g - bias[..., None]) / scale[..., None]).clamp_(0, qmax)
+        q = qf.to(torch.uint8).reshape(*g.shape[:-2], g.shape[-2] * g.shape[-1])
+        if bits == 4:
+            q = q[..., 0::2] | (q[..., 1::2] << 4)
+        return q.contiguous(), scale.to(dtype).contiguous(), bias.to(dtype).contiguous()
+
+    def qexperts(self, qe: QExperts, dtype, name=None):
+        return TorchQExperts(
+            q=self.weight(qe.q, torch.uint8),
+            scale=self.weight(qe.scale, dtype),
+            bias=self.weight(qe.bias, dtype),
+            bits=qe.bits,
+            group=qe.group,
+            shape=(qe.shape[1], qe.shape[2]),
+        )
+
+    def quantize_experts(self, w, bits, group, dtype, search=True, name=None):
+        if w.ndim != 3:
+            raise ValueError(f'expected 3-D expert stack, got {w.shape}')
+        E, N, K = w.shape
+        if K % group:
+            raise ValueError(f'in_features {K} not a multiple of group {group}')
+        if search and not self.quant_native:
+            return self.qexperts(quantize_experts_np(w, bits, group, True), dtype, name)
+
+        chunk = max(1, min(E, (256 << 20) // max(1, N * K * 4)))
+        qs: list[torch.Tensor] = []
+        scs: list[torch.Tensor] = []
+        bis: list[torch.Tensor] = []
+        with self.device_scope():
+            for e0 in range(0, E, chunk):
+                e1 = min(e0 + chunk, E)
+                g = self.weight(w[e0:e1], torch.float32).reshape(e1 - e0, N, K // group, group)
+                q_p, s_p, b_p = self._quantize_groups_torch(g, bits, dtype, search)
+                qs.append(q_p)
+                scs.append(s_p)
+                bis.append(b_p)
+        return TorchQExperts(
+            q=torch.cat(qs, dim=0),
+            scale=torch.cat(scs, dim=0),
+            bias=torch.cat(bis, dim=0),
+            bits=bits,
+            group=group,
+            shape=(N, K),
+        )
+
+    def export_qexperts(self, w):
+        if not isinstance(w, TorchQExperts):
+            raise NotImplementedError
+        return QExperts(
+            q=w.q.cpu().numpy(),
+            scale=w.scale.float().cpu().numpy(),
+            bias=w.bias.float().cpu().numpy(),
+            bits=w.bits,
+            group=w.group,
+            shape=(int(w.q.shape[0]), w.shape[0], w.shape[1]),
         )
 
     def linear(self, x, w):
@@ -1649,6 +1804,7 @@ class TorchOps(Ops):
             *,
             bits: int | None = None,
             group: int = 64,
+            search: bool = False,
             name: str | None = None,
     ):
         """
@@ -1658,17 +1814,28 @@ class TorchOps(Ops):
         """
 
         E, N, K = bw.shape
+        if bits is None or bits >= 8:
+            # FP8 is already 8 bits/param: keep the checkpoint's exact native codes and scales on bits=None or bits>=8.
+            nb = self.device.type == 'cuda'
+            codes_t = torch.from_numpy(bw.codes).to(self.device, non_blocking=nb).view(self.FP8)
+            scale_t = torch.from_numpy(bw.scale_inv).to(self.device, dtype=torch.float32, non_blocking=nb)
+            return TorchBlockFp8Experts(
+                codes=codes_t,
+                scale_inv=scale_t,
+                block_n=bw.block_n,
+                block_k=bw.block_k,
+                shape=(N, K),
+            )
+
         if self.device.type != 'cuda':
             dense = bw.dequantize()
-            if bits is not None and K % group == 0:
-                qws = [self.quantize(dense[e], bits, group, dtype, search=False) for e in range(E)]
-                return self.expert_weights([[qw] for qw in qws])
+            if K % group == 0:
+                return self.quantize_experts(dense, bits, group, dtype, search=search, name=name)
             return self.weight(dense, dtype, name)
 
-        chunk = 32
+        chunk = max(1, min(32, (256 << 20) // max(1, N * K * 4)))
         with torch.cuda.device(self.device):
-            if bits is not None and K % group == 0:
-                qmax = float((1 << bits) - 1)
+            if K % group == 0:
                 qs: list[torch.Tensor] = []
                 scs: list[torch.Tensor] = []
                 bis: list[torch.Tensor] = []
@@ -1677,19 +1844,12 @@ class TorchOps(Ops):
                     r_g = torch.from_numpy(bw.codes[e0:e1]).to(self.device, non_blocking=True)
                     r_g = r_g.view(self.FP8).float()
                     s_g = torch.from_numpy(bw.scale_inv[e0:e1]).to(self.device, non_blocking=True)
-                    s_g = s_g.repeat_interleave(bw.block_n, dim=1).repeat_interleave(bw.block_k, dim=2)
-                    w_f = (r_g * s_g).reshape(e1 - e0, N, K // group, group)
-                    lo = w_f.amin(dim=-1, keepdim=True)
-                    hi = w_f.amax(dim=-1, keepdim=True)
-                    scale = (hi - lo).clamp(min=1e-8) / qmax
-                    q = torch.round((w_f - lo) / scale).clamp(0, qmax).to(torch.uint8)
-                    if bits == 4:
-                        q_packed = (q[..., 0::2] | (q[..., 1::2] << 4)).reshape(e1 - e0, N, K // 2)
-                    else:
-                        q_packed = q.reshape(e1 - e0, N, K)
-                    qs.append(q_packed.contiguous())
-                    scs.append(scale.squeeze(-1).to(dtype).contiguous())
-                    bis.append(lo.squeeze(-1).to(dtype).contiguous())
+                    s_g = s_g.repeat_interleave(bw.block_n, dim=1)[:, :N].repeat_interleave(bw.block_k, dim=2)[:, :, :K]
+                    g = (r_g * s_g).reshape(e1 - e0, N, K // group, group)
+                    q_p, s_p, b_p = self._quantize_groups_torch(g, bits, dtype, search)
+                    qs.append(q_p)
+                    scs.append(s_p)
+                    bis.append(b_p)
                 return TorchQExperts(
                     q=torch.cat(qs, dim=0),
                     scale=torch.cat(scs, dim=0),
@@ -1705,7 +1865,7 @@ class TorchOps(Ops):
                 r_g = torch.from_numpy(bw.codes[e0:e1]).to(self.device, non_blocking=True)
                 r_g = r_g.view(self.FP8).float()
                 s_g = torch.from_numpy(bw.scale_inv[e0:e1]).to(self.device, non_blocking=True)
-                s_g = s_g.repeat_interleave(bw.block_n, dim=1).repeat_interleave(bw.block_k, dim=2)
+                s_g = s_g.repeat_interleave(bw.block_n, dim=1)[:, :N].repeat_interleave(bw.block_k, dim=2)[:, :, :K]
                 out[e0:e1] = (r_g * s_g).to(dtype)
             return out
 
@@ -1714,6 +1874,8 @@ class TorchOps(Ops):
             return w.dequant_range(e, e + 1, dtype, triton=self.triton)[0]
         if isinstance(w, TorchQExperts) and self.triton and w.q.is_cuda:
             return dequantize(w.q[e], w.scale[e], w.bias[e], w.bits, w.group, w.shape, dtype)
+        if isinstance(w, TorchBlockFp8Experts) and self.triton and w.codes.is_cuda:
+            return fp8_block_dequantize(w.codes[e], w.scale_inv[e], w.block_n, w.block_k, w.shape, dtype)
         if isinstance(w, TorchMicroscaledExperts) and self.triton and w.codes.is_cuda:
             return mdequantize(
                 w.codes[e],
@@ -1725,7 +1887,7 @@ class TorchOps(Ops):
                 w.shape,
                 dtype,
             )
-        if isinstance(w, (TorchQExperts, TorchMicroscaledExperts)):
+        if isinstance(w, (TorchQExperts, TorchBlockFp8Experts, TorchMicroscaledExperts)):
             return w.dequant(dtype, torch.full((1,), e, dtype=torch.int64, device=self.device))[0]
         return super().expert_dense(w, e, dtype)
 
@@ -1880,38 +2042,86 @@ class TorchOps(Ops):
                 group.finish_prefill_member(w)
             return torch.empty_like(out).index_copy_(0, order, out)
 
-        if not (isinstance(w, TorchMicroscaledExperts) and self.triton and rows.is_cuda):
+        if isinstance(w, torch.Tensor) and w.dim() == 3 and rows.is_cuda and hasattr(torch, '_grouped_mm'):
+            if rows.dtype in (torch.bfloat16, torch.float16, torch.float32):
+                E = w.shape[0]
+                ids = eids.to(torch.int64)
+                order = torch.argsort(ids, stable=True)
+                offs = torch.bincount(ids, minlength=E).cumsum(0, dtype=torch.int32)
+                sorted_rows = rows[order // x_div] if x_div > 1 else rows[order]
+                out = torch._grouped_mm(sorted_rows, w.to(rows.dtype).transpose(1, 2), offs=offs)  # noqa: SLF001
+                return torch.empty_like(out).index_copy_(0, order, out)
+
+        if not (
+                isinstance(w, (TorchQExperts, TorchBlockFp8Experts, TorchMicroscaledExperts)) and
+                self.triton and
+                rows.is_cuda
+        ):
             rows_exp = rows.repeat_interleave(x_div, 0) if x_div > 1 else rows
             return super().expert_linear_grouped(rows_exp, w, eids)
 
-        E = w.codes.shape[0]
-        n = w.shape[0]
+        if isinstance(w, TorchQExperts):
+            E = w.q.shape[0]
+        else:
+            E = w.codes.shape[0]
+        n, k = w.shape
         ids = eids.to(torch.int64)
         order = torch.argsort(ids, stable=True)
-        counts = torch.bincount(ids, minlength=E).tolist()  # (read on the host: this is a prefill's)
+        counts_t = torch.bincount(ids, minlength=E)
+        counts = counts_t.tolist()  # (read on the host: this is a prefill's)
         sorted_rows = rows[order // x_div] if x_div > 1 else rows[order]
         out = torch.empty((ids.shape[0], n), dtype=rows.dtype, device=rows.device)
 
+        # Keep scratch <= ~256 MiB while amortizing dequant + grouped_mm launches (64 experts on Qwen4 = 256 MiB).
+        elem_b = max(2, out.element_size())
+        chunk = max(
+            self.microscaled_dense_stack,
+            min(E, (256 << 20) // max(1, n * k * elem_b)),
+        )
+        use_grouped_mm = hasattr(torch, '_grouped_mm') and rows.dtype in (torch.bfloat16, torch.float16, torch.float32)
+
         at = 0
-        for e0 in range(0, E, self.microscaled_dense_stack):
-            e1 = min(e0 + self.microscaled_dense_stack, E)
-            if not any(counts[e0:e1]):
+        for e0 in range(0, E, chunk):
+            e1 = min(e0 + chunk, E)
+            tot = sum(counts[e0:e1])
+            if not tot:
                 continue
-            dense = mdequantize(
-                w.codes[e0:e1],
-                w.scales[e0:e1],
-                w.outer[e0:e1] if w.outer is not None else None,
-                w.code_table,
-                w.scale_table,
-                w.block,
-                w.shape,
-                rows.dtype,
-            )
-            for e in range(e0, e1):
-                c = counts[e]
-                if c:
-                    torch.mm(sorted_rows[at:at + c], dense[e - e0].T, out=out[at:at + c])
-                    at += c
+            if isinstance(w, TorchQExperts):
+                dense = dequantize(w.q[e0:e1], w.scale[e0:e1], w.bias[e0:e1], w.bits, w.group, w.shape, rows.dtype)
+            elif isinstance(w, TorchBlockFp8Experts):
+                dense = fp8_block_dequantize(
+                    w.codes[e0:e1],
+                    w.scale_inv[e0:e1],
+                    w.block_n,
+                    w.block_k,
+                    w.shape,
+                    rows.dtype,
+                )
+            else:
+                dense = mdequantize(
+                    w.codes[e0:e1],
+                    w.scales[e0:e1],
+                    w.outer[e0:e1] if w.outer is not None else None,
+                    w.code_table,
+                    w.scale_table,
+                    w.block,
+                    w.shape,
+                    rows.dtype,
+                )
+            if use_grouped_mm:
+                offs = counts_t[e0:e1].cumsum(0, dtype=torch.int32)
+                out[at:at + tot] = torch._grouped_mm(  # noqa: SLF001
+                    sorted_rows[at:at + tot],
+                    dense.transpose(1, 2),
+                    offs=offs,
+                )
+                at += tot
+            else:
+                for e in range(e0, e1):
+                    c = counts[e]
+                    if c:
+                        torch.mm(sorted_rows[at:at + c], dense[e - e0].T, out=out[at:at + c])
+                        at += c
 
         return torch.empty_like(out).index_copy_(0, order, out)
 
@@ -2011,7 +2221,14 @@ class TorchOps(Ops):
                     return (dense @ rows[:, :, None])[..., 0]
             return self.expert_linear_grouped(x, w, eids, x_div=x_div)
 
-        if not isinstance(w, (TorchQExperts, TorchMicroscaledExperts)):
+        if not isinstance(w, (TorchQExperts, TorchBlockFp8Experts, TorchMicroscaledExperts)):
+            if (
+                    isinstance(w, torch.Tensor) and
+                    w.dim() == 3 and
+                    x.is_cuda and
+                    eids.shape[0] > self.expert_gather_max_rows
+            ):
+                return self.expert_linear_grouped(x, w, eids, x_div=x_div)
             rows = x.repeat_interleave(x_div, 0) if x_div > 1 else x
             n = self.expert_gather_rows
             if not (n < rows.shape[0] <= self.expert_gather_max_rows):
@@ -2033,8 +2250,20 @@ class TorchOps(Ops):
                     w.shape,
                     x_div=x_div,
                 )
-            rows = x.repeat_interleave(x_div, 0) if x_div > 1 else x
-            return self.expert_linear_grouped(rows, w, eids)
+            return self.expert_linear_grouped(x, w, eids, x_div=x_div)
+        if isinstance(w, TorchBlockFp8Experts) and self.triton and x.is_cuda:
+            if eids.shape[0] <= self.microscaled_gemv_rows_per_expert * w.codes.shape[0]:
+                return fp8_block_gemv_experts(
+                    x,
+                    eids.to(torch.int32),
+                    w.codes,
+                    w.scale_inv,
+                    w.block_n,
+                    w.block_k,
+                    w.shape,
+                    x_div=x_div,
+                )
+            return self.expert_linear_grouped(x, w, eids, x_div=x_div)
         if isinstance(w, TorchMicroscaledExperts) and self.triton and x.is_cuda:
             if eids.shape[0] <= self.microscaled_gemv_rows_per_expert * w.codes.shape[0]:
                 return mgemv_experts(
@@ -2049,8 +2278,7 @@ class TorchOps(Ops):
                     w.shape,
                     x_div=x_div,
                 )
-            rows = x.repeat_interleave(x_div, 0) if x_div > 1 else x
-            return self.expert_linear_grouped(rows, w, eids)
+            return self.expert_linear_grouped(x, w, eids, x_div=x_div)
         rows = x.repeat_interleave(x_div, 0) if x_div > 1 else x
         if rows.shape[0] > self.expert_gather_max_rows:
             return self.expert_linear_grouped(rows, w, eids)  # (a prefill's rows: expert by expert)

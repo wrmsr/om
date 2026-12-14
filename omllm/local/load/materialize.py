@@ -10,9 +10,11 @@ from omcore import lang
 
 from ..ops.base import Ops
 from ..ops.base import Weight
+from ..ops.quant import QExperts
 from ..ops.quant import QWeight
 from ..ops.quant import from_native
 from ..ops.quant import quantize as quantize_np
+from ..ops.quant import quantize_experts as quantize_experts_np
 from .paramcache import ParamCache
 from .plan import ParamSpec
 
@@ -66,6 +68,8 @@ class ParamMaterializer:
             return None
 
         ops = self._target_ops(spec.name)
+        if isinstance(got, QExperts):
+            return ops.qexperts(got, self._dtype, name=spec.name), True
         if isinstance(got, QWeight):
             return ops.qweight(got, self._dtype, name=spec.name), True
 
@@ -107,7 +111,7 @@ class ParamMaterializer:
         return self._target_ops(spec.name).microscaled(mw, self._dtype, name=spec.name)
 
     def _block_fp8(self, spec: ParamSpec) -> tuple[Weight, bool] | None:
-        """A 2-D block-scaled FP8 expert stack: decoded (and optionally quantized on-device) in one pass."""
+        """A 2-D block-scaled FP8 expert stack: kept packed or decoded and quantized on-device in one pass."""
 
         if len(spec.parts) != 1:
             return None
@@ -117,8 +121,37 @@ class ParamMaterializer:
             return None
 
         ops = self._target_ops(spec.name)
-        w = ops.block_fp8_experts(bw, self._dtype, bits=spec.bits, group=self._group, name=spec.name)
-        return w, spec.bits is not None
+        w = ops.block_fp8_experts(
+            bw,
+            self._dtype,
+            bits=spec.bits,
+            group=self._group,
+            search=self._search,
+            name=spec.name,
+        )
+        quantized = spec.bits is not None and spec.bits < 8 and bw.shape[2] % self._group == 0
+        if quantized and self._cache is not None:
+            try:
+                self._cache.put(spec.name, ops.export_qexperts(w))
+            except NotImplementedError:
+                pass
+        return w, quantized
+
+    def _quantized_experts(self, spec: ParamSpec, arr: np.ndarray, bits: int) -> Weight:
+        ops = self._target_ops(spec.name)
+
+        if self._cache is None:
+            return ops.quantize_experts(arr, bits, self._group, self._dtype, self._search, name=spec.name)
+
+        try:
+            p = ops.quantize_experts(arr, bits, self._group, self._dtype, self._search, name=spec.name)
+            qe = ops.export_qexperts(p)
+        except NotImplementedError:
+            qe = quantize_experts_np(arr, bits, self._group, self._search)
+            p = ops.qexperts(qe, self._dtype, name=spec.name)
+
+        self._cache.put(spec.name, qe)
+        return p
 
     def _host_table(self, spec: ParamSpec) -> Weight | None:
         """A host-resident embedding table (ops/hosttable.py): stays on the host, never adopted onto the device."""
@@ -159,10 +192,13 @@ class ParamMaterializer:
         if (p := self._native(spec)) is not None:
             return p, 'native', False
 
+        if spec.bits is not None and (got := self._cached(spec)) is not None:
+            return got[0], 'cache', got[1]
+
         if (bfp8 := self._block_fp8(spec)) is not None:
             return bfp8[0], 'quantize' if bfp8[1] else 'native', bfp8[1]
 
-        if (got := self._cached(spec)) is not None:
+        if spec.bits is None and (got := self._cached(spec)) is not None:
             return got[0], 'cache', got[1]
 
         bits = spec.bits
@@ -171,6 +207,9 @@ class ParamMaterializer:
             return p, 'repack', True
 
         arr = self._read(spec)
+
+        if bits is not None and arr.ndim == 3 and arr.shape[2] % self._group == 0:
+            return self._quantized_experts(spec, arr, bits), 'quantize', True
 
         if bits is not None and arr.ndim == 2 and arr.shape[1] % self._group == 0:
             return self._quantized(spec, arr, bits), 'quantize', True

@@ -95,8 +95,8 @@ def main() -> None:
         default=None,
         help='the reasoning effort of a request that names none (`reasoning_effort`), for a checkpoint whose chat '
              f"protocol takes one: {', '.join(REASONING_EFFORT_INSTRUCTIONS)} for qwen3.8 (default: the template's "
-             f"own, {DEFAULT_REASONING_EFFORT}); none, minimal, low, medium, high, xhigh or a number in [0, 0.99] for "
-             'inkling2 (default: high)',
+             f"own, {DEFAULT_REASONING_EFFORT}); off, low, high, xhigh for qwen4 (default: high); "
+             'none, minimal, low, medium, high, xhigh or a number in [0, 0.99] for inkling2 (default: high)',
     )
     ap.add_argument(
         '--chat-format',

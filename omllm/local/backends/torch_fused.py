@@ -1058,6 +1058,57 @@ def softmax_topk(x: torch.Tensor, k: int, norm: bool = True) -> tuple[torch.Tens
     return w.reshape(out_shape), idx.reshape(out_shape)
 
 
+def _select_at_kernel(
+        src_ptr,
+        idx_ptr,
+        dst_ptr,
+        n_elems,
+        stride0,
+        BLOCK: tl.constexpr,
+):
+    """Copy slice `src[idx]` (0-d device index `idx`) into contiguous `dst` without generic index scatter/gather."""
+
+    pid = tl.program_id(0)
+    idx = tl.load(idx_ptr).to(tl.int64)
+    offs = pid * BLOCK + tl.arange(0, BLOCK)
+    mask = offs < n_elems
+    val = tl.load(src_ptr + idx * stride0 + offs, mask=mask)
+    tl.store(dst_ptr + offs, val, mask=mask)
+
+
+def select_at_row(
+        x: torch.Tensor,
+        i: torch.Tensor,
+        out: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """
+    `x[i]` for a 0-d device integer tensor `i` into a contiguous buffer (`out` when given, so a captured commit writes
+    straight into its carried static state with no intermediate copy).
+    """
+
+    x = x if x.is_contiguous() else x.contiguous()
+    dst = torch.empty(x.shape[1:], dtype=x.dtype, device=x.device) if out is None else out
+    n_elems = dst.numel()
+    if n_elems == 0:
+        return dst
+    if n_elems > 65536:
+        block, warps = 4096, 8
+    elif n_elems > 1024:
+        block, warps = 1024, 4
+    else:
+        block, warps = 256, 2
+    _select_at_jit[(triton.cdiv(n_elems, block),)](
+        x,
+        i,
+        dst,
+        n_elems,
+        x.stride(0),
+        BLOCK=block,
+        num_warps=warps,
+    )
+    return dst
+
+
 ##
 
 
@@ -1071,6 +1122,7 @@ _gathered_partials_jit: ta.Any = None
 _gathered_gqa_jit: ta.Any = None
 _partials_merge_jit: ta.Any = None
 _softmax_topk_jit: ta.Any = None
+_select_at_jit: ta.Any = None
 
 
 def ensure_fused_kernels() -> None:
@@ -1078,7 +1130,7 @@ def ensure_fused_kernels() -> None:
 
     global _dense_gemv_jit, _dense_rows_jit, _kv_append_jit
     global _short_conv_jit, _window_partials_jit, _gathered_partials_jit, _gathered_gqa_jit
-    global _partials_merge_jit, _softmax_topk_jit
+    global _partials_merge_jit, _softmax_topk_jit, _select_at_jit
 
     if _dense_gemv_jit is not None:
         return
@@ -1115,3 +1167,4 @@ def ensure_fused_kernels() -> None:
     )
     _partials_merge_jit = triton.jit(_partials_merge_kernel)
     _softmax_topk_jit = triton.jit(_softmax_topk_kernel, do_not_specialize=['E', 'stride_x', 'stride_w', 'stride_i'])
+    _select_at_jit = triton.jit(_select_at_kernel, do_not_specialize=['n_elems', 'stride0'])

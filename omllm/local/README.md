@@ -4,9 +4,9 @@ A from-the-math implementation of the Qwen3.5 / 3.6 / 3.8 dense text models (HF 
 arch `qwen35`), written once against a small backend seam (`Ops`) and run on torch, MLX core, tinygrad, or numpy, that
 loads weights straight out of Ollama's blob store, plus a validation harness that uses `llama-server` as the oracle.
 
-Two more architectures run on the same engine, each assembled from its own parts behind the same interfaces:
-Qwen3.8-Flash-Next (`qwen4_exp`; models/qwen/FLASHNEXT.md) and Inkling 2 Mini (`inkling2_loop`;
-models/inkling/INKLING.md), which is not a Qwen
+Three more architectures run on the same engine, each assembled from its own parts behind the same interfaces:
+Qwen3.8-Flash-Next (`qwen4_exp`; models/qwen/FLASHNEXT.md), Qwen4-35B-A3B (`qwen4_moe`; models/qwen/QWEN4.md), and
+Inkling 2 Mini (`inkling2_loop`; models/inkling/INKLING.md), which is not a Qwen
 model at all -- its attention, residual stream, tokenizer pattern and chat protocol are its own, and it loads from its
 lab's Hugging Face checkpoint, or a GGUF of it, with its experts in the packed float formats they are released in.
 
@@ -52,16 +52,16 @@ serve/           chat protocols (protocols.py: how a checkpoint's conversations 
                  parsed answer is), which one a tokenizer speaks and with what options (registry.py); the Engine
                  and the OpenAI chat-completions HTTP server (serving.py)
 models/          what is one family's, laid out as the engine is (see "Model families" below):
-  qwen/            the Qwen3.5 / 3.6 / 3.8 dense models and Qwen3.8-Flash-Next (FLASHNEXT.md): arch/ (qwen35.py,
-                   qwen4exp.py), core/ (gated GQA attention with partial RoPE, Gated DeltaNet, SwiGLU, the MTP draft
-                   head, the configs and parameter names; Flash-Next's four-branch gated residual, mixture of
-                   experts, sparse attention and n-gram layer), load/ (layouts.py: which of their parameters stay
-                   float32, are never quantized, load fused; sources.py: their GGUF, Ollama tensor-blob
-                   and Hugging Face sources), serve/ (chat.py: their ChatML formats, the checkpoints' own and the
-                   legacy one, rendered and parsed; chatml.py: as a chat protocol; templates.py: the
-                   reasoning-effort switch and the plain rendering the command-line tools use), spec/ (mtp.py: the
-                   MTP head as a draft source), ops/ (the gated delta rule's operations; the fused step as a
-                   Triton kernel and as a Metal kernel)
+  qwen/            the Qwen3.5 / 3.6 / 3.8 dense models, Qwen3.8-Flash-Next (FLASHNEXT.md) and Qwen4-35B-A3B
+                   (QWEN4.md): arch/ (qwen35.py, qwen4exp.py), core/ (gated GQA attention with partial RoPE, Gated
+                   DeltaNet, SwiGLU, the MTP draft head, the configs and parameter names; Flash-Next / Qwen4's
+                   four-branch gated residual, mixture of experts, sparse attention and n-gram layer), load/
+                   (layouts.py: which of their parameters stay float32, are never quantized, load fused; sources.py:
+                   their GGUF, Ollama tensor-blob and Hugging Face sources), serve/ (chat.py: their ChatML formats,
+                   the checkpoints' own and the legacy one, rendered and parsed; chatml.py: as a chat protocol;
+                   qwen4.py: Qwen4's anti-injection ChatML protocol; templates.py: the reasoning-effort switch and the
+                   plain rendering the command-line tools use), spec/ (mtp.py: the MTP head as a draft source), ops/
+                   (the gated delta rule's operations; the fused step as a Triton kernel and as a Metal kernel)
   inkling/         Inkling 2 (INKLING.md): arch/ (inkling2.py, and dspark.py, its draft model's), core/ (its
                    residual stream of block sums, the loop, its attention and experts; dspark/, the block
                    drafter), load/ (checkpoints.py, ggufs.py, drafts.py: its checkpoint, its GGUFs, its draft
@@ -71,8 +71,9 @@ models/          what is one family's, laid out as the engine is (see "Model fam
 inject/          assembly by omcore.inject: the composition root over each package's inject.py (role binders, one
                  config dataclass each); everything also assembles by hand
 api.py           `generate` (the loop assembled by hand) and ManualGenerationRunner
-tokenizer.py     byte-level BPE (the families' pre-tokenizer patterns by name), special tokens, streaming decode;
-                 it carries the checkpoint's chat template and reads nothing of it
+tokenizer.py     byte-level BPE (the families' pre-tokenizer patterns by name) and native `tiktoken.model` rank
+                 tables, special tokens, streaming decode; it carries the checkpoint's chat template and reads
+                 nothing of it
 entrypoints/     generate, serve, agent, tune (GEMV launch tables), kl (quality), validate (vs llama-server)
 tests/           golden parity across backends, synthetic models, quantization, kernels, tracing, sampling,
                  prefix reuse, grammars, the chat formats, the server; and tools that need a real checkpoint:

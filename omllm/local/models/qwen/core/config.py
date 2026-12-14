@@ -73,9 +73,10 @@ class Qwen35Config(ModelConfig):
 @dc.dataclass()
 class Qwen4ExpConfig(Qwen35Config):
     """
-    Qwen3.8-Flash-Next (`qwen4_exp`, FLASHNEXT.md): Qwen3.5's mixer geometry plus a mixture-of-experts feed-forward in
-    every layer, the four-branch gated residual, QSA on the attention layers and the n-gram layer. `layer_types` are
-    "linear" | "indexed"; `intermediate_size` is unused (no dense feed-forward). Defaults are the reference config's.
+    Qwen4 MoE family (`qwen4_exp` / Qwen3.8-Flash-Next, `qwen4_moe` / Qwen4-35B-A3B; FLASHNEXT.md): Qwen3.5's mixer
+    geometry plus a mixture-of-experts feed-forward in every layer, the four-branch gated residual, QSA on the
+    attention layers and the n-gram layer. `layer_types` are "linear" | "indexed"; `intermediate_size` is unused (no
+    dense feed-forward). Defaults are the reference config's.
     """
 
     num_experts: int = 512
@@ -101,6 +102,7 @@ class Qwen4ExpConfig(Qwen35Config):
     ngram_vocab_divisor: int = 128
     ngram_seed: int = 1234
     eos_id: int = 0  # what the n-gram hash shifts in at segment starts
+    mtp_rope_theta: float | None = None  # optional override from `mtp.rope_theta`
 
     @property
     def block_topk(self) -> int:

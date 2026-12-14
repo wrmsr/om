@@ -127,7 +127,21 @@ class NGramStateLayout(StateLayout):
     def commit(self, ops: Ops, state: tuple[Array, ...], n: Array, stacked: bool) -> tuple[Array, ...]:
         if not stacked:
             return state
-        return tuple(ops.copy(ops.select_at(a, n - 1)) for a in state)
+        idx = n - 1
+        return tuple(ops.copy(ops.select_at(a, idx)) for a in state)
+
+    def commit_into(
+            self,
+            ops: Ops,
+            state: tuple[Array, ...],
+            dst: tuple[Array, ...],
+            n: Array,
+            stacked: bool,
+    ) -> tuple[Array, ...]:
+        if not stacked:
+            return state
+        idx = n - 1
+        return tuple(ops.select_at_into(d, a, idx) for d, a in zip(dst, state))
 
     def capacity(self, ops: Ops, state: tuple[Array, ...]) -> int | None:
         return None
@@ -189,17 +203,74 @@ class NGramLayerEmbedding(LayerEmbedding):
     def uses_host_embed(self) -> bool:
         return isinstance(self.table, HostEmbeddingTable)
 
+    def read_host_state(self, ops: Ops, state: tuple[Array, ...]) -> ta.Any:
+        return np.asarray(ops.numpy(state[0]), dtype=np.int64)
+
+    def advance_host_state(self, host_state: ta.Any, toks_host: ta.Any, n: int) -> ta.Any:
+        if host_state is None or n <= 0:
+            return host_state
+        ctx_np = np.asarray(host_state, dtype=np.int64)
+        toks_np = np.asarray(toks_host, dtype=np.int64)
+        if toks_np.ndim == 1:
+            toks_np = toks_np.reshape(ctx_np.shape[0], -1)
+        if ctx_np.shape[0] != toks_np.shape[0]:
+            return None
+        hist = np.concatenate([ctx_np, toks_np[:, :n]], 1)
+        return np.ascontiguousarray(hist[:, -(self.n - 1):], dtype=np.int64)
+
+    def _ids_fast_1d(self, ctx_list: list[int], toks_list: list[int]) -> list[int]:
+        """Exact scalar n-gram hash for B == 1 decode/verify steps (avoids NumpyOps dispatch for 1..16 tokens)."""
+
+        n = self.n
+        eos = self.eos
+        hpn = self.cfg.heads_per_ngram
+        mults = self.multipliers
+        sizes = self.sizes
+        offsets = self.offsets
+        m0 = mults[0]
+        hist = [*ctx_list, *toks_list]
+        out: list[int] = []
+        for t in range(len(toks_list)):
+            base = n - 1 + t
+            x = hist[base] * m0
+            live = True
+            for s in range(1, n):
+                p = hist[base - s]
+                if live and p == eos:
+                    live = False
+                v = p if live else eos
+                x ^= v * mults[s]
+                g0 = (s - 1) * hpn
+                for g in range(g0, g0 + hpn):
+                    out.append(x % sizes[g] + offsets[g])
+        return out
+
     def prepare_host_embed(
             self,
             ops: Ops,
             toks: Array,
             state: tuple[Array, ...],
             dtype: ta.Any,
+            *,
+            toks_host: ta.Any = None,
+            host_state: ta.Any = None,
     ) -> Array:
         table = check.isinstance(self.table, HostEmbeddingTable)
-        toks_np = np.asarray(ops.numpy(toks), dtype=np.int64)
+        toks_np = np.asarray(toks_host if toks_host is not None else ops.numpy(toks), dtype=np.int64)
         B, T = toks_np.shape
-        ctx_np = np.asarray(ops.numpy(state[0]), dtype=np.int64).reshape(B, self.n - 1)
+        if host_state is not None:
+            ctx_np = np.asarray(host_state, dtype=np.int64)
+            if ctx_np.shape != (B, self.n - 1):
+                ctx_np = np.asarray(ops.numpy(state[0]), dtype=np.int64).reshape(B, self.n - 1)
+        else:
+            ctx_np = np.asarray(ops.numpy(state[0]), dtype=np.int64).reshape(B, self.n - 1)
+        if B == 1 and 0 < T <= 16:
+            ctx_list = ctx_np[0].tolist()
+            toks_list = toks_np[0].tolist()
+            if min(ctx_list) >= 0 and min(toks_list) >= 0:
+                ngram_list = self._ids_fast_1d(ctx_list, toks_list)
+                e_np = table.gather_list(ngram_list).reshape(1, T, -1)
+                return ops.array(e_np, dtype)
         hist = np.concatenate([ctx_np, toks_np], 1)
         ngram_ids = np.asarray(self._ids(self._host, hist), dtype=np.int64)
         e_np = table.gather(ngram_ids).reshape(B, T, -1)
