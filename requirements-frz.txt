@@ -48,7 +48,7 @@ duckdb==2.0.1
 emoji==2.16.0
 execnet==2.1.2
 executing==2.3.0
-filelock==4.5.3
+filelock==4.6.0
 flake8==7.5.0
 Flake8-pyproject==1.2.4
 fonttools==4.69.1
@@ -56,14 +56,14 @@ fsspec==2026.6.0
 gguf==0.19.0
 google-api-core==2.46.1
 google-api-python-client==2.204.1
-google-auth==2.63.5
+google-auth==2.63.6
 google-auth-httplib2==0.4.4
 google-cloud-compute==1.59.0
 googleapis-common-protos==1.76.0
 gprof2dot==2026.12.5
 greenlet==3.5.6
-grpcio==1.86.0
-grpcio-status==1.86.0
+grpcio==1.86.1
+grpcio-status==1.86.1
 guppy3==3.2.0
 h11==0.16.0
 h2==4.4.1
@@ -143,7 +143,7 @@ pcpp==1.30
 pexpect==4.9.0
 pg8000==1.31.8
 pillow==13.0.0
-platformdirs==4.14.10
+platformdirs==4.15.0
 playwright==1.65.3
 pluggy==1.7.0
 pprintpp==0.4.0
@@ -203,7 +203,7 @@ rfc3986==2.0.0
 rich==15.0.0
 ripgrep==15.1.0
 ruff==0.17.7
-s3transfer==0.19.3
+s3transfer==0.19.4
 safetensors==0.8.0
 scikit-image==0.26.0
 scikit-learn==1.10.0
@@ -276,7 +276,7 @@ tzlocal==5.4.5
 ujson==6.1.0
 uritemplate==4.2.0
 urllib3==2.8.0
-urwid==5.2.1
+urwid==5.3.0
 urwid_readline==0.15.1
 uv==0.13.15
 uvicorn==0.56.0
