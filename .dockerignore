@@ -1,15 +1,15 @@
-*.pyc
-*.pyo
+**/*.pyc
+**/*.pyo
+**/.idea
+**/__pycache__/
 .benchmarks
 .cache
 .data
-.idea
 .mypy_cache
 .pytest_cache
 .ruff_cache
 .vector_cache
 .venv*
-__pycache__/
 tinygrad_
 
 .git
