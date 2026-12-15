@@ -1,0 +1,161 @@
+diff --git a/omllm/ui/agent/inject/inject.py b/omllm/ui/agent/inject/inject.py
+index 0bf5860fa..c3891581f 100644
+--- a/omllm/ui/agent/inject/inject.py
++++ b/omllm/ui/agent/inject/inject.py
+@@ -21,7 +21,11 @@ from .web import bind_web
+ ##
+ 
+ 
+-def bind_agent(config: AgentConfig) -> inj.Elements:
++def bind_agent(
++        config: AgentConfig,
++        *,
++        remote_client: agn.RemoteAgentClient | None = None,
++) -> inj.Elements:
+     lst: list[inj.Elemental] = []
+ 
+     #
+@@ -50,7 +54,7 @@ def bind_agent(config: AgentConfig) -> inj.Elements:
+         bind_sessions(config),
+         bind_subagents(config),
+         bind_system_prompt(config),
+-        bind_tools(config),
++        bind_tools(config, remote_client=remote_client),
+         bind_web(config),
+     ])
+ 
+diff --git a/omllm/ui/agent/inject/tools.py b/omllm/ui/agent/inject/tools.py
+index ca8bd1129..eb4c326c4 100644
+--- a/omllm/ui/agent/inject/tools.py
++++ b/omllm/ui/agent/inject/tools.py
+@@ -1,8 +1,10 @@
++from omcore import check
+ from omcore import inject as inj
+ from omcore.asyncs.asynclite import all as asl
+ 
+ from .... import agent as agn
+ from ....agent.remote.inject import bind_docker_remote_agent
++from ....agent.remote.inject import bind_remote_agent_ops
+ from ....agent.tools.inject import agent_tool_sets_binder
+ from ....agent.tools.inject import agent_tools_binder
+ from ....agent.tools.inject import bind_agent_tool_class
+@@ -49,7 +51,11 @@ class _EnvironmentInfoGetter:
+ ##
+ 
+ 
+-def bind_tool_infrastructure(config: AgentConfig) -> inj.Elements:
++def bind_tool_infrastructure(
++        config: AgentConfig,
++        *,
++        remote_client: agn.RemoteAgentClient | None = None,
++) -> inj.Elements:
+     """
+     What tools stand on, bound once for the whole app: the environment they work in, what they run processes on,
+     and the ops they share. An agent scope - the root agent's today, a subagent's - binds its own tool classes over
+@@ -60,7 +66,10 @@ def bind_tool_infrastructure(config: AgentConfig) -> inj.Elements:
+ 
+     # An environment and a process manager are bound either way, whatever tools the agent is given: the agent is told
+     # where it is regardless, and the user's own shell runs on the manager too.
+-    if config.container is not None:
++    if remote_client is not None:
++        check.none(config.container)
++        lst.extend([inj.bind(remote_client), bind_remote_agent_ops()])
++    elif config.container is not None:
+         lst.extend([
+             bind_docker_remote_agent(agn.DockerContainerId.parse(config.container)),
+         ])
+@@ -91,7 +100,7 @@ def bind_tool_infrastructure(config: AgentConfig) -> inj.Elements:
+             inj.bind(agn.ExecOps, to_key=agn.ProcessesExecOps),
+         ])
+ 
+-    if config.fs and config.container is None:
++    if config.fs and config.container is None and remote_client is None:
+         lst.extend([
+             inj.bind(agn.LocalFsOps, singleton=True),
+             inj.bind(agn.FsOps, to_key=agn.LocalFsOps),
+@@ -118,7 +127,11 @@ def _provide_unsandboxed_ripgrep_tool(
+     )
+ 
+ 
+-def bind_tool_classes(config: AgentConfig) -> inj.Elements:
++def bind_tool_classes(
++        config: AgentConfig,
++        *,
++        remote: bool = False,
++) -> inj.Elements:
+     """
+     The tool classes the config calls for, as singletons of the injector this is bound in, each contributed to that
+     injector's `AgentTools`. Bound per agent scope: every agent gets instances of its own over the shared
+@@ -173,7 +186,7 @@ def bind_tool_classes(config: AgentConfig) -> inj.Elements:
+         ])
+ 
+     if config.exec and config.fs:
+-        if config.container is not None:
++        if remote or config.container is not None:
+             lst.append(inj.bind(agn.RipgrepTool, singleton=True, to_fn=_provide_unsandboxed_ripgrep_tool))
+         else:
+             lst.append(inj.bind(agn.RipgrepTool, singleton=True))
+@@ -200,11 +213,15 @@ def bind_tool_classes(config: AgentConfig) -> inj.Elements:
+ ##
+ 
+ 
+-def bind_tools(config: AgentConfig) -> inj.Elements:
++def bind_tools(
++        config: AgentConfig,
++        *,
++        remote_client: agn.RemoteAgentClient | None = None,
++) -> inj.Elements:
+     return inj.as_elements(
+-        bind_tool_infrastructure(config),
++        bind_tool_infrastructure(config, remote_client=remote_client),
+ 
+-        bind_tool_classes(config),
++        bind_tool_classes(config, remote=remote_client is not None),
+ 
+         inj.bind(agn.ToolSet, to_fn=provide_tool_set, singleton=True),
+     )
+diff --git a/omllm/ui/tui/minitui/main.py b/omllm/ui/tui/minitui/main.py
+index 0bd891f7b..502fa2d8f 100644
+--- a/omllm/ui/tui/minitui/main.py
++++ b/omllm/ui/tui/minitui/main.py
+@@ -7,6 +7,7 @@ while a turn is in flight. Submissions made mid-turn queue and run in order. Qui
+ end of input) drains the pump before the driver stops, so an interrupted turn's cards and marker land in scrollback
+ rather than being dropped.
+ """
++import argparse
+ import asyncio
+ 
+ from omcore import check
+@@ -18,6 +19,7 @@ from omdev import minitui as mt
+ from .... import agent as agn
+ from ...agent.setup import AgentSetup
+ from ...commands.manager import CommandsManager
++from ...jobs.tui import tui_jobs
+ from ...logs import configure_tui_logging
+ from ...paths import get_agent_cwd
+ from ...types import UiId
+@@ -38,7 +40,9 @@ log = logs.get_module_logger(globals())
+ 
+ 
+ async def _a_main(argv: lang.SequenceNotStr[str] | None = None) -> None:
+-    config = TuiConfig.parse_from_arguments(argv)
++    parser = argparse.ArgumentParser()
++    parser.add_argument('--jobs', action='store_true', help='run scheduled jobs in this process')
++    config, args = TuiConfig.parse_from_arguments_(argv, parser=parser)
+     config = yolo_process_config(config)
+ 
+     #
+@@ -99,7 +103,12 @@ async def _a_main(argv: lang.SequenceNotStr[str] | None = None) -> None:
+             ]:
+                 pump.submit(ax)
+ 
+-            await driver_task
++            async with tui_jobs(
++                    app.display_text,
++                    ready=lambda: not (agent.is_busy or app.is_busy),
++                    in_process=args.jobs,
++            ):
++                await driver_task
+ 
+         finally:
+             # Fallback for the paths that bypass the quit funnel - errors, in practice - in which the pump may still
