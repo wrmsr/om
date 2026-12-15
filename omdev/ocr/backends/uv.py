@@ -29,7 +29,7 @@ with lang.auto_proxy_import(globals()):
 ##
 
 
-DEFAULT_UV_PYTHON = 'cpython@' + '.'.join(map(str, sys.version_info[:2]))
+DEFAULT_UV_PYTHON = 'cpython@3.14'  # FIXME: no rapdiocr wheels for 3.15 yet
 DEFAULT_UV_TIMEOUT = 600.
 
 

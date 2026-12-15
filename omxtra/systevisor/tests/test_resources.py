@@ -590,7 +590,7 @@ class TestIsolationCapabilities(unittest.TestCase):
             self.assertIsNotNone(counters.birth_identity)
 
     def test_system_cgroup_fs_rejects_non_cgroup2_and_handles_retire_ebusy(self) -> None:
-        if sys.platform != 'linux':
+        if getattr(sys, 'platform') != 'linux':
             return
         with tempfile.TemporaryDirectory() as root:
             for name, content in (
