@@ -1,218 +1,168 @@
 # @om-lite
 # ruff: noqa: UP006 UP007 UP045
-import dataclasses as dc
-import fcntl
 import os
+import os.path
+import signal
 import sys
 import typing as ta
 
-from ..configs.snapshots import SystevisorConfigSnapshot
-from ..control.operations import SystevisorOperationStatus
-from ..control.operations import SystevisorOperationStoreState
-from ..core.state import SystevisorEngineState
-from ..platforms.runtime import SystevisorManagerRuntimeState
-from ..resources.cgroups import SystevisorCgroupRunState
-from ..resources.sockets import SystevisorInheritedSocket
-from ..runtime.coordinator import SystevisorRuntimeOutputFd
-from ..runtime.events import SystevisorEventBusState
-from ..runtime.logs import SystevisorLogChannelState
-from ..runtime.logs import SystevisorLogStream
-from ..runtime.processes import SystevisorOwnedProcessState
-from .codec import SystevisorSelfUpdateCodecError
-from .codec import systevisor_decode_cgroup_state
-from .codec import systevisor_decode_engine_state
-from .codec import systevisor_decode_event_bus_state
-from .codec import systevisor_decode_inherited_socket
-from .codec import systevisor_decode_log_channel_state
-from .codec import systevisor_decode_manager_runtime_state
-from .codec import systevisor_decode_operation_store_state
-from .codec import systevisor_decode_owned_process_state
-from .codec import systevisor_decode_snapshot
-from .codec import systevisor_self_update_atomic_write_json
-from .codec import systevisor_self_update_source_sha256
-from .codec import systevisor_validate_handoff_fds
-from .models import SystevisorHandoffFdKind
-from .models import SystevisorHandoffManifest
-from .runtime import systevisor_self_update_block_signals
+from omcore.logs.modules import get_module_logger
+
+from ..handoff.spi import HandoffEnvelope
+from ..handoff.spi import HandoffFdTable
+from ..handoff.spi import HandoffParticipant
+from ..handoff.spi import HandoffRestoreContext
+from ..handoff.spi import HandoffSectionError
+from .envelope import block_all_signals
+from .envelope import clear_fds_cloexec
+from .envelope import restore_fds_cloexec
+from .envelope import restore_saved_fd_flags
+from .envelope import self_update_resume_argv
+from .envelope import self_update_source_sha256
+from .envelope import validate_live_fds
+from .envelope import write_handoff_envelope
+from .envelope import write_handoff_json
+from .models import SelfUpdateError
+from .models import SelfUpdateExecBackend
+from .probe import ordered_handoff_participants
 
 
 ##
 
 
-@dc.dataclass(frozen=True)
-class SystevisorDecodedHandoff:
-    manifest: SystevisorHandoffManifest
-    snapshot: SystevisorConfigSnapshot
-    engine: SystevisorEngineState
-    processes: ta.Sequence[SystevisorOwnedProcessState]
-    logs: ta.Sequence[SystevisorLogChannelState]
-    output_fds: ta.Sequence[SystevisorRuntimeOutputFd]
-    event_bus: SystevisorEventBusState
-    operations: SystevisorOperationStoreState
-    manager_runtime: SystevisorManagerRuntimeState
-    pid_file_fd: ta.Optional[int]
-    inherited_sockets: ta.Sequence[SystevisorInheritedSocket]
-    cgroups: ta.Sequence[SystevisorCgroupRunState]
+_SELF_UPDATE_RESTORE_LOG = get_module_logger(globals())
 
 
-def systevisor_decode_handoff(
-        manifest: SystevisorHandoffManifest,
+def exec_handoff(
+        envelope: HandoffEnvelope,
+        manifest_path: str,
+        backend: SelfUpdateExecBackend,
+) -> ta.NoReturn:
+    if self_update_source_sha256(envelope.target_image) != envelope.target_digest:
+        raise SelfUpdateError('candidate source changed before exec')
+    validate_live_fds(envelope.fds)
+    write_handoff_envelope(manifest_path, envelope)
+    saved_fd_flags: ta.Dict[int, int] = {}
+    saved_signal_mask: ta.Optional[ta.AbstractSet[int]] = None
+    try:
+        saved_fd_flags = clear_fds_cloexec(envelope.fds)
+        saved_signal_mask = block_all_signals()
+        backend.execve(
+            sys.executable,
+            (
+                sys.executable,
+                envelope.target_image,
+                *self_update_resume_argv(manifest_path),
+            ),
+            os.environ,
+        )
+    except BaseException:
+        if saved_signal_mask is not None:
+            signal.pthread_sigmask(signal.SIG_SETMASK, saved_signal_mask)
+        restore_saved_fd_flags(saved_fd_flags)
+        raise
+
+
+def verify_resume_envelope(
+        envelope: HandoffEnvelope,
         current_source_path: str,
         *,
-        previous_source: bool = False,
-) -> SystevisorDecodedHandoff:
+        rollback: bool = False,
+) -> None:
     current_source = os.path.realpath(current_source_path)
-    expected_source = manifest.previous_source_path if previous_source else manifest.source_path
-    expected_digest = manifest.previous_source_sha256 if previous_source else manifest.source_sha256
+    expected_source = envelope.source_image if rollback else envelope.target_image
+    expected_digest = envelope.source_digest if rollback else envelope.target_digest
     if current_source != expected_source:
-        raise SystevisorSelfUpdateCodecError(
+        raise SelfUpdateError(
             f'resume source path mismatch: {current_source!r} != {expected_source!r}',
         )
-    if systevisor_self_update_source_sha256(current_source) != expected_digest:
-        raise SystevisorSelfUpdateCodecError('resume source digest mismatch')
-    if manifest.manager_pid != os.getpid():
-        raise SystevisorSelfUpdateCodecError(
-            f'handoff belongs to manager pid {manifest.manager_pid}, not {os.getpid()}',
+    if self_update_source_sha256(current_source) != expected_digest:
+        raise SelfUpdateError('resume source digest mismatch')
+    if envelope.manager_pid != os.getpid():
+        raise SelfUpdateError(
+            f'handoff belongs to manager pid {envelope.manager_pid}, not {os.getpid()}',
         )
-    if manifest.mode not in {'serve', 'run'}:
-        raise SystevisorSelfUpdateCodecError(f'invalid handoff mode: {manifest.mode!r}')
-    if (manifest.mode == 'run') != (manifest.startup_collection is not None):
-        raise SystevisorSelfUpdateCodecError('handoff mode and startup collection do not match')
-    systevisor_validate_handoff_fds(manifest.fds)
+    validate_live_fds(envelope.fds)
 
-    snapshot = systevisor_decode_snapshot(
-        manifest.config,
-        manifest.config_digest,
-        manifest.source_paths,
-        manifest.provenance,
-    )
-    engine = systevisor_decode_engine_state(manifest.engine, snapshot)
-    processes = tuple(systevisor_decode_owned_process_state(value) for value in manifest.processes)
 
-    logs: ta.List[SystevisorLogChannelState] = []
-    output_fds: ta.List[SystevisorRuntimeOutputFd] = []
-    for value in manifest.logs:
-        log_state, fd = systevisor_decode_log_channel_state(value)
-        logs.append(log_state)
-        if fd is not None:
-            output_fds.append(SystevisorRuntimeOutputFd(log_state.run_id, log_state.stream, fd))
-    event_bus = systevisor_decode_event_bus_state(manifest.event_bus)
-    operations = systevisor_decode_operation_store_state(manifest.operations)
-    manager_runtime = systevisor_decode_manager_runtime_state(manifest.manager_runtime)
-    inherited_sockets = tuple(
-        systevisor_decode_inherited_socket(value)
-        for value in manifest.inherited_sockets
-    )
-    cgroups = tuple(systevisor_decode_cgroup_state(value) for value in manifest.cgroups)
+def resume_handoff(
+        envelope: HandoffEnvelope,
+        participants: ta.Iterable[HandoffParticipant],
+        current_source_path: str,
+        *,
+        rollback: bool = False,
+        completion_error: ta.Optional[str] = None,
+) -> HandoffRestoreContext:
+    """
+    Rehydrates every registered HandoffParticipant in handoff_order from a verified HandoffEnvelope.
 
-    expected_fds: ta.Dict[ta.Tuple[SystevisorHandoffFdKind, str], int] = {}
-    for process in processes:
-        if process.pidfd is not None:
-            expected_fds[(SystevisorHandoffFdKind.PROCESS_PIDFD, str(int(process.run_id)))] = process.pidfd
-    for output in output_fds:
-        kind = (
-            SystevisorHandoffFdKind.PROCESS_STDOUT
-            if output.stream is SystevisorLogStream.STDOUT else
-            SystevisorHandoffFdKind.PROCESS_STDERR
-        )
-        key = (kind, str(int(output.run_id)))
-        if key in expected_fds:
-            raise SystevisorSelfUpdateCodecError(f'duplicate semantic handoff descriptor: {kind.value}:{key[1]}')
-        expected_fds[key] = output.fd
-    pid_file_fd: ta.Optional[int] = None
-    if manager_runtime.pid_file is not None:
-        pid_items = [
-            item
-            for item in manifest.fds
-            if item.kind is SystevisorHandoffFdKind.PID_FILE and item.owner == 'manager'
-        ]
-        if len(pid_items) != 1:
-            raise SystevisorSelfUpdateCodecError('pidfile handoff descriptor is missing or duplicated')
-        pid_file_fd = pid_items[0].fd
-        expected_fds[(SystevisorHandoffFdKind.PID_FILE, 'manager')] = pid_file_fd
-    for inherited in inherited_sockets:
-        key = (SystevisorHandoffFdKind.ACTIVATION_SOCKET, inherited.name)
-        if key in expected_fds:
-            raise SystevisorSelfUpdateCodecError(f'duplicate activation socket: {inherited.name!r}')
-        expected_fds[key] = inherited.fd
+    Unknown critical sections abort resume (triggering rollback); unknown or damaged non-critical sections log a
+    warning and are skipped so optional telemetry/buffers never jeopardize live supervised children.
+    """
 
-    actual_fds = {(item.kind, item.owner): item.fd for item in manifest.fds}
-    if actual_fds != expected_fds:
-        missing = sorted(f'{kind.value}:{owner}' for kind, owner in set(expected_fds) - set(actual_fds))
-        extra = sorted(f'{kind.value}:{owner}' for kind, owner in set(actual_fds) - set(expected_fds))
-        raise SystevisorSelfUpdateCodecError(
-            f'handoff descriptor semantics do not match state; missing={missing!r}; extra={extra!r}',
-        )
+    verify_resume_envelope(envelope, current_source_path, rollback=rollback)
+    ordered = ordered_handoff_participants(participants)
+    by_name = {participant.handoff_section: participant for participant in ordered}
 
-    update_operation = next(
-        (operation for operation in operations.operations if operation.operation_id == manifest.operation_id),
-        None,
-    )
-    if (
-            update_operation is None or
-            update_operation.kind != 'manager.self_update' or
-            update_operation.status is not SystevisorOperationStatus.PENDING
-    ):
-        raise SystevisorSelfUpdateCodecError('pending self-update operation is absent from handoff')
+    for section_name, section in sorted(envelope.sections.items()):
+        if section_name not in by_name:
+            if section.critical:
+                raise HandoffSectionError(f'unknown critical handoff section: {section_name!r}')
+            _SELF_UPDATE_RESTORE_LOG.warning(
+                'Ignoring unknown non-critical handoff section %r (v%s) during resume',
+                section_name,
+                section.version,
+            )
 
-    return SystevisorDecodedHandoff(
-        manifest=manifest,
-        snapshot=snapshot,
-        engine=engine,
-        processes=processes,
-        logs=tuple(logs),
-        output_fds=tuple(output_fds),
-        event_bus=event_bus,
-        operations=operations,
-        manager_runtime=manager_runtime,
-        pid_file_fd=pid_file_fd,
-        inherited_sockets=inherited_sockets,
-        cgroups=cgroups,
+    ctx = HandoffRestoreContext(
+        envelope=envelope,
+        fds=HandoffFdTable(envelope.fds),
+        probe=False,
+        rollback=rollback,
+        completion_error=completion_error,
     )
 
+    for participant in ordered:
+        p_section = envelope.sections.get(participant.handoff_section)
+        critical = participant.handoff_critical or (p_section is not None and p_section.critical)
+        if critical:
+            participant.handoff_rehydrate(p_section, ctx)
+        else:
+            try:
+                participant.handoff_rehydrate(p_section, ctx)
+            except Exception as exc:  # noqa: BLE001
+                _SELF_UPDATE_RESTORE_LOG.warning(
+                    'Skipping non-critical handoff section %r during resume: %s: %s',
+                    participant.handoff_section,
+                    type(exc).__name__,
+                    exc,
+                )
 
-def systevisor_restore_handoff_cloexec(handoff: SystevisorDecodedHandoff) -> None:
-    systevisor_validate_handoff_fds(handoff.manifest.fds)
-    for item in handoff.manifest.fds:
-        flags = fcntl.fcntl(item.fd, fcntl.F_GETFD)
-        fcntl.fcntl(item.fd, fcntl.F_SETFD, flags | fcntl.FD_CLOEXEC)
+    for participant in ordered:
+        participant.handoff_post_resume(ctx)
+
+    restore_fds_cloexec(envelope.fds)
+    return ctx
 
 
-def systevisor_cleanup_handoff_files(manifest_path: str) -> None:
-    workspace = os.path.dirname(os.path.abspath(manifest_path))
-    for name in ('probe-request.json', 'probe-result.json', 'resume-error.json', 'handoff.json'):
-        path = os.path.join(workspace, name)
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
-    try:
-        os.rmdir(workspace)
-    except OSError:
-        pass
-
-
-def systevisor_rollback_handoff(
-        manifest: SystevisorHandoffManifest,
+def rollback_handoff(
+        envelope: HandoffEnvelope,
         manifest_path: str,
         message: str,
 ) -> ta.NoReturn:
-    if systevisor_self_update_source_sha256(
-            manifest.previous_source_path,
-    ) != manifest.previous_source_sha256:
-        raise SystevisorSelfUpdateCodecError('previous source changed before rollback')
-    error_path = os.path.join(os.path.dirname(os.path.abspath(manifest_path)), 'resume-error.json')
-    systevisor_self_update_atomic_write_json(error_path, {'message': message})
-    systevisor_validate_handoff_fds(manifest.fds)
-    for item in manifest.fds:
-        flags = fcntl.fcntl(item.fd, fcntl.F_GETFD)
-        fcntl.fcntl(item.fd, fcntl.F_SETFD, flags & ~fcntl.FD_CLOEXEC)
-    systevisor_self_update_block_signals()
+    if self_update_source_sha256(envelope.source_image) != envelope.source_digest:
+        raise SelfUpdateError('previous source changed before rollback')
+    workspace = os.path.dirname(os.path.abspath(manifest_path))
+    error_path = os.path.join(workspace, 'resume-error.json')
+    write_handoff_json(error_path, {'message': message})
+    validate_live_fds(envelope.fds)
+    clear_fds_cloexec(envelope.fds)
+    block_all_signals()
     os.execve(
         sys.executable,
         (
             sys.executable,
-            manifest.previous_source_path,
+            envelope.source_image,
             '_self-update-rollback',
             '--manifest',
             manifest_path,

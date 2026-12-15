@@ -2,34 +2,34 @@
 import dataclasses as dc
 import typing as ta
 
-from ..configs.models import SystevisorOutputConfig
-from ..configs.models import SystevisorOutputMode
-from ..configs.models import SystevisorUnitConfig
-from .states import SystevisorUnitChangeKind
+from ..configs.models import OutputConfig
+from ..configs.models import OutputMode
+from ..configs.models import UnitConfig
+from .states import UnitChangeKind
 
 
 ##
 
 
 @dc.dataclass(frozen=True)
-class SystevisorUnitChange:
-    kind: SystevisorUnitChangeKind
+class UnitChange:
+    kind: UnitChangeKind
     changed_paths: ta.Sequence[str]
     restart_paths: ta.Sequence[str]
     live_paths: ta.Sequence[str]
 
 
-def _systevisor_changes_output_topology(output: SystevisorOutputConfig) -> str:
+def _changes_output_topology(output: OutputConfig) -> str:
     if output.mode in {
-            SystevisorOutputMode.CAPTURE,
-            SystevisorOutputMode.FILE,
-            SystevisorOutputMode.STDOUT,
+            OutputMode.CAPTURE,
+            OutputMode.FILE,
+            OutputMode.STDOUT,
     }:
         return 'pipe'
     return output.mode.value
 
 
-def systevisor_classify_unit_change(old: SystevisorUnitConfig, new: SystevisorUnitConfig) -> SystevisorUnitChange:
+def classify_unit_change(old: UnitConfig, new: UnitConfig) -> UnitChange:
     restart_paths: ta.List[str] = []
     live_paths: ta.List[str] = []
 
@@ -57,7 +57,7 @@ def systevisor_classify_unit_change(old: SystevisorUnitConfig, new: SystevisorUn
         if old_output == new_output:
             continue
         path = f'stdio.{channel_name}'
-        if _systevisor_changes_output_topology(old_output) != _systevisor_changes_output_topology(new_output):
+        if _changes_output_topology(old_output) != _changes_output_topology(new_output):
             restart_paths.append(path)
         else:
             live_paths.append(path)
@@ -83,12 +83,12 @@ def systevisor_classify_unit_change(old: SystevisorUnitConfig, new: SystevisorUn
 
     changed_paths = (*restart_paths, *live_paths)
     if restart_paths:
-        kind = SystevisorUnitChangeKind.RESTART
+        kind = UnitChangeKind.RESTART
     elif live_paths:
-        kind = SystevisorUnitChangeKind.LIVE
+        kind = UnitChangeKind.LIVE
     else:
-        kind = SystevisorUnitChangeKind.NONE
-    return SystevisorUnitChange(
+        kind = UnitChangeKind.NONE
+    return UnitChange(
         kind=kind,
         changed_paths=changed_paths,
         restart_paths=tuple(restart_paths),

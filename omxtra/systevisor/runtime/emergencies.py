@@ -4,23 +4,23 @@ import typing as ta
 
 from omcore.logs.modules import get_module_logger
 
-from ..configs.models import SystevisorSignalScope
-from ..configs.models import SystevisorStopConfig
-from ..core.identities import SystevisorRunId
-from .clocks import SystevisorClock
-from .processes import SystevisorOwnedProcessState
-from .processes import SystevisorOwnedProcessStatus
-from .processes import SystevisorProcessManager
-from .processes import SystevisorProcessOwnershipError
+from ..configs.models import SignalScope
+from ..configs.models import StopConfig
+from ..utils.clocks import Clock
+from ..utils.identities import RunId
+from .processes import OwnedProcessState
+from .processes import OwnedProcessStatus
+from .processes import ProcessManager
+from .processes import ProcessOwnershipError
 
 
 ##
 
 
-_SYSTEVISOR_EMERGENCIES_LOG = get_module_logger(globals())
+_EMERGENCIES_LOG = get_module_logger(globals())
 
 
-class SystevisorEmergencyStop:
+class EmergencyStop:
     """
     Stops every process the manager still owns using nothing but the process manager, for the exits where the engine or
     the reactor is the thing that failed. Each run gets its unit's own stop signal and timeout before being killed, but
@@ -30,8 +30,8 @@ class SystevisorEmergencyStop:
 
     def __init__(
             self,
-            process_manager: SystevisorProcessManager,
-            clock: SystevisorClock,
+            process_manager: ProcessManager,
+            clock: Clock,
             *,
             sleep: ta.Callable[[float], None] = time.sleep,
             poll_interval_secs: float = .05,
@@ -45,45 +45,45 @@ class SystevisorEmergencyStop:
         self._poll_interval_secs = poll_interval_secs
         self._kill_wait_secs = kill_wait_secs
 
-    def _signal(self, run_id: SystevisorRunId, signal_name: str, scope: SystevisorSignalScope) -> None:
+    def _signal(self, run_id: RunId, signal_name: str, scope: SignalScope) -> None:
         # A session can only be signalled once its leader has confirmed exec, so fall back to the direct child.
         failure: ta.Optional[BaseException] = None
-        for attempt_scope in dict.fromkeys((scope, SystevisorSignalScope.PROCESS)):
+        for attempt_scope in dict.fromkeys((scope, SignalScope.PROCESS)):
             try:
                 self._process_manager.signal(run_id, signal_name, attempt_scope)
-            except (SystevisorProcessOwnershipError, OSError) as exc:
+            except (ProcessOwnershipError, OSError) as exc:
                 failure = exc
             else:
                 return
-        _SYSTEVISOR_EMERGENCIES_LOG.warning('Systevisor could not signal run %s: %s', int(run_id), failure)
+        _EMERGENCIES_LOG.warning('Systevisor could not signal run %s: %s', int(run_id), failure)
 
     def _reap(self) -> None:
         try:
             self._process_manager.poll_exits()
-        except SystevisorProcessOwnershipError as exc:
-            _SYSTEVISOR_EMERGENCIES_LOG.warning('Systevisor could not observe exits: %s', exc)
+        except ProcessOwnershipError as exc:
+            _EMERGENCIES_LOG.warning('Systevisor could not observe exits: %s', exc)
         for state in self._process_manager.snapshot_states():
-            if state.status is not SystevisorOwnedProcessStatus.EXIT_OBSERVED:
+            if state.status is not OwnedProcessStatus.EXIT_OBSERVED:
                 continue
             try:
                 self._process_manager.acknowledge_exit(state.run_id)
-            except SystevisorProcessOwnershipError as exc:
-                _SYSTEVISOR_EMERGENCIES_LOG.warning('Systevisor could not reap run %s: %s', int(state.run_id), exc)
+            except ProcessOwnershipError as exc:
+                _EMERGENCIES_LOG.warning('Systevisor could not reap run %s: %s', int(state.run_id), exc)
 
-    def run(self) -> ta.Sequence[SystevisorOwnedProcessState]:
+    def run(self) -> ta.Sequence[OwnedProcessState]:
         """Returns whatever could not be stopped."""
 
         self._reap()
-        stop_configs: ta.Dict[SystevisorRunId, SystevisorStopConfig] = {
+        stop_configs: ta.Dict[RunId, StopConfig] = {
             run_id: context.spec.unit.stop
             for run_id, context in self._process_manager.child_contexts().items()
         }
         if not stop_configs:
             return self._process_manager.snapshot_states()
 
-        _SYSTEVISOR_EMERGENCIES_LOG.warning('Systevisor is stopping %d owned process(es) directly', len(stop_configs))
+        _EMERGENCIES_LOG.warning('Systevisor is stopping %d owned process(es) directly', len(stop_configs))
         now = self._clock.monotonic()
-        kill_at: ta.Dict[SystevisorRunId, float] = {}
+        kill_at: ta.Dict[RunId, float] = {}
         for run_id, stop in stop_configs.items():
             kill_at[run_id] = now + stop.timeout_secs
             self._signal(run_id, stop.signal, stop.scope)
@@ -111,7 +111,7 @@ class SystevisorEmergencyStop:
 
         left = self._process_manager.snapshot_states()
         for state in left:
-            _SYSTEVISOR_EMERGENCIES_LOG.error(
+            _EMERGENCIES_LOG.error(
                 'Systevisor is leaving run %s (pid %d) behind',
                 int(state.run_id),
                 state.pid,

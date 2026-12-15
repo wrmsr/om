@@ -7,12 +7,12 @@ import typing as ta
 ##
 
 
-class SystevisorConfigDiagnosticSeverity(enum.Enum):
+class ConfigDiagnosticSeverity(enum.Enum):
     ERROR = 'error'
     WARNING = 'warning'
 
 
-class SystevisorConfigDiagnosticStage(enum.Enum):
+class ConfigDiagnosticStage(enum.Enum):
     DISCOVERY = 'discovery'
     PARSE = 'parse'
     MERGE = 'merge'
@@ -22,14 +22,14 @@ class SystevisorConfigDiagnosticStage(enum.Enum):
 
 
 @dc.dataclass(frozen=True)
-class SystevisorConfigDiagnostic:
-    severity: SystevisorConfigDiagnosticSeverity
-    stage: SystevisorConfigDiagnosticStage
+class ConfigDiagnostic:
+    severity: ConfigDiagnosticSeverity
+    stage: ConfigDiagnosticStage
     code: str
     message: str
     source: ta.Optional[str] = None
     object_path: ta.Sequence[str] = ()
 
 
-class SystevisorConfigCompileError(Exception):
+class ConfigCompileError(Exception):
     pass

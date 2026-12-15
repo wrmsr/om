@@ -1,43 +1,54 @@
+# ruff: noqa: UP006 UP007 UP045
 import json
-import pathlib
+import os.path
 import tempfile
 import typing as ta
 import unittest
 
-from ..configs.compiling import SystevisorConfigCompiler
-from ..configs.diagnostics import SystevisorConfigDiagnosticStage
-from ..configs.models import SystevisorDependencyCondition
-from ..configs.models import SystevisorDependencyFollow
-from ..configs.models import SystevisorRequirementConfig
-from ..configs.models import SystevisorRestartMode
-from ..configs.models import SystevisorScheduleActionKind
-from ..core.identities import SystevisorInstanceId
+from ..configs.compiling import DefaultConfigCompiler
+from ..configs.diagnostics import ConfigDiagnosticStage
+from ..configs.models import DependencyCondition
+from ..configs.models import DependencyFollow
+from ..configs.models import RequirementConfig
+from ..configs.models import RestartMode
+from ..configs.models import ScheduleActionKind
+from ..utils.identities import InstanceId
 
 
-class TestSystevisorConfigs(unittest.TestCase):
+def _test_cfg_write(path: str, text: str) -> str:
+    with open(path, 'w') as handle:
+        handle.write(text)
+    return path
+
+
+class TestConfigs(unittest.TestCase):
     def test_split_formats_compile_to_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            root = pathlib.Path(temp_dir)
-            (root / '00-manager.toml').write_text(
+            _test_cfg_write(
+                os.path.join(temp_dir, '00-manager.toml'),
                 '[manager]\nidentifier = "test-systevisor"\n\n[api]\nunix_socket = "/tmp/test.sock"\n',
             )
-            (root / '10-db.json').write_text(json.dumps({
-                'units': {
-                    'db': {
-                        'exec': {'argv': ['redis-server', '--port', '0']},
-                        'replicas': 2,
-                        'restart': {'mode': 'always'},
-                        'resources': {'observe': False},
+            _test_cfg_write(
+                os.path.join(temp_dir, '10-db.json'),
+                json.dumps({
+                    'units': {
+                        'db': {
+                            'exec': {'argv': ['redis-server', '--port', '0']},
+                            'replicas': 2,
+                            'restart': {'mode': 'always'},
+                            'resources': {'observe': False},
+                        },
                     },
-                },
-                'schedules': {
-                    'db-cycle': {
-                        'cron': '0 3 * * *',
-                        'action': {'kind': 'restart', 'target_kind': 'unit', 'target': 'db'},
+                    'schedules': {
+                        'db-cycle': {
+                            'cron': '0 3 * * *',
+                            'action': {'kind': 'restart', 'target_kind': 'unit', 'target': 'db'},
+                        },
                     },
-                },
-            }))
-            (root / '20-web.yml').write_text(
+                }),
+            )
+            _test_cfg_write(
+                os.path.join(temp_dir, '20-web.yml'),
                 'units:\n'
                 '  web:\n'
                 '    exec:\n'
@@ -49,9 +60,9 @@ class TestSystevisorConfigs(unittest.TestCase):
                 '  stack:\n'
                 '    units: [db, web]\n',
             )
-            (root / 'README.txt').write_text('ignored')
+            _test_cfg_write(os.path.join(temp_dir, 'README.txt'), 'ignored')
 
-            result = SystevisorConfigCompiler().compile([temp_dir])
+            result = DefaultConfigCompiler().compile([temp_dir])
 
         self.assertTrue(result.is_valid, result.diagnostics)
         snapshot = result.snapshot
@@ -59,14 +70,14 @@ class TestSystevisorConfigs(unittest.TestCase):
         assert snapshot is not None
         self.assertEqual(
             set(snapshot.instances),
-            {SystevisorInstanceId('db:0'), SystevisorInstanceId('db:1'), SystevisorInstanceId('web:0')},
+            {InstanceId('db:0'), InstanceId('db:1'), InstanceId('web:0')},
         )
-        self.assertEqual(snapshot.config.units['db'].restart.mode, SystevisorRestartMode.ALWAYS)
+        self.assertEqual(snapshot.config.units['db'].restart.mode, RestartMode.ALWAYS)
         self.assertFalse(snapshot.config.units['db'].resources.observe)
-        self.assertEqual(snapshot.config.schedules['db-cycle'].action.kind, SystevisorScheduleActionKind.RESTART)
+        self.assertEqual(snapshot.config.schedules['db-cycle'].action.kind, ScheduleActionKind.RESTART)
         self.assertEqual(
             snapshot.config.units['web'].dependencies.requires,
-            {'db': SystevisorRequirementConfig(condition=SystevisorDependencyCondition.RUNNING)},
+            {'db': RequirementConfig(condition=DependencyCondition.RUNNING)},
         )
         self.assertEqual(len(snapshot.source_paths), 3)
         self.assertTrue(any(
@@ -76,40 +87,43 @@ class TestSystevisorConfigs(unittest.TestCase):
 
     def test_duplicate_definition_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            root = pathlib.Path(temp_dir)
             for file_name, argv in (('a.json', ['one']), ('b.json', ['two'])):
-                (root / file_name).write_text(json.dumps({'units': {'same': {'exec': {'argv': argv}}}}))
+                _test_cfg_write(
+                    os.path.join(temp_dir, file_name),
+                    json.dumps({'units': {'same': {'exec': {'argv': argv}}}}),
+                )
 
-            result = SystevisorConfigCompiler().compile([temp_dir])
+            result = DefaultConfigCompiler().compile([temp_dir])
 
         self.assertFalse(result.is_valid)
-        self.assertEqual(result.diagnostics[0].stage, SystevisorConfigDiagnosticStage.MERGE)
+        self.assertEqual(result.diagnostics[0].stage, ConfigDiagnosticStage.MERGE)
         self.assertEqual(result.diagnostics[0].object_path, ('units', 'same', 'exec', 'argv'))
 
     def test_unknown_fields_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / 'config.json'
-            path.write_text(json.dumps({'surprise': True}))
+            path = _test_cfg_write(os.path.join(temp_dir, 'config.json'), json.dumps({'surprise': True}))
 
-            result = SystevisorConfigCompiler().compile([str(path)])
+            result = DefaultConfigCompiler().compile([path])
 
         self.assertFalse(result.is_valid)
-        self.assertEqual(result.diagnostics[0].stage, SystevisorConfigDiagnosticStage.UNMARSHAL)
+        self.assertEqual(result.diagnostics[0].stage, ConfigDiagnosticStage.UNMARSHAL)
 
     def test_semantic_errors_are_collected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / 'config.json'
-            path.write_text(json.dumps({
-                'units': {
-                    'bad name': {
-                        'exec': {'argv': []},
-                        'replicas': 0,
-                        'dependencies': {'requires': {'missing': 'RUNNING'}},
+            path = _test_cfg_write(
+                os.path.join(temp_dir, 'config.json'),
+                json.dumps({
+                    'units': {
+                        'bad name': {
+                            'exec': {'argv': []},
+                            'replicas': 0,
+                            'dependencies': {'requires': {'missing': 'RUNNING'}},
+                        },
                     },
-                },
-            }))
+                }),
+            )
 
-            result = SystevisorConfigCompiler().compile([str(path)])
+            result = DefaultConfigCompiler().compile([path])
 
         self.assertFalse(result.is_valid)
         self.assertEqual(
@@ -119,55 +133,59 @@ class TestSystevisorConfigs(unittest.TestCase):
 
     def test_ordering_cycle_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / 'config.json'
-            path.write_text(json.dumps({
-                'units': {
-                    'a': {'exec': {'argv': ['a']}, 'dependencies': {'after': ['b']}},
-                    'b': {'exec': {'argv': ['b']}, 'dependencies': {'after': ['a']}},
-                },
-            }))
+            path = _test_cfg_write(
+                os.path.join(temp_dir, 'config.json'),
+                json.dumps({
+                    'units': {
+                        'a': {'exec': {'argv': ['a']}, 'dependencies': {'after': ['b']}},
+                        'b': {'exec': {'argv': ['b']}, 'dependencies': {'after': ['a']}},
+                    },
+                }),
+            )
 
-            result = SystevisorConfigCompiler().compile([str(path)])
+            result = DefaultConfigCompiler().compile([path])
 
         self.assertFalse(result.is_valid)
         self.assertIn('dependency_cycle', {diagnostic.code for diagnostic in result.diagnostics})
 
     def test_health_and_empty_collection_policies_are_validated(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / 'config.json'
-            path.write_text(json.dumps({
-                'units': {
-                    'worker': {
-                        'exec': {'argv': ['worker']},
-                        'health': [
-                            {
-                                'name': 'bad-command',
-                                'role': 'liveness',
-                                'kind': 'command',
-                                'argv': ['bad\u0000argument'],
-                                'interval_secs': 0,
-                            },
-                            {
-                                'name': 'bad-http',
-                                'role': 'readiness',
-                                'kind': 'http',
-                                'url': 'https://example.com/ready',
-                                'expected_statuses': [99],
-                            },
-                            {
-                                'name': 'bad-log',
-                                'role': 'liveness',
-                                'kind': 'log_activity',
-                                'channel': 'combined',
-                                'max_quiet_secs': -1,
-                            },
-                        ],
+            path = _test_cfg_write(
+                os.path.join(temp_dir, 'config.json'),
+                json.dumps({
+                    'units': {
+                        'worker': {
+                            'exec': {'argv': ['worker']},
+                            'health': [
+                                {
+                                    'name': 'bad-command',
+                                    'role': 'liveness',
+                                    'kind': 'command',
+                                    'argv': ['bad\u0000argument'],
+                                    'interval_secs': 0,
+                                },
+                                {
+                                    'name': 'bad-http',
+                                    'role': 'readiness',
+                                    'kind': 'http',
+                                    'url': 'https://example.com/ready',
+                                    'expected_statuses': [99],
+                                },
+                                {
+                                    'name': 'bad-log',
+                                    'role': 'liveness',
+                                    'kind': 'log_activity',
+                                    'channel': 'combined',
+                                    'max_quiet_secs': -1,
+                                },
+                            ],
+                        },
                     },
-                },
-                'collections': {'empty': {'units': []}},
-            }))
+                    'collections': {'empty': {'units': []}},
+                }),
+            )
 
-            result = SystevisorConfigCompiler().compile([str(path)])
+            result = DefaultConfigCompiler().compile([path])
 
         self.assertFalse(result.is_valid)
         expected_codes = {
@@ -184,11 +202,11 @@ class TestSystevisorConfigs(unittest.TestCase):
     def test_digest_ignores_source_file_names(self) -> None:
         with tempfile.TemporaryDirectory() as first_dir, tempfile.TemporaryDirectory() as second_dir:
             data = json.dumps({'units': {'service': {'exec': {'argv': ['service']}}}})
-            (pathlib.Path(first_dir) / 'a.json').write_text(data)
-            (pathlib.Path(second_dir) / 'different.json').write_text(data)
+            _test_cfg_write(os.path.join(first_dir, 'a.json'), data)
+            _test_cfg_write(os.path.join(second_dir, 'different.json'), data)
 
-            first = SystevisorConfigCompiler().compile([first_dir])
-            second = SystevisorConfigCompiler().compile([second_dir])
+            first = DefaultConfigCompiler().compile([first_dir])
+            second = DefaultConfigCompiler().compile([second_dir])
 
         self.assertTrue(first.is_valid)
         self.assertTrue(second.is_valid)
@@ -198,17 +216,19 @@ class TestSystevisorConfigs(unittest.TestCase):
 
     def test_self_update_timing_policy_is_validated(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / 'config.json'
-            path.write_text(json.dumps({
-                'manager': {
-                    'self_update': {
-                        'probe_timeout_secs': 0,
-                        'response_grace_secs': -1,
+            path = _test_cfg_write(
+                os.path.join(temp_dir, 'config.json'),
+                json.dumps({
+                    'manager': {
+                        'self_update': {
+                            'probe_timeout_secs': 0,
+                            'response_grace_secs': -1,
+                        },
                     },
-                },
-            }))
+                }),
+            )
 
-            result = SystevisorConfigCompiler().compile([str(path)])
+            result = DefaultConfigCompiler().compile([path])
 
         self.assertFalse(result.is_valid)
         self.assertIn('invalid_self_update_policy', {item.code for item in result.diagnostics})
@@ -216,24 +236,26 @@ class TestSystevisorConfigs(unittest.TestCase):
     def test_requirement_is_a_bare_condition_or_an_object_that_can_follow(self) -> None:
         def compile_web(requires: dict) -> ta.Any:
             with tempfile.TemporaryDirectory() as temp_dir:
-                path = pathlib.Path(temp_dir) / 'config.json'
-                path.write_text(json.dumps({'units': {
-                    'db': {'exec': {'argv': ['db']}},
-                    'migrations': {'exec': {'argv': ['migrate']}, 'kind': 'oneshot'},
-                    'web': {'exec': {'argv': ['web']}, 'dependencies': {'requires': requires}},
-                }}))
-                return SystevisorConfigCompiler().compile([str(path)])
+                path = _test_cfg_write(
+                    os.path.join(temp_dir, 'config.json'),
+                    json.dumps({'units': {
+                        'db': {'exec': {'argv': ['db']}},
+                        'migrations': {'exec': {'argv': ['migrate']}, 'kind': 'oneshot'},
+                        'web': {'exec': {'argv': ['web']}, 'dependencies': {'requires': requires}},
+                    }}),
+                )
+                return DefaultConfigCompiler().compile([path])
 
         result = compile_web({
             'db': {'condition': 'ready', 'follow': ['restart', 'stop', 'stop']},
             'migrations': 'completed',
         })
         self.assertEqual(result.snapshot.config.units['web'].dependencies.requires, {
-            'db': SystevisorRequirementConfig(
-                condition=SystevisorDependencyCondition.READY,
-                follow=(SystevisorDependencyFollow.STOP, SystevisorDependencyFollow.RESTART),
+            'db': RequirementConfig(
+                condition=DependencyCondition.READY,
+                follow=(DependencyFollow.STOP, DependencyFollow.RESTART),
             ),
-            'migrations': SystevisorRequirementConfig(condition=SystevisorDependencyCondition.COMPLETED),
+            'migrations': RequirementConfig(condition=DependencyCondition.COMPLETED),
         })
 
         # Saying nothing more than the condition is the same configuration however it is written.
@@ -259,12 +281,14 @@ class TestSystevisorConfigs(unittest.TestCase):
     def test_health_probe_hosts_must_not_need_resolving(self) -> None:
         def codes(probe: dict) -> set:
             with tempfile.TemporaryDirectory() as temp_dir:
-                path = pathlib.Path(temp_dir) / 'config.json'
-                path.write_text(json.dumps({'units': {'web': {
-                    'exec': {'argv': ['web']},
-                    'health': [dict(probe, name='ready', role='readiness')],
-                }}}))
-                return {item.code for item in SystevisorConfigCompiler().compile([str(path)]).diagnostics}
+                path = _test_cfg_write(
+                    os.path.join(temp_dir, 'config.json'),
+                    json.dumps({'units': {'web': {
+                        'exec': {'argv': ['web']},
+                        'health': [dict(probe, name='ready', role='readiness')],
+                    }}}),
+                )
+                return {item.code for item in DefaultConfigCompiler().compile([path]).diagnostics}
 
         for host in ('127.0.0.1', '10.1.2.3', '::1', 'localhost'):
             self.assertEqual(codes({'kind': 'tcp', 'host': host, 'port': 80}), set(), host)
@@ -279,9 +303,8 @@ class TestSystevisorConfigs(unittest.TestCase):
     def test_control_api_beyond_loopback_requires_an_explicit_opt_in(self) -> None:
         def codes(api: dict) -> set:
             with tempfile.TemporaryDirectory() as temp_dir:
-                path = pathlib.Path(temp_dir) / 'config.json'
-                path.write_text(json.dumps({'api': api}))
-                return {item.code for item in SystevisorConfigCompiler().compile([str(path)]).diagnostics}
+                path = _test_cfg_write(os.path.join(temp_dir, 'config.json'), json.dumps({'api': api}))
+                return {item.code for item in DefaultConfigCompiler().compile([path]).diagnostics}
 
         for host in ('127.0.0.1', '127.8.9.10', '::1', 'localhost'):
             self.assertEqual(codes({'tcp_host': host, 'tcp_port': 9001}), set(), host)
@@ -304,56 +327,163 @@ class TestSystevisorConfigs(unittest.TestCase):
 
     def test_automatic_child_log_directory_is_explicit_and_absolute(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            root = pathlib.Path(temp_dir)
-            valid_path = root / 'valid.json'
-            valid_path.write_text(json.dumps({
-                'manager': {'child_log_directory': temp_dir},
-                'units': {
-                    'worker': {
-                        'exec': {'argv': ['worker']},
-                        'stdio': {'stdout': {'mode': 'file'}},
+            valid_path = _test_cfg_write(
+                os.path.join(temp_dir, 'valid.json'),
+                json.dumps({
+                    'manager': {'child_log_directory': temp_dir},
+                    'units': {
+                        'worker': {
+                            'exec': {'argv': ['worker']},
+                            'stdio': {'stdout': {'mode': 'file'}},
+                        },
                     },
-                },
-            }))
-            invalid_path = root / 'invalid.json'
-            invalid_path.write_text(json.dumps({
-                'manager': {'child_log_directory': 'relative'},
-                'units': {
-                    'worker': {
-                        'exec': {'argv': ['worker']},
-                        'stdio': {'stdout': {'mode': 'file'}},
+                }),
+            )
+            invalid_path = _test_cfg_write(
+                os.path.join(temp_dir, 'invalid.json'),
+                json.dumps({
+                    'manager': {'child_log_directory': 'relative'},
+                    'units': {
+                        'worker': {
+                            'exec': {'argv': ['worker']},
+                            'stdio': {'stdout': {'mode': 'file'}},
+                        },
                     },
-                },
-            }))
+                }),
+            )
 
-            valid = SystevisorConfigCompiler().compile([str(valid_path)])
-            invalid = SystevisorConfigCompiler().compile([str(invalid_path)])
+            valid = DefaultConfigCompiler().compile([valid_path])
+            invalid = DefaultConfigCompiler().compile([invalid_path])
 
         self.assertTrue(valid.is_valid, valid.diagnostics)
         self.assertIn('invalid_child_log_directory', {item.code for item in invalid.diagnostics})
 
     def test_signal_routes_are_named_catchable_and_do_not_override_manager_control(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / 'config.json'
-            path.write_text(json.dumps({
-                'units': {
-                    'worker': {
-                        'exec': {'argv': ['worker']},
-                        'stop': {'signal': 'not-a-signal'},
-                        'signals': {
-                            'forward': {
-                                'TERM': 'USR1',
-                                'KILL': 'USR2',
-                                'SIGUSR1': 'not-a-signal',
+            path = _test_cfg_write(
+                os.path.join(temp_dir, 'config.json'),
+                json.dumps({
+                    'units': {
+                        'worker': {
+                            'exec': {'argv': ['worker']},
+                            'stop': {'signal': 'not-a-signal'},
+                            'signals': {
+                                'forward': {
+                                    'TERM': 'USR1',
+                                    'KILL': 'USR2',
+                                    'SIGUSR1': 'not-a-signal',
+                                },
                             },
                         },
                     },
-                },
-            }))
+                }),
+            )
 
-            result = SystevisorConfigCompiler().compile([str(path)])
+            result = DefaultConfigCompiler().compile([path])
 
         codes = {item.code for item in result.diagnostics}
         self.assertIn('invalid_stop_signal', codes)
         self.assertIn('invalid_forward_signal', codes)
         self.assertIn('reserved_forward_signal', codes)
+
+    def test_strict_type_validation_rejects_coercions_and_non_finite_floats(self) -> None:
+        cases: ta.List[ta.Dict[str, ta.Any]] = [
+            {'api': {'tcp_host': '0.0.0.0', 'tcp_port': 9001, 'allow_remote': 'false'}},  # noqa: S104
+            {'units': {'w': {'exec': {'argv': '/bin/true'}}}},
+            {'manager': {'umask': '077'}},
+            {'units': {'w': {'exec': {'argv': ['/bin/true']}, 'replicas': True}}},
+            {'units': {'w': {'exec': {'argv': ['/bin/true']}, 'restart': {'start_secs': float('nan')}}}},
+            {'units': {'w': {'exec': {'argv': ['/bin/true']}, 'stop': {'timeout_secs': float('inf')}}}},
+        ]
+        compiler = DefaultConfigCompiler()
+        for raw in cases:
+            result = compiler.compile_raw(raw)
+            self.assertFalse(result.is_valid, raw)
+            self.assertEqual(result.diagnostics[0].stage, ConfigDiagnosticStage.UNMARSHAL, raw)
+            self.assertEqual(result.diagnostics[0].code, 'invalid_shape', raw)
+
+    def test_multi_dot_dotfile_uppercase_yaml_and_parse_edge_cases(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            _test_cfg_write(os.path.join(temp_dir, '00.manager.TOML'), '[manager]\nidentifier = "multi-dot"\n')
+            _test_cfg_write(os.path.join(temp_dir, 'app.prod.YML'), 'units:\n  web:\n    exec:\n      argv: [web]\n')
+            _test_cfg_write(os.path.join(temp_dir, '.extra.yaml'), '# comment-only yaml\n')
+            ok = DefaultConfigCompiler().compile([temp_dir])
+            self.assertTrue(ok.is_valid, ok.diagnostics)
+            assert ok.snapshot is not None
+            self.assertEqual(ok.snapshot.config.manager.identifier, 'multi-dot')
+            self.assertIn('web', ok.snapshot.config.units)
+
+            dup_json = _test_cfg_write(
+                os.path.join(temp_dir, 'dup.json'),
+                '{"units": {"a": {"exec": {"argv": ["x"]}}, "a": {"exec": {"argv": ["y"]}}}}',
+            )
+            dup_res = DefaultConfigCompiler().compile([dup_json])
+            self.assertFalse(dup_res.is_valid)
+            self.assertEqual(dup_res.diagnostics[0].stage, ConfigDiagnosticStage.PARSE)
+
+            multi_yaml = _test_cfg_write(
+                os.path.join(temp_dir, 'multi.yml'),
+                'units:\n  a:\n    exec:\n      argv: [a]\n'
+                '---\n'
+                'units:\n  b:\n    exec:\n      argv: [b]\n',
+            )
+            multi_res = DefaultConfigCompiler().compile([multi_yaml])
+            self.assertFalse(multi_res.is_valid)
+            self.assertEqual(multi_res.diagnostics[0].stage, ConfigDiagnosticStage.PARSE)
+
+    def test_malformed_ipv6_health_url_ports_and_non_signals(self) -> None:
+        compiler = DefaultConfigCompiler()
+        for bad_url in (
+                'http://[::1/ready',
+                'http://127.0.0.1:0/ready',
+                'http://127.0.0.1:99999/ready',
+                'http://127.0.0.1:abc/ready',
+        ):
+            res = compiler.compile_raw({
+                'units': {
+                    'w': {
+                        'exec': {'argv': ['w']},
+                        'health': [{'name': 'h', 'role': 'readiness', 'kind': 'http', 'url': bad_url}],
+                    },
+                },
+            })
+            self.assertFalse(res.is_valid, bad_url)
+            self.assertTrue(
+                bool({d.code for d in res.diagnostics} & {'invalid_health_url', 'invalid_health_port'}),
+                (bad_url, res.diagnostics),
+            )
+
+        for non_sig in ('SIG_IGN', 'SIG_DFL', 'SIG_UNBLOCK', 'SIG_SETMASK'):
+            res = compiler.compile_raw({
+                'units': {'w': {'exec': {'argv': ['w']}, 'stop': {'signal': non_sig}}},
+            })
+            self.assertFalse(res.is_valid, non_sig)
+            self.assertIn('invalid_stop_signal', {d.code for d in res.diagnostics}, non_sig)
+
+        unmanaged = compiler.compile_raw({
+            'units': {
+                'w': {
+                    'exec': {'argv': ['w']},
+                    'stdio': {'stdout': {'mode': 'devnull'}},
+                    'health': [{
+                        'name': 'quiet',
+                        'role': 'liveness',
+                        'kind': 'log_activity',
+                        'channel': 'stdout',
+                        'max_quiet_secs': 5,
+                    }],
+                },
+            },
+        })
+        self.assertFalse(unmanaged.is_valid)
+        self.assertIn('unmanaged_health_log_channel', {d.code for d in unmanaged.diagnostics})
+
+    def test_validation_diagnostics_include_source_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = _test_cfg_write(
+                os.path.join(temp_dir, 'bad.yml'),
+                'units:\n  web:\n    exec:\n      argv: []\n',
+            )
+            res = DefaultConfigCompiler().compile([path])
+        self.assertFalse(res.is_valid)
+        self.assertEqual(res.diagnostics[0].source, path)

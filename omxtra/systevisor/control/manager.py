@@ -1,17 +1,19 @@
+# @om-lite
 # ruff: noqa: UP006 UP007 UP045
-from ..configs.snapshots import SystevisorConfigSnapshot
-from ..platforms.runtime import SystevisorManagerRuntime
-from ..platforms.runtime import SystevisorPreparedManagerRuntimeChange
-from .configs import SystevisorConfigController
-from .configs import SystevisorConfigParticipant
-from .configs import SystevisorConfigPreparedChange
+from ..configs.participants import ConfigParticipant
+from ..configs.participants import ConfigPreparedChange
+from ..configs.snapshots import ConfigSnapshot
+from ..platforms.runtime import ManagerRuntime
+from ..platforms.runtime import PreparedManagerRuntimeChange
 
 
 ##
 
 
-class SystevisorManagerConfigPreparedChange(SystevisorConfigPreparedChange):
-    def __init__(self, change: SystevisorPreparedManagerRuntimeChange) -> None:
+class ManagerConfigPreparedChange(ConfigPreparedChange):
+    def __init__(self, change: PreparedManagerRuntimeChange) -> None:
+        super().__init__()
+
         self._change = change
 
     def commit(self) -> None:
@@ -21,14 +23,15 @@ class SystevisorManagerConfigPreparedChange(SystevisorConfigPreparedChange):
         self._change.rollback()
 
 
-class SystevisorManagerConfigParticipant(SystevisorConfigParticipant):
-    def __init__(
-            self,
-            config_controller: SystevisorConfigController,
-            manager_runtime: SystevisorManagerRuntime,
-    ) -> None:
-        self._manager_runtime = manager_runtime
-        config_controller.add_participant(self)
+class ManagerConfigParticipant(ConfigParticipant):
+    def __init__(self, manager_runtime: ManagerRuntime) -> None:
+        super().__init__()
 
-    def prepare(self, snapshot: SystevisorConfigSnapshot) -> SystevisorConfigPreparedChange:
-        return SystevisorManagerConfigPreparedChange(self._manager_runtime.prepare(snapshot.config.manager))
+        self._manager_runtime = manager_runtime
+
+    @property
+    def config_order(self) -> int:
+        return 10
+
+    def prepare(self, snapshot: ConfigSnapshot) -> ConfigPreparedChange:
+        return ManagerConfigPreparedChange(self._manager_runtime.prepare(snapshot.config.manager))

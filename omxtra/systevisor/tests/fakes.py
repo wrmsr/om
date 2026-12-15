@@ -1,23 +1,23 @@
 # ruff: noqa: UP006 UP007 UP045
 import typing as ta
 
-from ..core.effects import SystevisorEngineEffect
-from ..core.effects import SystevisorRunHealthProbeEffect
-from ..core.effects import SystevisorScheduleDeadlineEffect
-from ..core.effects import SystevisorSpawnProcessEffect
-from ..core.engine import SystevisorEngine
-from ..core.events import SystevisorEngineOutput
-from ..core.events import SystevisorEvent
-from ..core.inputs import SystevisorDeadlineReachedFact
-from ..core.inputs import SystevisorEngineInput
-from ..core.inputs import SystevisorHealthProbeResultFact
-from ..core.inputs import SystevisorProcessExitedFact
-from ..core.inputs import SystevisorSpawnFailedFact
-from ..core.inputs import SystevisorSpawnSucceededFact
-from ..runtime.clocks import SystevisorClock
+from ..core.effects import EngineEffect
+from ..core.effects import RunHealthProbeEffect
+from ..core.effects import ScheduleDeadlineEffect
+from ..core.effects import SpawnProcessEffect
+from ..core.engine import Engine
+from ..core.events import EngineOutput
+from ..core.events import Event
+from ..core.inputs import DeadlineReachedFact
+from ..core.inputs import EngineInput
+from ..core.inputs import HealthProbeResultFact
+from ..core.inputs import ProcessExitedFact
+from ..core.inputs import SpawnFailedFact
+from ..core.inputs import SpawnSucceededFact
+from ..utils.clocks import Clock
 
 
-class SystevisorFakeClock(SystevisorClock):
+class FakeClock(Clock):
     def __init__(self, monotonic: float = 0., wall_time: float = 0.) -> None:
         self._monotonic = monotonic
         self._wall_time = wall_time
@@ -39,27 +39,27 @@ class SystevisorFakeClock(SystevisorClock):
         self._wall_time = wall_time
 
 
-class SystevisorEngineHarness:
-    def __init__(self, engine: ta.Optional[SystevisorEngine] = None) -> None:
-        self.engine = engine if engine is not None else SystevisorEngine()
+class EngineHarness:
+    def __init__(self, engine: ta.Optional[Engine] = None) -> None:
+        self.engine = engine if engine is not None else Engine()
         self.now = 0.
-        self.effects: ta.List[SystevisorEngineEffect] = []
-        self.events: ta.List[SystevisorEvent] = []
-        self.deadlines: ta.Dict[int, SystevisorScheduleDeadlineEffect] = {}
+        self.effects: ta.List[EngineEffect] = []
+        self.events: ta.List[Event] = []
+        self.deadlines: ta.Dict[int, ScheduleDeadlineEffect] = {}
 
-    def submit(self, engine_input: SystevisorEngineInput) -> SystevisorEngineOutput:
+    def submit(self, engine_input: EngineInput) -> EngineOutput:
         output = self.engine.step(engine_input, self.now)
         self.effects.extend(output.effects)
         self.events.extend(output.events)
         for effect in output.effects:
-            if isinstance(effect, SystevisorScheduleDeadlineEffect):
+            if isinstance(effect, ScheduleDeadlineEffect):
                 self.deadlines[effect.deadline_id] = effect
         return output
 
-    def advance_to(self, now: float) -> ta.Sequence[SystevisorEngineOutput]:
+    def advance_to(self, now: float) -> ta.Sequence[EngineOutput]:
         if now < self.now:
             raise ValueError(now)
-        outputs: ta.List[SystevisorEngineOutput] = []
+        outputs: ta.List[EngineOutput] = []
         while True:
             due = sorted(
                 (effect for effect in self.deadlines.values() if effect.deadline_at <= now),
@@ -70,30 +70,30 @@ class SystevisorEngineHarness:
             effect = due[0]
             del self.deadlines[effect.deadline_id]
             self.now = effect.deadline_at
-            outputs.append(self.submit(SystevisorDeadlineReachedFact(effect.deadline_id)))
+            outputs.append(self.submit(DeadlineReachedFact(effect.deadline_id)))
         self.now = now
         return tuple(outputs)
 
-    def succeed_spawn(self, effect: SystevisorSpawnProcessEffect) -> SystevisorEngineOutput:
-        return self.submit(SystevisorSpawnSucceededFact(effect.run_id))
+    def succeed_spawn(self, effect: SpawnProcessEffect) -> EngineOutput:
+        return self.submit(SpawnSucceededFact(effect.run_id))
 
     def fail_spawn(
             self,
-            effect: SystevisorSpawnProcessEffect,
+            effect: SpawnProcessEffect,
             message: str = 'injected failure',
-    ) -> SystevisorEngineOutput:
-        return self.submit(SystevisorSpawnFailedFact(effect.run_id, message))
+    ) -> EngineOutput:
+        return self.submit(SpawnFailedFact(effect.run_id, message))
 
-    def exit_spawn(self, effect: SystevisorSpawnProcessEffect, return_code: int) -> SystevisorEngineOutput:
-        return self.submit(SystevisorProcessExitedFact(effect.run_id, return_code))
+    def exit_spawn(self, effect: SpawnProcessEffect, return_code: int) -> EngineOutput:
+        return self.submit(ProcessExitedFact(effect.run_id, return_code))
 
     def health_result(
             self,
-            effect: SystevisorRunHealthProbeEffect,
+            effect: RunHealthProbeEffect,
             success: bool,
             message: ta.Optional[str] = None,
-    ) -> SystevisorEngineOutput:
-        return self.submit(SystevisorHealthProbeResultFact(
+    ) -> EngineOutput:
+        return self.submit(HealthProbeResultFact(
             check_id=effect.check_id,
             run_id=effect.run_id,
             success=success,

@@ -3,15 +3,15 @@ import dataclasses as dc
 import enum
 import typing as ta
 
-from .effects import SystevisorEngineEffect
-from .identities import SystevisorInstanceId
-from .identities import SystevisorRunId
+from ..utils.identities import InstanceId
+from ..utils.identities import RunId
+from .effects import EngineEffect
 
 
 ##
 
 
-class SystevisorEventKind(enum.Enum):
+class EventKind(enum.Enum):
     CONFIG_APPLIED = 'config_applied'
     CONFIG_UNCHANGED = 'config_unchanged'
     INSTANCE_ADDED = 'instance_added'
@@ -41,17 +41,17 @@ class SystevisorEventKind(enum.Enum):
 
 
 @dc.dataclass(frozen=True)
-class SystevisorEvent:
+class Event:
     sequence: int
     at: float
-    kind: SystevisorEventKind
-    instance_id: ta.Optional[SystevisorInstanceId] = None
-    run_id: ta.Optional[SystevisorRunId] = None
+    kind: EventKind
+    instance_id: ta.Optional[InstanceId] = None
+    run_id: ta.Optional[RunId] = None
     request_id: ta.Optional[str] = None
     data: ta.Mapping[str, ta.Any] = dc.field(default_factory=dict)
 
 
 @dc.dataclass(frozen=True)
-class SystevisorEngineOutput:
-    effects: ta.Sequence[SystevisorEngineEffect] = ()
-    events: ta.Sequence[SystevisorEvent] = ()
+class EngineOutput:
+    effects: ta.Sequence[EngineEffect] = ()
+    events: ta.Sequence[Event] = ()

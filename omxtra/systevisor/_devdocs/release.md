@@ -5,17 +5,17 @@
 Run from the repository root:
 
 ```text
-./python -m omdev.amalg gen -m omcore x/systevisor
-./python -mruff check x/systevisor
-./python -m mypy x/systevisor
-./python -m pytest -q x/systevisor/tests
-VENV=8 ./python -m unittest discover -s x/systevisor/tests -t .
+make gen-amalg
+./python -m ruff check omxtra/systevisor
+./python -m mypy omxtra/systevisor
+./python -m flake8 omxtra/systevisor/_bin/systevisor.py
+./python -m pytest -q omxtra/systevisor/tests
+VENV=8 ./python -m unittest discover -s omxtra/systevisor/tests -t .
 make fix gen check
 ```
 
-Regenerate the Systevisor artifact again after a repository-wide `make gen`, because the generic source discovery does
-not always select the `x/systevisor/__main__.py` amalgamation root during a narrow iteration. The checked generation
-test must compare byte-for-byte.
+The checked generation test (`test_amalgamated_artifact_is_up_to_date` in `tests/test_sourceguards.py`) compares the
+regenerated artifact byte-for-byte against `omxtra/systevisor/_bin/systevisor.py`.
 
 ## Artifact properties
 
@@ -32,7 +32,7 @@ test must compare byte-for-byte.
 With an explicitly available Docker daemon, run:
 
 ```text
-SYSTEVISOR_DOCKER_TESTS=1 ./python -m pytest -q x/systevisor/tests/test_docker.py
+SYSTEVISOR_DOCKER_TESTS=1 ./python -m pytest -q omxtra/systevisor/tests/test_docker.py
 ```
 
 This proves Python 3.8 PID-1 collection execution plus successful self-update and injected candidate-resume rollback

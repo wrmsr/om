@@ -1,3 +1,5 @@
+# @om-lite
+# ruff: noqa: UP006 UP007 UP045
 import abc
 import time
 
@@ -7,7 +9,7 @@ from omcore.lite.abstract import Abstract
 ##
 
 
-class SystevisorClock(Abstract):
+class Clock(Abstract):
     @abc.abstractmethod
     def monotonic(self) -> float:
         raise NotImplementedError
@@ -17,7 +19,7 @@ class SystevisorClock(Abstract):
         raise NotImplementedError
 
 
-class SystevisorSystemClock(SystevisorClock):
+class SystemClock(Clock):
     def monotonic(self) -> float:
         return time.monotonic()
 

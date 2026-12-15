@@ -6,38 +6,57 @@ from omcore.lite.inject import InjectorBindingOrBindings
 from omcore.lite.inject import InjectorBindings
 from omcore.lite.inject import inj
 
-from .cgroups import SystevisorCgroupFs
-from .cgroups import SystevisorCgroupManager
-from .cgroups import SystevisorSystemCgroupFs
-from .namespaces import SystevisorLinuxNamespaceBackend
-from .namespaces import SystevisorNamespaceBackend
-from .namespaces import SystevisorNamespaceChildModifier
-from .runtime import SystevisorResourceObserver
-from .sampling import SystevisorProcessResourceSampler
-from .sampling import SystevisorSystemProcessResourceSampler
-from .sockets import SystevisorInheritedSocketChildModifier
-from .sockets import SystevisorInheritedSocketRegistry
+from ..configs.participants import ConfigParticipant
+from ..handoff.spi import HandoffParticipant
+from ..runtime.proc_spec import ChildModifier
+from .cgroups import CgroupFs
+from .cgroups import CgroupManager
+from .cgroups import SystemCgroupFs
+from .namespaces import LinuxNamespaceBackend
+from .namespaces import NamespaceBackend
+from .namespaces import NamespaceChildModifier
+from .runtime import ResourceObserver
+from .sampling import ProcessResourceSampler
+from .sampling import SystemProcessResourceSampler
+from .sockets import InheritedSocketChildModifier
+from .sockets import InheritedSocketRegistry
 
 
 ##
 
 
-def _systevisor_resources_inject_provide_socket_registry() -> SystevisorInheritedSocketRegistry:
-    return SystevisorInheritedSocketRegistry()
+def _resources_inject_provide_socket_registry() -> InheritedSocketRegistry:
+    return InheritedSocketRegistry()
 
 
-def systevisor_bind_resources() -> InjectorBindings:
+def _resources_inject_provide_cgroup_manager(
+        cgroup_fs: CgroupFs,
+) -> CgroupManager:
+    return CgroupManager(cgroup_fs)
+
+
+def bind_resources() -> InjectorBindings:
     bindings: ta.List[InjectorBindingOrBindings] = [
-        inj.bind(SystevisorSystemCgroupFs, singleton=True),
-        inj.bind(SystevisorCgroupFs, to_key=SystevisorSystemCgroupFs),
-        inj.bind(SystevisorCgroupManager, singleton=True),
-        inj.bind(SystevisorLinuxNamespaceBackend, singleton=True),
-        inj.bind(SystevisorNamespaceBackend, to_key=SystevisorLinuxNamespaceBackend),
-        inj.bind(SystevisorNamespaceChildModifier, singleton=True),
-        inj.bind(_systevisor_resources_inject_provide_socket_registry, singleton=True),
-        inj.bind(SystevisorInheritedSocketChildModifier, singleton=True),
-        inj.bind(SystevisorSystemProcessResourceSampler, singleton=True),
-        inj.bind(SystevisorProcessResourceSampler, to_key=SystevisorSystemProcessResourceSampler),
-        inj.bind(SystevisorResourceObserver, singleton=True),
+        inj.bind(SystemCgroupFs, singleton=True),
+        inj.bind(CgroupFs, to_key=SystemCgroupFs),
+        inj.bind(_resources_inject_provide_cgroup_manager, singleton=True),
+        inj.bind(ChildModifier, to_key=CgroupManager, array=True),
+        inj.bind(HandoffParticipant, to_key=CgroupManager, array=True),
+
+        inj.bind(LinuxNamespaceBackend, singleton=True),
+        inj.bind(NamespaceBackend, to_key=LinuxNamespaceBackend),
+        inj.bind(NamespaceChildModifier, singleton=True),
+        inj.bind(ChildModifier, to_key=NamespaceChildModifier, array=True),
+
+        inj.bind(_resources_inject_provide_socket_registry, singleton=True),
+        inj.bind(HandoffParticipant, to_key=InheritedSocketRegistry, array=True),
+        inj.bind(InheritedSocketChildModifier, singleton=True),
+        inj.bind(ChildModifier, to_key=InheritedSocketChildModifier, array=True),
+
+        inj.bind(SystemProcessResourceSampler, singleton=True),
+        inj.bind(ProcessResourceSampler, to_key=SystemProcessResourceSampler),
+
+        inj.bind(ResourceObserver, singleton=True),
+        inj.bind(ConfigParticipant, to_key=ResourceObserver, array=True),
     ]
     return inj.as_bindings(*bindings)

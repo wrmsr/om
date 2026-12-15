@@ -2,41 +2,41 @@
 # ruff: noqa: UP006 UP007 UP037 UP045
 import dataclasses as dc
 import enum
-import sys
 import typing as ta
 
 from omcore.io.fdio.handlers import FdioHandler
 from omcore.io.fdio.manager import FdioManager
 from omcore.logs.modules import get_module_logger
 
-from ..configs.models import SystevisorObservationConfig
-from ..configs.snapshots import SystevisorConfigSnapshot
-from ..control.configs import SystevisorConfigController
-from ..control.configs import SystevisorConfigParticipant
-from ..control.configs import SystevisorConfigPreparedChange
-from ..core.identities import SystevisorInstanceId
-from ..core.identities import SystevisorRunId
-from ..runtime.clocks import SystevisorClock
-from ..runtime.events import SystevisorEventBus
-from ..runtime.processes import SystevisorOwnedProcessPurpose
-from ..runtime.processes import SystevisorOwnedProcessState
-from ..runtime.processes import SystevisorOwnedProcessStatus
-from ..runtime.processes import SystevisorProcessManager
-from .cgroups import SystevisorCgroupCounters
-from .cgroups import SystevisorCgroupManager
-from .namespaces import systevisor_namespace_flags
-from .sampling import SystevisorProcessResourceCounters
-from .sampling import SystevisorProcessResourceSampler
-from .sockets import SystevisorInheritedSocketRegistry
+from ..configs.models import ObservationConfig
+from ..configs.participants import ConfigParticipant
+from ..configs.participants import ConfigPreparedChange
+from ..configs.snapshots import ConfigSnapshot
+from ..runtime.events import EventBus
+from ..runtime.processes import OwnedProcessPurpose
+from ..runtime.processes import OwnedProcessState
+from ..runtime.processes import OwnedProcessStatus
+from ..runtime.processes import ProcessManager
+from ..utils.clocks import Clock
+from ..utils.identities import InstanceId
+from ..utils.identities import RunId
+from .cgroups import CgroupCounters
+from .cgroups import CgroupManager
+from .namespaces import LinuxNamespaceBackend
+from .namespaces import NamespaceBackend
+from .namespaces import namespace_flags
+from .sampling import ProcessResourceCounters
+from .sampling import ProcessResourceSampler
+from .sockets import InheritedSocketRegistry
 
 
 ##
 
 
-_SYSTEVISOR_RESOURCES_LOG = get_module_logger(globals())
+_RESOURCES_LOG = get_module_logger(globals())
 
 
-class SystevisorResourceEventKind(enum.Enum):
+class ResourceEventKind(enum.Enum):
     SAMPLED = 'sampled'
     FAILED = 'failed'
     RECOVERED = 'recovered'
@@ -44,30 +44,30 @@ class SystevisorResourceEventKind(enum.Enum):
 
 
 @dc.dataclass(frozen=True)
-class SystevisorResourceRates:
+class ResourceRates:
     cpu_percent: ta.Optional[float] = None
     read_bytes_per_sec: ta.Optional[float] = None
     write_bytes_per_sec: ta.Optional[float] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorResourceSample:
+class ResourceSample:
     sample_schema_version: int
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
+    run_id: RunId
+    instance_id: InstanceId
     pid: int
     monotonic_at: float
     wall_time: float
-    process: SystevisorProcessResourceCounters
-    rates: SystevisorResourceRates
-    cgroup: ta.Optional[SystevisorCgroupCounters] = None
+    process: ProcessResourceCounters
+    rates: ResourceRates
+    cgroup: ta.Optional[CgroupCounters] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorResourceRunState:
+class ResourceRunState:
     state_schema_version: int
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
+    run_id: RunId
+    instance_id: InstanceId
     active: bool
     first_observed_at: float
     last_observed_at: ta.Optional[float]
@@ -76,20 +76,20 @@ class SystevisorResourceRunState:
     failure_count: int
     consecutive_failures: int
     last_error: ta.Optional[str]
-    sample: ta.Optional[SystevisorResourceSample]
+    sample: ta.Optional[ResourceSample]
 
 
 @dc.dataclass(frozen=True)
-class SystevisorResourceEvent:
-    kind: SystevisorResourceEventKind
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
+class ResourceEvent:
+    kind: ResourceEventKind
+    run_id: RunId
+    instance_id: InstanceId
     sample_count: int
     failure_count: int
     message: ta.Optional[str] = None
 
 
-def _systevisor_resource_rate(
+def _resource_rate(
         current: ta.Optional[ta.Union[int, float]],
         previous: ta.Optional[ta.Union[int, float]],
         elapsed: float,
@@ -99,13 +99,13 @@ def _systevisor_resource_rate(
     return (float(current) - float(previous)) / elapsed
 
 
-def _systevisor_resource_rates(
-        counters: SystevisorProcessResourceCounters,
-        previous: ta.Optional[SystevisorResourceSample],
+def _resource_rates(
+        counters: ProcessResourceCounters,
+        previous: ta.Optional[ResourceSample],
         now: float,
-) -> SystevisorResourceRates:
+) -> ResourceRates:
     if previous is None:
-        return SystevisorResourceRates()
+        return ResourceRates()
     elapsed = now - previous.monotonic_at
     current_cpu = (
         None if counters.cpu_user_secs is None or counters.cpu_system_secs is None else
@@ -116,15 +116,15 @@ def _systevisor_resource_rates(
         None if previous_counters.cpu_user_secs is None or previous_counters.cpu_system_secs is None else
         previous_counters.cpu_user_secs + previous_counters.cpu_system_secs
     )
-    cpu_rate = _systevisor_resource_rate(current_cpu, previous_cpu, elapsed)
-    return SystevisorResourceRates(
+    cpu_rate = _resource_rate(current_cpu, previous_cpu, elapsed)
+    return ResourceRates(
         cpu_percent=None if cpu_rate is None else cpu_rate * 100.,
-        read_bytes_per_sec=_systevisor_resource_rate(
+        read_bytes_per_sec=_resource_rate(
             counters.read_bytes,
             previous_counters.read_bytes,
             elapsed,
         ),
-        write_bytes_per_sec=_systevisor_resource_rate(
+        write_bytes_per_sec=_resource_rate(
             counters.write_bytes,
             previous_counters.write_bytes,
             elapsed,
@@ -132,12 +132,14 @@ def _systevisor_resource_rates(
     )
 
 
-class SystevisorPreparedResourceChange(SystevisorConfigPreparedChange):
+class PreparedResourceChange(ConfigPreparedChange):
     def __init__(
             self,
-            owner: 'SystevisorResourceObserver',
-            config: SystevisorObservationConfig,
+            owner: 'ResourceObserver',
+            config: ObservationConfig,
     ) -> None:
+        super().__init__()
+
         self._owner = owner
         self._config = config
         self._finished = False
@@ -157,38 +159,45 @@ class SystevisorPreparedResourceChange(SystevisorConfigPreparedChange):
         self._finished = True
 
 
-class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
+class ResourceObserver(FdioHandler, ConfigParticipant):
     def __init__(
             self,
-            config_controller: SystevisorConfigController,
-            process_manager: SystevisorProcessManager,
-            process_sampler: SystevisorProcessResourceSampler,
-            cgroup_manager: SystevisorCgroupManager,
-            socket_registry: SystevisorInheritedSocketRegistry,
-            clock: SystevisorClock,
+            process_manager: ProcessManager,
+            process_sampler: ProcessResourceSampler,
+            cgroup_manager: CgroupManager,
+            socket_registry: InheritedSocketRegistry,
+            clock: Clock,
             fdio_manager: FdioManager,
-            event_bus: SystevisorEventBus,
+            event_bus: EventBus,
+            *,
+            namespace_backend: ta.Optional[NamespaceBackend] = None,
     ) -> None:
+        super().__init__()
+
         self._process_manager = process_manager
         self._process_sampler = process_sampler
         self._cgroup_manager = cgroup_manager
         self._socket_registry = socket_registry
         self._clock = clock
         self._event_bus = event_bus
-        self._config = SystevisorObservationConfig(enabled=False)
-        self._states: ta.Dict[SystevisorRunId, SystevisorResourceRunState] = {}
+        self._namespace_backend = namespace_backend if namespace_backend is not None else LinuxNamespaceBackend()
+        self._config = ObservationConfig(enabled=False)
+        self._states: ta.Dict[RunId, ResourceRunState] = {}
         self._next_sample_at: ta.Optional[float] = None
         self._closed = False
         cgroup_manager.set_wake_callback(self._wake_for_cgroup_cleanup)
-        config_controller.add_participant(self)
         fdio_manager.register(self)
 
     @property
-    def states(self) -> ta.Mapping[SystevisorRunId, SystevisorResourceRunState]:
+    def config_order(self) -> int:
+        return 30
+
+    @property
+    def states(self) -> ta.Mapping[RunId, ResourceRunState]:
         return self._states
 
     @property
-    def cgroup_states(self) -> ta.Mapping[SystevisorRunId, ta.Any]:
+    def cgroup_states(self) -> ta.Mapping[RunId, ta.Any]:
         return self._cgroup_manager.states
 
     @property
@@ -206,21 +215,24 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
         self._closed = True
         self._next_sample_at = None
 
-    def prepare(self, snapshot: SystevisorConfigSnapshot) -> SystevisorConfigPreparedChange:
-        if sys.platform != 'linux' and any(
-                systevisor_namespace_flags(unit.resources.namespaces)
+    def on_error(self, exc: ta.Optional[BaseException] = None) -> None:
+        _RESOURCES_LOG.exception('Systevisor resource observer error', exc_info=exc)
+
+    def prepare(self, snapshot: ConfigSnapshot) -> ConfigPreparedChange:
+        if any(
+                namespace_flags(unit.resources.namespaces)
                 for unit in snapshot.config.units.values()
         ):
-            raise RuntimeError('namespace isolation is supported only on Linux')
+            self._namespace_backend.check_supported()
         self._socket_registry.require(
             socket_name
             for unit in snapshot.config.units.values()
             for socket_name in unit.resources.inherited_sockets
         )
         self._cgroup_manager.prepare_config(snapshot)
-        return SystevisorPreparedResourceChange(self, snapshot.config.manager.observation)
+        return PreparedResourceChange(self, snapshot.config.manager.observation)
 
-    def _apply_config(self, config: SystevisorObservationConfig) -> None:
+    def _apply_config(self, config: ObservationConfig) -> None:
         was_enabled = self._config.enabled
         self._config = config
         if config.enabled:
@@ -238,8 +250,7 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
         if sweep is None or not (sweep.removed or sweep.populated):
             return
         if sweep.populated:
-            # Processes an earlier manager started and never stopped. They are not this manager's to signal.
-            _SYSTEVISOR_RESOURCES_LOG.warning(
+            _RESOURCES_LOG.warning(
                 'Systevisor found %d run cgroup(s) from an earlier manager still in use: %s',
                 len(sweep.populated),
                 ', '.join(sweep.populated),
@@ -255,11 +266,11 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
 
     def _publish(
             self,
-            kind: SystevisorResourceEventKind,
-            state: SystevisorResourceRunState,
+            kind: ResourceEventKind,
+            state: ResourceRunState,
             message: ta.Optional[str] = None,
     ) -> None:
-        self._event_bus.publish('resource', SystevisorResourceEvent(
+        self._event_bus.publish('resource', ResourceEvent(
             kind=kind,
             run_id=state.run_id,
             instance_id=state.instance_id,
@@ -268,13 +279,13 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
             message=message,
         ), self._clock.monotonic())
 
-    def _sample_process(self, process: SystevisorOwnedProcessState, now: float, wall_time: float) -> None:
+    def _sample_process(self, process: OwnedProcessState, now: float, wall_time: float) -> None:
         previous_state = self._states.get(process.run_id)
         try:
             counters = self._process_sampler.sample(process)
             cgroup = self._cgroup_manager.sample(process.run_id)
         except Exception as exc:  # noqa: BLE001
-            state = SystevisorResourceRunState(
+            state = ResourceRunState(
                 state_schema_version=1,
                 run_id=process.run_id,
                 instance_id=process.instance_id,
@@ -290,11 +301,11 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
             )
             self._states[process.run_id] = state
             if state.consecutive_failures == 1:
-                self._publish(SystevisorResourceEventKind.FAILED, state, state.last_error)
+                self._publish(ResourceEventKind.FAILED, state, state.last_error)
             return
 
         previous_sample = None if previous_state is None else previous_state.sample
-        sample = SystevisorResourceSample(
+        sample = ResourceSample(
             sample_schema_version=1,
             run_id=process.run_id,
             instance_id=process.instance_id,
@@ -302,10 +313,10 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
             monotonic_at=now,
             wall_time=wall_time,
             process=counters,
-            rates=_systevisor_resource_rates(counters, previous_sample, now),
+            rates=_resource_rates(counters, previous_sample, now),
             cgroup=cgroup,
         )
-        state = SystevisorResourceRunState(
+        state = ResourceRunState(
             state_schema_version=1,
             run_id=process.run_id,
             instance_id=process.instance_id,
@@ -321,16 +332,16 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
         )
         self._states[process.run_id] = state
         if previous_state is not None and previous_state.consecutive_failures:
-            self._publish(SystevisorResourceEventKind.RECOVERED, state)
+            self._publish(ResourceEventKind.RECOVERED, state)
         if self._config.emit_events:
-            self._publish(SystevisorResourceEventKind.SAMPLED, state)
+            self._publish(ResourceEventKind.SAMPLED, state)
 
-    def _mark_ended(self, live_run_ids: ta.AbstractSet[SystevisorRunId], now: float) -> None:
+    def _mark_ended(self, live_run_ids: ta.AbstractSet[RunId], now: float) -> None:
         for run_id, state in tuple(self._states.items()):
             if state.active and run_id not in live_run_ids:
                 ended = dc.replace(state, active=False, ended_at=now)
                 self._states[run_id] = ended
-                self._publish(SystevisorResourceEventKind.ENDED, ended)
+                self._publish(ResourceEventKind.ENDED, ended)
 
         ended_states = sorted(
             (state for state in self._states.values() if not state.active),
@@ -346,28 +357,26 @@ class SystevisorResourceObserver(FdioHandler, SystevisorConfigParticipant):
             return
         now = self._clock.monotonic()
         wall_time = self._clock.wall_time()
-        processes = tuple(
-            process
-            for process in self._process_manager.snapshot_states()
-            if (
-                process.run_id > 0 and
-                process.purpose is SystevisorOwnedProcessPurpose.SERVICE and
-                process.status in {SystevisorOwnedProcessStatus.SPAWNING, SystevisorOwnedProcessStatus.RUNNING} and
-                process.observe_resources
-            )
-        )
-        live_run_ids = {process.run_id for process in processes}
-        for process in processes:
-            self._sample_process(process, now, wall_time)
-        self._mark_ended(live_run_ids, now)
         self._cgroup_manager.sweep()
-
-    def on_timeout(self) -> None:
         if self._config.enabled:
-            self.sample_now()
-        else:
-            self._cgroup_manager.sweep()
-        if not self._closed and (self._config.enabled or self._cgroup_manager.needs_sweep()):
-            self._next_sample_at = self._clock.monotonic() + self._config.interval_secs
+            # Skip pre-exec SPAWNING processes so sampling does not inspect transient pre-exec parent clones.
+            processes = tuple(
+                process
+                for process in self._process_manager.snapshot_states()
+                if (
+                    process.purpose is OwnedProcessPurpose.SERVICE and
+                    process.observe_resources and
+                    process.status is OwnedProcessStatus.RUNNING
+                )
+            )
+            live_run_ids = {process.run_id for process in processes}
+            for process in processes:
+                self._sample_process(process, now, wall_time)
+            self._mark_ended(live_run_ids, now)
+        if self._config.enabled or self._cgroup_manager.needs_sweep():
+            self._next_sample_at = now + self._config.interval_secs
         else:
             self._next_sample_at = None
+
+    def on_timeout(self) -> None:
+        self.sample_now()

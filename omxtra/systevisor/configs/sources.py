@@ -1,51 +1,50 @@
+# @om-lite
 # ruff: noqa: UP006 UP007 UP045
+import abc
 import dataclasses as dc
+import json
 import os
 import os.path
 import typing as ta
 
-from omcore.configs.formats import JsonConfigLoader
-from omcore.configs.formats import SwitchedConfigFileLoader
 from omcore.configs.formats import TomlConfigLoader
 from omcore.configs.formats import YamlConfigLoader
 from omcore.formats.yaml.goyaml.backend import GoyamlYamlBackend
+from omcore.formats.yaml.goyaml.decoding import ImmediateYamlBytesReader
+from omcore.formats.yaml.goyaml.decoding import YamlDecoder
+from omcore.formats.yaml.goyaml.errors import EofYamlError
+from omcore.formats.yaml.goyaml.errors import YamlError
+from omcore.lite.abstract import Abstract
 
 
 ##
 
 
-_SYSTEVISOR_CONFIG_SOURCE_EXTENSIONS = frozenset({'.json', '.toml', '.yaml', '.yml'})
+_CONFIG_SOURCE_EXTENSIONS = frozenset({'.json', '.toml', '.yaml', '.yml'})
 
 
-class SystevisorYamlConfigLoader(YamlConfigLoader):
+class GoyamlConfigLoader(YamlConfigLoader):
     # Pinned rather than left to the default backend search: the amalgamated artifact has no package for the default
     # goyaml backend to be imported relative to, and a config must not parse differently when pyyaml is installed.
     backend = GoyamlYamlBackend()
 
 
-_SYSTEVISOR_CONFIG_SOURCE_FILE_LOADER = SwitchedConfigFileLoader(
-    loaders=[
-        JsonConfigLoader(),
-        TomlConfigLoader(),
-        SystevisorYamlConfigLoader(),
-    ],
-    default=JsonConfigLoader(),
-)
+_CONFIG_TOML_LOADER = TomlConfigLoader()
 
 
 @dc.dataclass(frozen=True)
-class SystevisorConfigSourceDocument:
+class ConfigSourceDocument:
     path: str
     data: ta.Mapping[str, ta.Any]
 
 
 @dc.dataclass(frozen=True)
-class SystevisorConfigProvenance:
+class ConfigProvenance:
     object_path: ta.Sequence[str]
     source: str
 
 
-class SystevisorConfigSourceError(Exception):
+class ConfigSourceError(Exception):
     def __init__(self, path: str, message: str) -> None:
         super().__init__(message)
 
@@ -53,7 +52,7 @@ class SystevisorConfigSourceError(Exception):
         self.message = message
 
 
-class SystevisorConfigMergeError(Exception):
+class ConfigMergeError(Exception):
     def __init__(self, object_path: ta.Sequence[str], first_source: str, second_source: str) -> None:
         super().__init__('.'.join(object_path))
 
@@ -62,31 +61,90 @@ class SystevisorConfigMergeError(Exception):
         self.second_source = second_source
 
 
-def systevisor_discover_config_files(paths: ta.Iterable[str], *, recursive: bool = False) -> ta.Sequence[str]:
+def _config_source_extension(path: str) -> str:
+    # Use splitext on the basename so multi-dot names (app.prod.yml), dotfiles (.systevisor.yml), and uppercase
+    # extensions (CONFIG.YML) all resolve by their final extension.
+    _, ext = os.path.splitext(os.path.basename(path))
+    return ext.lower()
+
+
+def _config_json_object_pairs(pairs: ta.List[ta.Tuple[str, ta.Any]]) -> ta.Dict[str, ta.Any]:
+    result: ta.Dict[str, ta.Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f'duplicate JSON key: {key!r}')
+        result[key] = value
+    return result
+
+
+def _config_json_reject_constant(token: str) -> ta.NoReturn:
+    raise ValueError(f'non-standard JSON constant is not allowed: {token!r}')
+
+
+def _config_parse_json(text: str) -> ta.Any:
+    return json.loads(
+        text,
+        object_pairs_hook=_config_json_object_pairs,
+        parse_constant=_config_json_reject_constant,
+    )
+
+
+def _config_parse_yaml(text: str) -> ta.Any:
+    decoder = YamlDecoder(ImmediateYamlBytesReader(text.encode('utf-8')))
+    docs: ta.List[ta.Any] = []
+    while True:
+        value = decoder.decode()
+        if isinstance(value, EofYamlError):
+            break
+        if isinstance(value, YamlError):
+            raise value
+        docs.append(value)
+    if not docs:
+        return {}
+    if len(docs) > 1:
+        raise ValueError('multi-document YAML is not supported')
+    if docs[0] is None:
+        return {}
+    return docs[0]
+
+
+def _config_parse_toml(text: str) -> ta.Any:
+    return _CONFIG_TOML_LOADER.load_str(text).as_map()
+
+
+def discover_config_files(paths: ta.Iterable[str], *, recursive: bool = False) -> ta.Sequence[str]:
     discovered: ta.List[str] = []
     seen: ta.Set[str] = set()
 
     for input_path in paths:
         path = os.path.abspath(input_path)
         if os.path.isfile(path):
-            if os.path.splitext(path)[1].lower() not in _SYSTEVISOR_CONFIG_SOURCE_EXTENSIONS:
-                raise SystevisorConfigSourceError(path, 'unsupported config source extension')
+            if _config_source_extension(path) not in _CONFIG_SOURCE_EXTENSIONS:
+                raise ConfigSourceError(path, 'unsupported config source extension')
             candidates = [path]
         elif os.path.isdir(path):
             if recursive:
                 candidates = []
-                for directory, directory_names, file_names in os.walk(path):
+
+                def on_walk_error(exc: OSError) -> None:
+                    raise ConfigSourceError(exc.filename or path, str(exc)) from exc
+
+                for directory, directory_names, file_names in os.walk(path, onerror=on_walk_error):
                     directory_names.sort()
                     candidates.extend(os.path.join(directory, file_name) for file_name in sorted(file_names))
             else:
-                candidates = [os.path.join(path, file_name) for file_name in sorted(os.listdir(path))]
+                try:
+                    entries = sorted(os.listdir(path))
+                except OSError as exc:
+                    raise ConfigSourceError(path, str(exc)) from exc
+                candidates = [os.path.join(path, file_name) for file_name in entries]
         else:
-            raise SystevisorConfigSourceError(path, 'config source does not exist')
+            raise ConfigSourceError(path, 'config source does not exist')
 
         for candidate in candidates:
             if not os.path.isfile(candidate):
                 continue
-            if os.path.splitext(candidate)[1].lower() not in _SYSTEVISOR_CONFIG_SOURCE_EXTENSIONS:
+            if _config_source_extension(candidate) not in _CONFIG_SOURCE_EXTENSIONS:
                 continue
             canonical = os.path.realpath(candidate)
             if canonical in seen:
@@ -97,16 +155,49 @@ def systevisor_discover_config_files(paths: ta.Iterable[str], *, recursive: bool
     return tuple(discovered)
 
 
-def systevisor_load_config_document(path: str) -> SystevisorConfigSourceDocument:
+def load_config_document(path: str) -> ConfigSourceDocument:
+    ext = _config_source_extension(path)
+    if ext not in _CONFIG_SOURCE_EXTENSIONS:
+        raise ConfigSourceError(path, f'unsupported config source extension: {ext!r}')
     try:
-        data = _SYSTEVISOR_CONFIG_SOURCE_FILE_LOADER.load_file(path).as_map()
-    except Exception as exc:
-        raise SystevisorConfigSourceError(path, str(exc) or type(exc).__name__) from exc
+        with open(path, encoding='utf-8') as handle:
+            text = handle.read()
+        if ext == '.json':
+            parsed = _config_parse_json(text)
+        elif ext == '.toml':
+            parsed = _config_parse_toml(text)
+        else:
+            parsed = _config_parse_yaml(text)
+    except ConfigSourceError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise ConfigSourceError(path, str(exc) or type(exc).__name__) from exc
 
-    return SystevisorConfigSourceDocument(path=path, data=dict(data))
+    if not isinstance(parsed, ta.Mapping):
+        raise ConfigSourceError(path, f'configuration root must be a mapping, got {type(parsed).__name__}')
+
+    return ConfigSourceDocument(path=path, data=dict(parsed))
 
 
-def _systevisor_config_sources_record_provenance(
+class ConfigSourceLoader(Abstract):
+    @abc.abstractmethod
+    def discover(self, paths: ta.Iterable[str], *, recursive: bool = False) -> ta.Sequence[str]:
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def load(self, path: str) -> ConfigSourceDocument:
+        raise NotImplementedError
+
+
+class FileConfigSourceLoader(ConfigSourceLoader):
+    def discover(self, paths: ta.Iterable[str], *, recursive: bool = False) -> ta.Sequence[str]:
+        return discover_config_files(paths, recursive=recursive)
+
+    def load(self, path: str) -> ConfigSourceDocument:
+        return load_config_document(path)
+
+
+def _config_sources_record_provenance(
         value: ta.Any,
         object_path: ta.Tuple[str, ...],
         source: str,
@@ -116,12 +207,12 @@ def _systevisor_config_sources_record_provenance(
         if not value:
             provenance[object_path] = source
         for key, child in value.items():
-            _systevisor_config_sources_record_provenance(child, (*object_path, str(key)), source, provenance)
+            _config_sources_record_provenance(child, (*object_path, str(key)), source, provenance)
     else:
         provenance[object_path] = source
 
 
-def _systevisor_config_sources_merge_value(
+def _config_sources_merge_value(
         target: ta.MutableMapping[str, ta.Any],
         value: ta.Mapping[str, ta.Any],
         object_path: ta.Tuple[str, ...],
@@ -137,17 +228,17 @@ def _systevisor_config_sources_merge_value(
             if isinstance(incoming, dict):
                 child: ta.MutableMapping[str, ta.Any] = {}
                 target[key] = child
-                _systevisor_config_sources_merge_value(child, incoming, child_path, source, provenance)
+                _config_sources_merge_value(child, incoming, child_path, source, provenance)
                 if not incoming:
                     provenance[child_path] = source
             else:
                 target[key] = incoming
-                _systevisor_config_sources_record_provenance(incoming, child_path, source, provenance)
+                _config_sources_record_provenance(incoming, child_path, source, provenance)
             continue
 
         current = target[key]
         if isinstance(current, dict) and isinstance(incoming, dict):
-            _systevisor_config_sources_merge_value(current, incoming, child_path, source, provenance)
+            _config_sources_merge_value(current, incoming, child_path, source, provenance)
             continue
 
         first_source = provenance.get(child_path)
@@ -160,21 +251,21 @@ def _systevisor_config_sources_merge_value(
                 ),
                 '<unknown>',
             )
-        raise SystevisorConfigMergeError(child_path, first_source, source)
+        raise ConfigMergeError(child_path, first_source, source)
 
 
-def systevisor_merge_config_documents(
-        documents: ta.Iterable[SystevisorConfigSourceDocument],
-) -> ta.Tuple[ta.Mapping[str, ta.Any], ta.Sequence[SystevisorConfigProvenance]]:
+def merge_config_documents(
+        documents: ta.Iterable[ConfigSourceDocument],
+) -> ta.Tuple[ta.Mapping[str, ta.Any], ta.Sequence[ConfigProvenance]]:
     merged: ta.MutableMapping[str, ta.Any] = {}
     provenance: ta.MutableMapping[ta.Tuple[str, ...], str] = {}
     for document in documents:
-        _systevisor_config_sources_merge_value(merged, document.data, (), document.path, provenance)
+        _config_sources_merge_value(merged, document.data, (), document.path, provenance)
 
     return (
         dict(merged),
         tuple(
-            SystevisorConfigProvenance(object_path=object_path, source=source)
+            ConfigProvenance(object_path=object_path, source=source)
             for object_path, source in sorted(provenance.items())
         ),
     )

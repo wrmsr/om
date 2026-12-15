@@ -2,6 +2,7 @@
 import dataclasses as dc
 import os
 import socket
+import sys
 import tempfile
 import typing as ta
 import unittest
@@ -9,57 +10,58 @@ import unittest
 from omcore.io.fdio.manager import FdioManager
 from omcore.io.fdio.pollers import SelectFdioPoller
 
-from ..configs.models import SystevisorCgroupConfig
-from ..configs.models import SystevisorCgroupManagerConfig
-from ..configs.models import SystevisorConfig
-from ..configs.models import SystevisorExecConfig
-from ..configs.models import SystevisorManagerConfig
-from ..configs.models import SystevisorNamespaceConfig
-from ..configs.models import SystevisorObservationConfig
-from ..configs.models import SystevisorSignalScope
-from ..configs.models import SystevisorStopConfig
-from ..configs.models import SystevisorUnitConfig
-from ..configs.models import SystevisorUnitResourcesConfig
-from ..configs.snapshots import SystevisorConfigSnapshot
-from ..configs.snapshots import systevisor_build_config_snapshot
-from ..configs.validation import systevisor_validate_config
-from ..core.changes import systevisor_classify_unit_change
-from ..core.identities import SystevisorInstanceId
-from ..core.identities import SystevisorRunId
-from ..core.states import SystevisorUnitChangeKind
-from ..resources.cgroups import SystevisorCgroupConfig as SystevisorCgroupConfigForType
-from ..resources.cgroups import SystevisorCgroupCounters
-from ..resources.cgroups import SystevisorCgroupError
-from ..resources.cgroups import SystevisorCgroupFs
-from ..resources.cgroups import SystevisorCgroupManager
-from ..resources.cgroups import SystevisorCgroupPreparedRun
-from ..resources.cgroups import SystevisorCgroupRunStatus
-from ..resources.cgroups import SystevisorCgroupSweep
-from ..resources.cgroups import SystevisorSystemCgroupFs
-from ..resources.namespaces import SystevisorNamespaceBackend
-from ..resources.namespaces import SystevisorNamespaceChildModifier
-from ..resources.runtime import SystevisorResourceEvent
-from ..resources.runtime import SystevisorResourceEventKind
-from ..resources.runtime import SystevisorResourceObserver
-from ..resources.sampling import SystevisorProcessResourceCounters
-from ..resources.sampling import SystevisorProcessResourceSampler
-from ..resources.sampling import SystevisorResourceSampleSource
-from ..resources.sampling import systevisor_parse_linux_proc_stat
-from ..resources.sockets import SystevisorInheritedSocketChildModifier
-from ..resources.sockets import SystevisorInheritedSocketRegistry
-from ..resources.sockets import SystevisorSocketActivationError
-from ..runtime.events import SystevisorEventBus
-from ..runtime.processes import SystevisorChildContext
-from ..runtime.processes import SystevisorOwnedProcessPurpose
-from ..runtime.processes import SystevisorOwnedProcessState
-from ..runtime.processes import SystevisorOwnedProcessStatus
-from ..runtime.processes import SystevisorProcessManager
-from ..runtime.processes import SystevisorResolvedIdentity
-from .fakes import SystevisorFakeClock
+from ..configs.models import CgroupConfig
+from ..configs.models import CgroupManagerConfig
+from ..configs.models import Config
+from ..configs.models import ExecConfig
+from ..configs.models import ManagerConfig
+from ..configs.models import NamespaceConfig
+from ..configs.models import ObservationConfig
+from ..configs.models import SignalScope
+from ..configs.models import StopConfig
+from ..configs.models import UnitConfig
+from ..configs.models import UnitResourcesConfig
+from ..configs.snapshots import ConfigSnapshot
+from ..configs.snapshots import build_config_snapshot
+from ..configs.validation import validate_config
+from ..core.changes import classify_unit_change
+from ..core.states import UnitChangeKind
+from ..resources.cgroups import CgroupConfig as CgroupConfigForType
+from ..resources.cgroups import CgroupCounters
+from ..resources.cgroups import CgroupError
+from ..resources.cgroups import CgroupFs
+from ..resources.cgroups import CgroupManager
+from ..resources.cgroups import CgroupPreparedRun
+from ..resources.cgroups import CgroupRunStatus
+from ..resources.cgroups import CgroupSweep
+from ..resources.cgroups import SystemCgroupFs
+from ..resources.namespaces import NamespaceBackend
+from ..resources.namespaces import NamespaceChildModifier
+from ..resources.runtime import ResourceEvent
+from ..resources.runtime import ResourceEventKind
+from ..resources.runtime import ResourceObserver
+from ..resources.sampling import ProcessResourceCounters
+from ..resources.sampling import ProcessResourceSampler
+from ..resources.sampling import ResourceSampleSource
+from ..resources.sampling import SystemProcessResourceSampler
+from ..resources.sampling import parse_linux_proc_stat
+from ..resources.sockets import InheritedSocketChildModifier
+from ..resources.sockets import InheritedSocketRegistry
+from ..resources.sockets import SocketActivationError
+from ..runtime.events import EventBus
+from ..runtime.processes import ChildContext
+from ..runtime.processes import OwnedProcessPurpose
+from ..runtime.processes import OwnedProcessState
+from ..runtime.processes import OwnedProcessStatus
+from ..runtime.processes import ProcessManager
+from ..runtime.processes import ResolvedIdentity
+from ..utils.identities import InstanceId
+from ..utils.identities import RunId
+from .fakes import FakeClock
 from .utils import true_bin
 
 
-class SystevisorTestResourceConfigController:
+class StubResourceConfigController:
     def __init__(self) -> None:
         self.participants: ta.List[ta.Any] = []
 
@@ -67,67 +69,68 @@ class SystevisorTestResourceConfigController:
         self.participants.append(participant)
 
 
-class SystevisorTestResourceProcessManager:
-    def __init__(self, states: ta.Iterable[SystevisorOwnedProcessState] = ()) -> None:
+class StubResourceProcessManager:
+    def __init__(self, states: ta.Iterable[OwnedProcessState] = ()) -> None:
         self.states = tuple(states)
 
-    def snapshot_states(self) -> ta.Sequence[SystevisorOwnedProcessState]:
+    def snapshot_states(self) -> ta.Sequence[OwnedProcessState]:
         return self.states
 
 
-class SystevisorTestProcessResourceSampler(SystevisorProcessResourceSampler):
-    def __init__(self, responses: ta.Iterable[ta.Union[SystevisorProcessResourceCounters, Exception]]) -> None:
+class StubProcessResourceSampler(ProcessResourceSampler):
+    def __init__(self, responses: ta.Iterable[ta.Union[ProcessResourceCounters, Exception]]) -> None:
         self.responses = list(responses)
 
-    def sample(self, process: SystevisorOwnedProcessState) -> SystevisorProcessResourceCounters:
+    def sample(self, process: OwnedProcessState) -> ProcessResourceCounters:
         response = self.responses.pop(0)
         if isinstance(response, Exception):
             raise response
         return response
 
 
-class SystevisorTestCgroupFs(SystevisorCgroupFs):
+class StubCgroupFs(CgroupFs):
     def __init__(self) -> None:
         self.validated_roots: ta.List[str] = []
-        self.created: ta.List[ta.Tuple[str, str, SystevisorCgroupConfigForType]] = []
+        self.created: ta.List[ta.Tuple[str, str, CgroupConfigForType]] = []
         self.read_fds: ta.Dict[str, int] = {}
         self.retire_results: ta.List[ta.Tuple[bool, bool]] = []
         self.sweeps: ta.List[ta.Tuple[str, str]] = []
-        self.sweep_result = SystevisorCgroupSweep()
+        self.sweep_result = CgroupSweep()
 
-    def validate_root(self, root: str, configs: ta.Iterable[SystevisorCgroupConfigForType]) -> None:
+    def validate_root(self, root: str, configs: ta.Iterable[CgroupConfigForType]) -> None:
         self.validated_roots.append(root)
 
     def create_run(
             self,
             root: str,
             name: str,
-            config: SystevisorCgroupConfigForType,
-    ) -> SystevisorCgroupPreparedRun:
+            config: CgroupConfigForType,
+    ) -> CgroupPreparedRun:
         read_fd, write_fd = os.pipe()
         path = f'{root}/{name}'
         self.created.append((root, name, config))
         self.read_fds[path] = read_fd
-        return SystevisorCgroupPreparedRun(path=path, procs_fd=write_fd)
+        return CgroupPreparedRun(path=path, procs_fd=write_fd)
 
-    def finish_spawn(self, prepared: SystevisorCgroupPreparedRun) -> None:
+    def finish_spawn(self, prepared: CgroupPreparedRun) -> None:
         try:
             os.close(prepared.procs_fd)
         except OSError:
             pass
 
-    def abort_run(self, prepared: SystevisorCgroupPreparedRun) -> None:
+    def abort_run(self, prepared: CgroupPreparedRun) -> bool:
         self.finish_spawn(prepared)
+        return True
 
     def retire_run(self, path: str) -> ta.Tuple[bool, bool]:
         return self.retire_results.pop(0) if self.retire_results else (True, False)
 
-    def sweep_stale(self, root: str, keep_prefix: str) -> SystevisorCgroupSweep:
+    def sweep_stale(self, root: str, keep_prefix: str) -> CgroupSweep:
         self.sweeps.append((root, keep_prefix))
         return self.sweep_result
 
-    def sample(self, path: str) -> SystevisorCgroupCounters:
-        return SystevisorCgroupCounters(memory_current_bytes=123, populated=True)
+    def sample(self, path: str) -> CgroupCounters:
+        return CgroupCounters(memory_current_bytes=123, populated=True)
 
     def close(self) -> None:
         for read_fd in self.read_fds.values():
@@ -137,7 +140,7 @@ class SystevisorTestCgroupFs(SystevisorCgroupFs):
                 pass
 
 
-class SystevisorTestNamespaceBackend(SystevisorNamespaceBackend):
+class StubNamespaceBackend(NamespaceBackend):
     def __init__(self) -> None:
         self.calls: ta.List[ta.Tuple[int, bool, ta.Optional[str]]] = []
 
@@ -145,50 +148,50 @@ class SystevisorTestNamespaceBackend(SystevisorNamespaceBackend):
         self.calls.append((flags, private_mounts, hostname))
 
 
-def _systevisor_test_resource_snapshot(
+def _test_resource_snapshot(
         *,
-        resources: SystevisorUnitResourcesConfig = SystevisorUnitResourcesConfig(),
-        observation: SystevisorObservationConfig = SystevisorObservationConfig(interval_secs=1.),
+        resources: UnitResourcesConfig = UnitResourcesConfig(),
+        observation: ObservationConfig = ObservationConfig(interval_secs=1.),
         cgroup_root: ta.Optional[str] = None,
-) -> SystevisorConfigSnapshot:
-    return systevisor_build_config_snapshot(SystevisorConfig(
-        manager=SystevisorManagerConfig(
+) -> ConfigSnapshot:
+    return build_config_snapshot(Config(
+        manager=ManagerConfig(
             observation=observation,
-            cgroups=SystevisorCgroupManagerConfig(root=cgroup_root),
+            cgroups=CgroupManagerConfig(root=cgroup_root),
         ),
-        units={'service': SystevisorUnitConfig(
-            exec=SystevisorExecConfig(argv=(true_bin(),)),
+        units={'service': UnitConfig(
+            exec=ExecConfig(argv=(true_bin(),)),
             autostart=False,
             resources=resources,
         )},
     ), (), ())
 
 
-def _systevisor_test_owned_process(run_id: int = 1) -> SystevisorOwnedProcessState:
-    return SystevisorOwnedProcessState(
+def _test_owned_process(run_id: int = 1) -> OwnedProcessState:
+    return OwnedProcessState(
         state_schema_version=3,
-        run_id=SystevisorRunId(run_id),
-        instance_id=SystevisorInstanceId('service:0'),
+        run_id=RunId(run_id),
+        instance_id=InstanceId('service:0'),
         pid=4321,
         pidfd=None,
         session_requested=False,
         session_id=None,
         birth_identity='99',
-        status=SystevisorOwnedProcessStatus.RUNNING,
+        status=OwnedProcessStatus.RUNNING,
         stdout_fd=None,
         stderr_fd=None,
         exec_error_fd=None,
         return_code=None,
         signal_lease_count=0,
-        purpose=SystevisorOwnedProcessPurpose.SERVICE,
+        purpose=OwnedProcessPurpose.SERVICE,
         health_check_id=None,
         observe_resources=True,
     )
 
 
-def _systevisor_test_resource_counters(cpu: float, read_bytes: int) -> SystevisorProcessResourceCounters:
-    return SystevisorProcessResourceCounters(
-        source=SystevisorResourceSampleSource.LINUX_PROCFS,
+def _test_resource_counters(cpu: float, read_bytes: int) -> ProcessResourceCounters:
+    return ProcessResourceCounters(
+        source=ResourceSampleSource.LINUX_PROCFS,
         birth_identity='99',
         cpu_user_secs=cpu,
         cpu_system_secs=0.,
@@ -198,7 +201,7 @@ def _systevisor_test_resource_counters(cpu: float, read_bytes: int) -> Systeviso
     )
 
 
-class TestSystevisorResourceSampling(unittest.TestCase):
+class TestResourceSampling(unittest.TestCase):
     def test_proc_stat_parser_handles_parentheses_and_field_offsets(self) -> None:
         fields = ['0'] * 50
         fields[0] = 'S'
@@ -211,7 +214,7 @@ class TestSystevisorResourceSampling(unittest.TestCase):
         fields[20] = '4096'
         fields[21] = '7'
 
-        parsed = systevisor_parse_linux_proc_stat(f'123 (a ) name) {" ".join(fields)}', 123)
+        parsed = parse_linux_proc_stat(f'123 (a ) name) {" ".join(fields)}', 123)
 
         self.assertEqual(parsed.birth_identity, '98765')
         self.assertEqual(parsed.cpu_user_ticks, 100)
@@ -222,26 +225,24 @@ class TestSystevisorResourceSampling(unittest.TestCase):
         self.assertEqual(parsed.major_faults, 3)
 
     def test_observer_computes_rates_and_reports_failure_recovery_without_sleep(self) -> None:
-        clock = SystevisorFakeClock(monotonic=10., wall_time=1000.)
-        process_manager = SystevisorTestResourceProcessManager((_systevisor_test_owned_process(),))
-        sampler = SystevisorTestProcessResourceSampler((
-            _systevisor_test_resource_counters(1., 100),
-            _systevisor_test_resource_counters(1.5, 300),
+        clock = FakeClock(monotonic=10., wall_time=1000.)
+        process_manager = StubResourceProcessManager((_test_owned_process(),))
+        sampler = StubProcessResourceSampler((
+            _test_resource_counters(1., 100),
+            _test_resource_counters(1.5, 300),
             RuntimeError('injected sample failure'),
-            _systevisor_test_resource_counters(2., 500),
+            _test_resource_counters(2., 500),
         ))
-        cgroup_fs = SystevisorTestCgroupFs()
-        cgroup_manager = SystevisorCgroupManager(cgroup_fs)
-        config_controller = SystevisorTestResourceConfigController()
+        cgroup_fs = StubCgroupFs()
+        cgroup_manager = CgroupManager(cgroup_fs)
         poller = SelectFdioPoller()
         fdio_manager = FdioManager(poller)
-        event_bus = SystevisorEventBus()
-        observer = SystevisorResourceObserver(
-            ta.cast(ta.Any, config_controller),
-            ta.cast(SystevisorProcessManager, process_manager),
+        event_bus = EventBus()
+        observer = ResourceObserver(
+            ta.cast(ProcessManager, process_manager),
             sampler,
             cgroup_manager,
-            SystevisorInheritedSocketRegistry(environment={}, consume_environment=False),
+            InheritedSocketRegistry(environment={}, consume_environment=False),
             clock,
             fdio_manager,
             event_bus,
@@ -249,12 +250,12 @@ class TestSystevisorResourceSampling(unittest.TestCase):
         self.addCleanup(observer.close)
         self.addCleanup(poller.close)
         self.addCleanup(cgroup_fs.close)
-        observer.prepare(_systevisor_test_resource_snapshot()).commit()
+        observer.prepare(_test_resource_snapshot()).commit()
 
         observer.on_timeout()
         clock.advance(1.)
         observer.on_timeout()
-        second = observer.states[SystevisorRunId(1)]
+        second = observer.states[RunId(1)]
         assert second.sample is not None
         self.assertEqual(second.sample.rates.cpu_percent, 50.)
         self.assertEqual(second.sample.rates.read_bytes_per_sec, 200.)
@@ -262,74 +263,72 @@ class TestSystevisorResourceSampling(unittest.TestCase):
 
         clock.advance(1.)
         observer.on_timeout()
-        failed = observer.states[SystevisorRunId(1)]
+        failed = observer.states[RunId(1)]
         self.assertEqual(failed.consecutive_failures, 1)
         self.assertIn('injected sample failure', failed.last_error or '')
 
         clock.advance(1.)
         observer.on_timeout()
-        recovered = observer.states[SystevisorRunId(1)]
+        recovered = observer.states[RunId(1)]
         self.assertEqual(recovered.consecutive_failures, 0)
         resource_kinds = tuple(
-            ta.cast(SystevisorResourceEvent, event.payload).kind
+            ta.cast(ResourceEvent, event.payload).kind
             for event in event_bus.journal()
             if event.topic == 'resource'
         )
-        self.assertIn(SystevisorResourceEventKind.FAILED, resource_kinds)
-        self.assertIn(SystevisorResourceEventKind.RECOVERED, resource_kinds)
+        self.assertIn(ResourceEventKind.FAILED, resource_kinds)
+        self.assertIn(ResourceEventKind.RECOVERED, resource_kinds)
 
         process_manager.states = ()
         clock.advance(1.)
         observer.on_timeout()
-        self.assertFalse(observer.states[SystevisorRunId(1)].active)
-        self.assertEqual(observer.states[SystevisorRunId(1)].ended_at, clock.monotonic())
+        self.assertFalse(observer.states[RunId(1)].active)
+        self.assertEqual(observer.states[RunId(1)].ended_at, clock.monotonic())
 
     def test_unknown_inherited_socket_rejects_candidate_before_activation(self) -> None:
-        snapshot = _systevisor_test_resource_snapshot(
-            resources=SystevisorUnitResourcesConfig(inherited_sockets=('missing',)),
+        snapshot = _test_resource_snapshot(
+            resources=UnitResourcesConfig(inherited_sockets=('missing',)),
         )
-        controller = SystevisorTestResourceConfigController()
         poller = SelectFdioPoller()
         fdio_manager = FdioManager(poller)
-        observer = SystevisorResourceObserver(
-            ta.cast(ta.Any, controller),
-            ta.cast(SystevisorProcessManager, SystevisorTestResourceProcessManager()),
-            SystevisorTestProcessResourceSampler(()),
-            SystevisorCgroupManager(SystevisorTestCgroupFs()),
-            SystevisorInheritedSocketRegistry(environment={}, consume_environment=False),
-            SystevisorFakeClock(),
+        observer = ResourceObserver(
+            ta.cast(ProcessManager, StubResourceProcessManager()),
+            StubProcessResourceSampler(()),
+            CgroupManager(StubCgroupFs()),
+            InheritedSocketRegistry(environment={}, consume_environment=False),
+            FakeClock(),
             fdio_manager,
-            SystevisorEventBus(),
+            EventBus(),
         )
         self.addCleanup(observer.close)
         self.addCleanup(poller.close)
 
-        with self.assertRaises(SystevisorSocketActivationError):
+        with self.assertRaises(SocketActivationError):
             observer.prepare(snapshot)
 
 
-class TestSystevisorIsolationCapabilities(unittest.TestCase):
+class TestIsolationCapabilities(unittest.TestCase):
     def test_cgroup_join_uses_prepared_fd_and_never_a_numeric_control_target(self) -> None:
-        resources = SystevisorUnitResourcesConfig(cgroup=SystevisorCgroupConfig(
+        resources = UnitResourcesConfig(cgroup=CgroupConfig(
             enabled=True,
             cpu_weight=100,
             memory_max_bytes=1024,
             pids_max=8,
         ))
-        snapshot = _systevisor_test_resource_snapshot(resources=resources, cgroup_root='/delegated')
-        fs = SystevisorTestCgroupFs()
+        snapshot = _test_resource_snapshot(resources=resources, cgroup_root='/delegated')
+        fs = StubCgroupFs()
         self.addCleanup(fs.close)
-        manager = SystevisorCgroupManager(fs)
+        manager = CgroupManager(fs)
         wakes: ta.List[bool] = []
         manager.set_wake_callback(lambda: wakes.append(True))
         manager.prepare_config(snapshot)
         manager.commit_config()
-        spec = snapshot.instances[SystevisorInstanceId('service:0')]
-        context = SystevisorChildContext(
-            run_id=SystevisorRunId(7),
+        spec = snapshot.instances[InstanceId('service:0')]
+        context = ChildContext(
+            run_id=RunId(7),
             instance_id=spec.instance_id,
             spec=spec,
-            identity=SystevisorResolvedIdentity(None, None, None, None, None),
+            identity=ResolvedIdentity(None, None, None, None, None),
             environment={},
         )
 
@@ -341,37 +340,37 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
         manager.before_identity(context)
         self.assertEqual(os.read(read_fd, 16), b'0\n')
         manager.parent_spawned(context, 7654)
-        self.assertEqual(manager.states[SystevisorRunId(7)].status, SystevisorCgroupRunStatus.ACTIVE)
-        self.assertEqual(manager.states[SystevisorRunId(7)].pid, 7654)
+        self.assertEqual(manager.states[RunId(7)].status, CgroupRunStatus.ACTIVE)
+        self.assertEqual(manager.states[RunId(7)].pid, 7654)
 
         fs.retire_results.extend(((False, True), (True, False)))
         manager.parent_retired(context)
         self.assertEqual(
-            manager.states[SystevisorRunId(7)].status,
-            SystevisorCgroupRunStatus.RETIRED_POPULATED,
+            manager.states[RunId(7)].status,
+            CgroupRunStatus.RETIRED_POPULATED,
         )
         self.assertEqual(wakes, [True])
         manager.sweep()
-        self.assertEqual(manager.states[SystevisorRunId(7)].status, SystevisorCgroupRunStatus.REMOVED)
+        self.assertEqual(manager.states[RunId(7)].status, CgroupRunStatus.REMOVED)
 
-    def _cgroup_context(self, snapshot: ta.Any, run_id: int) -> SystevisorChildContext:
-        spec = snapshot.instances[SystevisorInstanceId('service:0')]
-        return SystevisorChildContext(
-            run_id=SystevisorRunId(run_id),
+    def _cgroup_context(self, snapshot: ta.Any, run_id: int) -> ChildContext:
+        spec = snapshot.instances[InstanceId('service:0')]
+        return ChildContext(
+            run_id=RunId(run_id),
             instance_id=spec.instance_id,
             spec=spec,
-            identity=SystevisorResolvedIdentity(None, None, None, None, None),
+            identity=ResolvedIdentity(None, None, None, None, None),
             environment={},
         )
 
     def test_run_cgroups_of_different_manager_incarnations_cannot_collide(self) -> None:
-        resources = SystevisorUnitResourcesConfig(cgroup=SystevisorCgroupConfig(enabled=True))
-        snapshot = _systevisor_test_resource_snapshot(resources=resources, cgroup_root='/delegated')
+        resources = UnitResourcesConfig(cgroup=CgroupConfig(enabled=True))
+        snapshot = _test_resource_snapshot(resources=resources, cgroup_root='/delegated')
         names: ta.List[str] = []
         for incarnation in ('1.1000', '1.2000'):
-            fs = SystevisorTestCgroupFs()
+            fs = StubCgroupFs()
             self.addCleanup(fs.close)
-            manager = SystevisorCgroupManager(fs, incarnation=incarnation)
+            manager = CgroupManager(fs, incarnation=incarnation)
             manager.prepare_config(snapshot)
             manager.commit_config()
             # The first run of the first instance: the same run identity under every manager that ever starts here.
@@ -384,20 +383,20 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
         self.assertTrue(names[0].startswith('sv-1.1000-1-'))
 
     def test_root_is_swept_once_and_only_after_validation(self) -> None:
-        fs = SystevisorTestCgroupFs()
+        fs = StubCgroupFs()
         self.addCleanup(fs.close)
-        fs.sweep_result = SystevisorCgroupSweep(removed=('/delegated/sv-9.9-1-0123456789abcdef',))
-        manager = SystevisorCgroupManager(fs, incarnation='1.1000')
+        fs.sweep_result = CgroupSweep(removed=('/delegated/sv-9.9-1-0123456789abcdef',))
+        manager = CgroupManager(fs, incarnation='1.1000')
 
         # A root with nothing configured to use it has not been checked to be a cgroup root at all.
-        unused = _systevisor_test_resource_snapshot(cgroup_root='/delegated')
+        unused = _test_resource_snapshot(cgroup_root='/delegated')
         manager.prepare_config(unused)
         manager.commit_config()
         self.assertEqual(fs.sweeps, [])
         self.assertIsNone(manager.take_sweep())
 
-        used = _systevisor_test_resource_snapshot(
-            resources=SystevisorUnitResourcesConfig(cgroup=SystevisorCgroupConfig(enabled=True)),
+        used = _test_resource_snapshot(
+            resources=UnitResourcesConfig(cgroup=CgroupConfig(enabled=True)),
             cgroup_root='/delegated',
         )
         for _ in range(2):
@@ -408,14 +407,14 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
         self.assertIsNone(manager.take_sweep())
 
     def test_handed_off_cgroup_is_recognised_by_the_same_incarnation_only(self) -> None:
-        resources = SystevisorUnitResourcesConfig(cgroup=SystevisorCgroupConfig(enabled=True))
-        snapshot = _systevisor_test_resource_snapshot(resources=resources, cgroup_root='/delegated')
+        resources = UnitResourcesConfig(cgroup=CgroupConfig(enabled=True))
+        snapshot = _test_resource_snapshot(resources=resources, cgroup_root='/delegated')
         context = self._cgroup_context(snapshot, 7)
 
-        def manager_for(incarnation: str) -> SystevisorCgroupManager:
-            fs = SystevisorTestCgroupFs()
+        def manager_for(incarnation: str) -> CgroupManager:
+            fs = StubCgroupFs()
             self.addCleanup(fs.close)
-            manager = SystevisorCgroupManager(fs, incarnation=incarnation)
+            manager = CgroupManager(fs, incarnation=incarnation)
             manager.prepare_config(snapshot)
             manager.commit_config()
             return manager
@@ -426,9 +425,9 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
         states = tuple(before.states.values())
 
         manager_for('1.1000').rehydrate(states, {context.run_id: context})
-        with self.assertRaises(SystevisorCgroupError):
+        with self.assertRaises(CgroupError):
             manager_for('1.2000').rehydrate(states, {context.run_id: context})
-        with self.assertRaises(SystevisorCgroupError):
+        with self.assertRaises(CgroupError):
             manager_for('1.1000').rehydrate(
                 [dc.replace(state, state_schema_version=1) for state in states],
                 {context.run_id: context},
@@ -451,27 +450,27 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
             unrelated = group('system.slice')
             lookalike = group('sv-notes')
 
-            sweep = SystevisorSystemCgroupFs().sweep_stale(root, 'sv-1.1000-')
+            sweep = SystemCgroupFs().sweep_stale(root, 'sv-1.1000-')
 
-            self.assertEqual(sweep, SystevisorCgroupSweep(removed=(unprefixed, empty), populated=(in_use,)))
+            self.assertEqual(sweep, CgroupSweep(removed=(unprefixed, empty), populated=(in_use,)))
             self.assertEqual(
                 sorted(os.listdir(root)),
                 sorted(os.path.basename(path) for path in (in_use, own, unrelated, lookalike)),
             )
 
     def test_namespace_modifier_is_injected_and_skips_internal_probe_runs(self) -> None:
-        namespace = SystevisorNamespaceConfig(mount=True, uts=True, network=True, hostname='isolated')
-        snapshot = _systevisor_test_resource_snapshot(
-            resources=SystevisorUnitResourcesConfig(namespaces=namespace),
+        namespace = NamespaceConfig(mount=True, uts=True, network=True, hostname='isolated')
+        snapshot = _test_resource_snapshot(
+            resources=UnitResourcesConfig(namespaces=namespace),
         )
-        spec = snapshot.instances[SystevisorInstanceId('service:0')]
-        backend = SystevisorTestNamespaceBackend()
-        modifier = SystevisorNamespaceChildModifier(backend)
-        context = SystevisorChildContext(
-            run_id=SystevisorRunId(3),
+        spec = snapshot.instances[InstanceId('service:0')]
+        backend = StubNamespaceBackend()
+        modifier = NamespaceChildModifier(backend)
+        context = ChildContext(
+            run_id=RunId(3),
             instance_id=spec.instance_id,
             spec=spec,
-            identity=SystevisorResolvedIdentity(None, None, None, None, None),
+            identity=ResolvedIdentity(None, None, None, None, None),
             environment={},
         )
 
@@ -482,7 +481,7 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
         self.assertTrue(private_mounts)
         self.assertEqual(hostname, 'isolated')
 
-        modifier.before_identity(dc.replace(context, run_id=SystevisorRunId(-1)))
+        modifier.before_identity(dc.replace(context, run_id=RunId(-1)))
         self.assertEqual(len(backend.calls), 1)
 
     def test_systemd_socket_adoption_duplicates_only_named_capabilities(self) -> None:
@@ -495,23 +494,23 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
             'LISTEN_FDS': '1',
             'LISTEN_FDNAMES': 'api',
         }
-        registry = SystevisorInheritedSocketRegistry(
+        registry = InheritedSocketRegistry(
             environment,
             fd_start=inherited_fd,
             consume_environment=False,
         )
         self.addCleanup(registry.close)
-        resources = SystevisorUnitResourcesConfig(inherited_sockets=('api',))
-        snapshot = _systevisor_test_resource_snapshot(resources=resources)
-        spec = snapshot.instances[SystevisorInstanceId('service:0')]
-        context = SystevisorChildContext(
-            run_id=SystevisorRunId(8),
+        resources = UnitResourcesConfig(inherited_sockets=('api',))
+        snapshot = _test_resource_snapshot(resources=resources)
+        spec = snapshot.instances[InstanceId('service:0')]
+        context = ChildContext(
+            run_id=RunId(8),
             instance_id=spec.instance_id,
             spec=spec,
-            identity=SystevisorResolvedIdentity(None, None, None, None, None),
+            identity=ResolvedIdentity(None, None, None, None, None),
             environment={},
         )
-        modifier = SystevisorInheritedSocketChildModifier(registry)
+        modifier = InheritedSocketChildModifier(registry)
 
         modifier.parent_prepare(context)
         [source_fd] = modifier.preserved_fds(context)
@@ -522,38 +521,103 @@ class TestSystevisorIsolationCapabilities(unittest.TestCase):
         with self.assertRaises(OSError):
             os.fstat(source_fd)
 
-        with self.assertRaises(SystevisorSocketActivationError):
+        with self.assertRaises(SocketActivationError):
             registry.require(('missing',))
 
     def test_resource_validation_and_change_classification_are_explicit(self) -> None:
-        invalid = SystevisorConfig(units={'bad': SystevisorUnitConfig(
-            exec=SystevisorExecConfig(argv=(true_bin(),)),
-            resources=SystevisorUnitResourcesConfig(
-                cgroup=SystevisorCgroupConfig(enabled=True, cpu_weight=20_000),
-                namespaces=SystevisorNamespaceConfig(hostname='missing-uts'),
+        invalid = Config(units={'bad': UnitConfig(
+            exec=ExecConfig(argv=(true_bin(),)),
+            resources=UnitResourcesConfig(
+                cgroup=CgroupConfig(enabled=True, cpu_weight=20_000),
+                namespaces=NamespaceConfig(hostname='missing-uts'),
             ),
         )})
-        codes = {diagnostic.code for diagnostic in systevisor_validate_config(invalid)}
+        codes = {diagnostic.code for diagnostic in validate_config(invalid)}
         self.assertIn('missing_cgroup_root', codes)
         self.assertIn('invalid_cgroup_cpu_weight', codes)
         self.assertIn('namespace_hostname_without_uts', codes)
 
-        original = SystevisorUnitConfig(exec=SystevisorExecConfig(argv=(true_bin(),)))
+        original = UnitConfig(exec=ExecConfig(argv=(true_bin(),)))
         observed = dc.replace(original, resources=dc.replace(original.resources, observe=False))
         isolated = dc.replace(
             original,
             resources=dc.replace(
                 original.resources,
-                namespaces=SystevisorNamespaceConfig(mount=True),
+                namespaces=NamespaceConfig(mount=True),
             ),
         )
         group_escalation = dc.replace(
             original,
-            stop=SystevisorStopConfig(kill_scope=SystevisorSignalScope.SESSION),
+            stop=StopConfig(kill_scope=SignalScope.SESSION),
         )
-        self.assertIs(systevisor_classify_unit_change(original, observed).kind, SystevisorUnitChangeKind.LIVE)
-        self.assertIs(systevisor_classify_unit_change(original, isolated).kind, SystevisorUnitChangeKind.RESTART)
+        self.assertIs(classify_unit_change(original, observed).kind, UnitChangeKind.LIVE)
+        self.assertIs(classify_unit_change(original, isolated).kind, UnitChangeKind.RESTART)
         self.assertIs(
-            systevisor_classify_unit_change(original, group_escalation).kind,
-            SystevisorUnitChangeKind.RESTART,
+            classify_unit_change(original, group_escalation).kind,
+            UnitChangeKind.RESTART,
         )
+
+    def test_proc_stat_handles_non_utf8_comm_and_samples_self_on_linux(self) -> None:
+        raw = b'99 (\xff\xfe) R 1 2 3 4 5 0 11 0 22 0 33 44 0 0 20 0 2 0 5555 999999 123\n'
+        parsed = parse_linux_proc_stat(raw, 99)
+        self.assertEqual(parsed.birth_identity, '5555')
+        self.assertEqual(parsed.cpu_user_ticks, 33)
+        self.assertEqual(parsed.rss_pages, 123)
+
+        if sys.platform == 'linux':
+            sampler = SystemProcessResourceSampler()
+            me = OwnedProcessState(
+                state_schema_version=3,
+                run_id=RunId(1),
+                instance_id=InstanceId('self:0'),
+                pid=os.getpid(),
+                pidfd=None,
+                session_requested=False,
+                session_id=None,
+                birth_identity=None,
+                status=OwnedProcessStatus.RUNNING,
+                stdout_fd=None,
+                stderr_fd=None,
+                exec_error_fd=None,
+                return_code=None,
+                signal_lease_count=0,
+                purpose=OwnedProcessPurpose.SERVICE,
+                health_check_id=None,
+                observe_resources=True,
+            )
+            counters = sampler.sample(me)
+            self.assertIsNotNone(counters.memory_rss_bytes)
+            self.assertIsNotNone(counters.birth_identity)
+
+    def test_system_cgroup_fs_rejects_non_cgroup2_and_handles_retire_ebusy(self) -> None:
+        if sys.platform != 'linux':
+            return
+        with tempfile.TemporaryDirectory() as root:
+            for name, content in (
+                    ('cgroup.controllers', 'cpu memory pids\n'),
+                    ('cgroup.procs', ''),
+                    ('cgroup.subtree_control', 'cpu memory pids\n'),
+            ):
+                with open(os.path.join(root, name), 'w', encoding='utf-8') as fh:
+                    fh.write(content)
+
+            strict_fs = SystemCgroupFs(verify_fs_type=True)
+            with self.assertRaises(CgroupError):
+                strict_fs.validate_root(root, (CgroupConfig(enabled=True, cpu_weight=100),))
+
+            fs = SystemCgroupFs(verify_fs_type=False)
+            fs.validate_root(root, (CgroupConfig(enabled=True, cpu_weight=100),))
+            # Non-empty dir causes rmdir to return ENOTEMPTY -> classified as populated, not CLEANUP_FAILED.
+            run_dir = os.path.join(root, 'sv-1.1-1-0123456789abcdef')
+            os.mkdir(run_dir)
+            with open(os.path.join(run_dir, 'cgroup.events'), 'w', encoding='utf-8') as fh:
+                fh.write('populated 0\n')
+            os.mkdir(os.path.join(run_dir, 'nested'))
+            removed, populated = fs.retire_run(run_dir)
+            self.assertFalse(removed)
+            self.assertTrue(populated)
+
+    def test_inherited_sockets_ignores_invalid_listen_fds_when_pid_mismatches(self) -> None:
+        env = {'LISTEN_PID': str(os.getpid() + 999), 'LISTEN_FDS': 'not-a-number'}
+        reg = InheritedSocketRegistry(environment=env, consume_environment=True)
+        self.assertEqual(reg.sockets, {})

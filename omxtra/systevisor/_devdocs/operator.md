@@ -6,7 +6,7 @@ Deploy `_bin/systevisor.py` as one atomically replaceable file. It needs only a 
 the checkout, a virtualenv, and third-party packages are not runtime dependencies. Generate it in the repository with:
 
 ```text
-./python -m omdev.amalg gen -m omcore x/systevisor
+make gen-amalg
 ```
 
 Pass one or more JSON, TOML, or YAML files/directories. Directory entries are sorted and merged strictly; duplicate

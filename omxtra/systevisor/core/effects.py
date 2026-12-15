@@ -2,59 +2,59 @@
 import dataclasses as dc
 import typing as ta
 
-from ..configs.models import SystevisorHealthProbeConfig
-from ..configs.models import SystevisorSignalScope
-from ..configs.snapshots import SystevisorDesiredInstanceSpec
-from .identities import SystevisorHealthCheckId
-from .identities import SystevisorInstanceId
-from .identities import SystevisorRunId
-from .states import SystevisorDeadlineKind
-from .states import SystevisorSignalReason
+from ..configs.models import HealthProbeConfig
+from ..configs.models import SignalScope
+from ..configs.snapshots import DesiredInstanceSpec
+from ..utils.identities import HealthCheckId
+from ..utils.identities import InstanceId
+from ..utils.identities import RunId
+from .states import DeadlineKind
+from .states import SignalReason
 
 
 ##
 
 
-class SystevisorEngineEffect:
+class EngineEffect:
     pass
 
 
 @dc.dataclass(frozen=True)
-class SystevisorSpawnProcessEffect(SystevisorEngineEffect):
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
-    spec: SystevisorDesiredInstanceSpec
+class SpawnProcessEffect(EngineEffect):
+    run_id: RunId
+    instance_id: InstanceId
+    spec: DesiredInstanceSpec
 
 
 @dc.dataclass(frozen=True)
-class SystevisorSignalProcessEffect(SystevisorEngineEffect):
-    run_id: SystevisorRunId
+class SignalProcessEffect(EngineEffect):
+    run_id: RunId
     signal: str
-    scope: SystevisorSignalScope
-    reason: SystevisorSignalReason
+    scope: SignalScope
+    reason: SignalReason
 
 
 @dc.dataclass(frozen=True)
-class SystevisorScheduleDeadlineEffect(SystevisorEngineEffect):
+class ScheduleDeadlineEffect(EngineEffect):
     deadline_id: int
     deadline_at: float
-    kind: SystevisorDeadlineKind
-    instance_id: SystevisorInstanceId
-    run_id: ta.Optional[SystevisorRunId]
+    kind: DeadlineKind
+    instance_id: InstanceId
+    run_id: ta.Optional[RunId]
 
 
 @dc.dataclass(frozen=True)
-class SystevisorApplyLiveConfigEffect(SystevisorEngineEffect):
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
-    spec: SystevisorDesiredInstanceSpec
+class ApplyLiveConfigEffect(EngineEffect):
+    run_id: RunId
+    instance_id: InstanceId
+    spec: DesiredInstanceSpec
     changed_paths: ta.Sequence[str]
 
 
 @dc.dataclass(frozen=True)
-class SystevisorRunHealthProbeEffect(SystevisorEngineEffect):
-    check_id: SystevisorHealthCheckId
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
-    probe: SystevisorHealthProbeConfig
-    spec: SystevisorDesiredInstanceSpec
+class RunHealthProbeEffect(EngineEffect):
+    check_id: HealthCheckId
+    run_id: RunId
+    instance_id: InstanceId
+    probe: HealthProbeConfig
+    spec: DesiredInstanceSpec

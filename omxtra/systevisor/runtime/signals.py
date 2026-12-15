@@ -1,3 +1,4 @@
+# @om-lite
 # ruff: noqa: UP006 UP007 UP045
 import dataclasses as dc
 import os
@@ -10,7 +11,7 @@ from omcore.io.fdio.handlers import FdioHandler
 ##
 
 
-_SYSTEVISOR_SIGNALS_DEFAULT_SIGNALS = (
+_SIGNALS_DEFAULT_SIGNALS = (
     signal.SIGCHLD,
     signal.SIGTERM,
     signal.SIGINT,
@@ -21,23 +22,25 @@ _SYSTEVISOR_SIGNALS_DEFAULT_SIGNALS = (
 )
 
 
-def _systevisor_signals_python_handler(signal_number: int, frame: ta.Any) -> None:
+def _signals_python_handler(signal_number: int, frame: ta.Any) -> None:
     pass
 
 
 @dc.dataclass(frozen=True)
-class SystevisorReceivedSignal:
+class ReceivedSignal:
     signal_number: int
 
 
-class SystevisorSignalFdioHandler(FdioHandler):
+class SignalFdioHandler(FdioHandler):
     def __init__(
             self,
-            callback: ta.Callable[[SystevisorReceivedSignal], None],
+            callback: ta.Callable[[ReceivedSignal], None],
             signal_numbers: ta.Iterable[int] = (),
     ) -> None:
+        super().__init__()
+
         self._callback = callback
-        self._signal_numbers = tuple(dict.fromkeys((*_SYSTEVISOR_SIGNALS_DEFAULT_SIGNALS, *signal_numbers)))
+        self._signal_numbers = tuple(dict.fromkeys((*_SIGNALS_DEFAULT_SIGNALS, *signal_numbers)))
         self._read_fd, self._write_fd = os.pipe()
         os.set_blocking(self._read_fd, False)
         os.set_blocking(self._write_fd, False)
@@ -64,7 +67,7 @@ class SystevisorSignalFdioHandler(FdioHandler):
         try:
             for signal_number in self._signal_numbers:
                 self._previous_handlers[signal_number] = signal.getsignal(signal_number)
-                signal.signal(signal_number, _systevisor_signals_python_handler)
+                signal.signal(signal_number, _signals_python_handler)
         except BaseException:  # noqa: BLE001
             for signal_number, previous_handler in self._previous_handlers.items():
                 signal.signal(signal_number, previous_handler)
@@ -75,7 +78,7 @@ class SystevisorSignalFdioHandler(FdioHandler):
         self._installed = True
 
     def reconfigure(self, signal_numbers: ta.Iterable[int]) -> None:
-        configured = tuple(dict.fromkeys((*_SYSTEVISOR_SIGNALS_DEFAULT_SIGNALS, *signal_numbers)))
+        configured = tuple(dict.fromkeys((*_SIGNALS_DEFAULT_SIGNALS, *signal_numbers)))
         if not self._installed:
             self._signal_numbers = configured
             return
@@ -85,7 +88,7 @@ class SystevisorSignalFdioHandler(FdioHandler):
         try:
             for signal_number in configured_numbers - previous_numbers:
                 self._previous_handlers[signal_number] = signal.getsignal(signal_number)
-                signal.signal(signal_number, _systevisor_signals_python_handler)
+                signal.signal(signal_number, _signals_python_handler)
                 installed.append(signal_number)
         except BaseException:  # noqa: BLE001
             for signal_number in installed:
@@ -99,15 +102,20 @@ class SystevisorSignalFdioHandler(FdioHandler):
         return self._installed and not self._closed
 
     def on_readable(self) -> None:
+        burst = bytearray()
         while not self._closed:
             try:
                 data = os.read(self._read_fd, 4096)
             except BlockingIOError:
-                return
+                break
             if not data:
+                break
+            burst.extend(data)
+        # Coalesce duplicate signal numbers in a single burst (e.g. storm of SIGCHLD) while preserving first-seen order.
+        for signal_number in dict.fromkeys(burst):
+            if self._closed:
                 return
-            for signal_number in data:
-                self._callback(SystevisorReceivedSignal(signal_number))
+            self._callback(ReceivedSignal(signal_number))
 
     def close(self) -> None:
         if self._closed:
@@ -120,6 +128,7 @@ class SystevisorSignalFdioHandler(FdioHandler):
                 raise RuntimeError('installed signal handler lost its previous wakeup fd')
             signal.set_wakeup_fd(previous_wakeup_fd)
             self._previous_handlers.clear()
+            self._previous_wakeup_fd = None
             self._installed = False
         os.close(self._read_fd)
         os.close(self._write_fd)

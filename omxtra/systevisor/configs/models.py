@@ -9,29 +9,29 @@ from omcore.lite.dataclasses import install_dataclass_kw_only_init
 ##
 
 
-class SystevisorUnitKind(enum.Enum):
+class UnitKind(enum.Enum):
     SERVICE = 'service'
     ONESHOT = 'oneshot'
 
 
-class SystevisorRestartMode(enum.Enum):
+class RestartMode(enum.Enum):
     NEVER = 'never'
     UNEXPECTED = 'unexpected'
     ALWAYS = 'always'
 
 
-class SystevisorSignalScope(enum.Enum):
+class SignalScope(enum.Enum):
     PROCESS = 'process'
     SESSION = 'session'
 
 
-class SystevisorStdinMode(enum.Enum):
+class StdinMode(enum.Enum):
     DEVNULL = 'devnull'
     INHERIT = 'inherit'
     FILE = 'file'
 
 
-class SystevisorOutputMode(enum.Enum):
+class OutputMode(enum.Enum):
     CAPTURE = 'capture'
     FILE = 'file'
     INHERIT = 'inherit'
@@ -39,26 +39,26 @@ class SystevisorOutputMode(enum.Enum):
     STDOUT = 'stdout'
 
 
-class SystevisorDependencyCondition(enum.Enum):
+class DependencyCondition(enum.Enum):
     STARTED = 'started'
     RUNNING = 'running'
     READY = 'ready'
     COMPLETED = 'completed'
 
 
-class SystevisorDependencyFollow(enum.Enum):
+class DependencyFollow(enum.Enum):
     STOP = 'stop'
     RESTART = 'restart'
     FAILURE = 'failure'
 
 
-class SystevisorHealthRole(enum.Enum):
+class HealthRole(enum.Enum):
     STARTUP = 'startup'
     READINESS = 'readiness'
     LIVENESS = 'liveness'
 
 
-class SystevisorHealthProbeKind(enum.Enum):
+class HealthProbeKind(enum.Enum):
     PROCESS = 'process'
     TCP = 'tcp'
     HTTP = 'http'
@@ -66,39 +66,39 @@ class SystevisorHealthProbeKind(enum.Enum):
     LOG_ACTIVITY = 'log_activity'
 
 
-class SystevisorHealthRecovery(enum.Enum):
+class HealthRecovery(enum.Enum):
     NONE = 'none'
     RESTART = 'restart'
     STOP = 'stop'
 
 
-class SystevisorScheduleActionKind(enum.Enum):
+class ScheduleActionKind(enum.Enum):
     START = 'start'
     STOP = 'stop'
     RESTART = 'restart'
     SHUTDOWN = 'shutdown'
 
 
-class SystevisorScheduleTargetKind(enum.Enum):
+class ScheduleTargetKind(enum.Enum):
     UNIT = 'unit'
     COLLECTION = 'collection'
     INSTANCE = 'instance'
 
 
-class SystevisorScheduleMissedPolicy(enum.Enum):
+class ScheduleMissedPolicy(enum.Enum):
     SKIP = 'skip'
     LATEST = 'latest'
     ALL = 'all'
 
 
-class SystevisorScheduleConcurrencyPolicy(enum.Enum):
+class ScheduleConcurrencyPolicy(enum.Enum):
     ALLOW = 'allow'
     SKIP = 'skip'
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorNamespaceConfig:
+class NamespaceConfig:
     mount: bool = False
     ipc: bool = False
     uts: bool = False
@@ -109,7 +109,7 @@ class SystevisorNamespaceConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorCgroupConfig:
+class CgroupConfig:
     enabled: bool = False
     cpu_weight: ta.Optional[int] = None
     cpu_quota_usec: ta.Optional[int] = None
@@ -122,16 +122,16 @@ class SystevisorCgroupConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorUnitResourcesConfig:
+class UnitResourcesConfig:
     observe: bool = True
-    cgroup: SystevisorCgroupConfig = dc.field(default_factory=SystevisorCgroupConfig)
-    namespaces: SystevisorNamespaceConfig = dc.field(default_factory=SystevisorNamespaceConfig)
+    cgroup: CgroupConfig = dc.field(default_factory=CgroupConfig)
+    namespaces: NamespaceConfig = dc.field(default_factory=NamespaceConfig)
     inherited_sockets: ta.Sequence[str] = ()
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorExecConfig:
+class ExecConfig:
     argv: ta.Sequence[str] = ()
     executable: ta.Optional[str] = None
     working_directory: ta.Optional[str] = None
@@ -142,7 +142,7 @@ class SystevisorExecConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorIdentityConfig:
+class IdentityConfig:
     user: ta.Optional[str] = None
     uid: ta.Optional[int] = None
     group: ta.Optional[str] = None
@@ -154,8 +154,8 @@ class SystevisorIdentityConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorRestartConfig:
-    mode: SystevisorRestartMode = SystevisorRestartMode.UNEXPECTED
+class RestartConfig:
+    mode: RestartMode = RestartMode.UNEXPECTED
     expected_exit_codes: ta.Sequence[int] = (0,)
     start_secs: float = 1.
     start_retries: int = 3
@@ -166,32 +166,32 @@ class SystevisorRestartConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorStopConfig:
+class StopConfig:
     signal: str = 'TERM'
     timeout_secs: float = 10.
     kill_signal: str = 'KILL'
-    scope: SystevisorSignalScope = SystevisorSignalScope.PROCESS
-    kill_scope: ta.Optional[SystevisorSignalScope] = None
+    scope: SignalScope = SignalScope.PROCESS
+    kill_scope: ta.Optional[SignalScope] = None
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorUnitSignalsConfig:
+class UnitSignalsConfig:
     forward: ta.Mapping[str, str] = dc.field(default_factory=dict)
-    scope: SystevisorSignalScope = SystevisorSignalScope.PROCESS
+    scope: SignalScope = SignalScope.PROCESS
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorInputConfig:
-    mode: SystevisorStdinMode = SystevisorStdinMode.DEVNULL
+class InputConfig:
+    mode: StdinMode = StdinMode.DEVNULL
     file: ta.Optional[str] = None
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorOutputConfig:
-    mode: SystevisorOutputMode = SystevisorOutputMode.CAPTURE
+class OutputConfig:
+    mode: OutputMode = OutputMode.CAPTURE
     file: ta.Optional[str] = None
     append: bool = True
     max_bytes: int = 50 * 1024 * 1024
@@ -204,24 +204,24 @@ class SystevisorOutputConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorStdioConfig:
-    stdin: SystevisorInputConfig = dc.field(default_factory=SystevisorInputConfig)
-    stdout: SystevisorOutputConfig = dc.field(default_factory=SystevisorOutputConfig)
-    stderr: SystevisorOutputConfig = dc.field(default_factory=SystevisorOutputConfig)
+class StdioConfig:
+    stdin: InputConfig = dc.field(default_factory=InputConfig)
+    stdout: OutputConfig = dc.field(default_factory=OutputConfig)
+    stderr: OutputConfig = dc.field(default_factory=OutputConfig)
     redirect_stderr: bool = False
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorRequirementConfig:
-    condition: SystevisorDependencyCondition
-    follow: ta.Sequence[SystevisorDependencyFollow] = ()
+class RequirementConfig:
+    condition: DependencyCondition
+    follow: ta.Sequence[DependencyFollow] = ()
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorDependenciesConfig:
-    requires: ta.Mapping[str, SystevisorRequirementConfig] = dc.field(default_factory=dict)
+class DependenciesConfig:
+    requires: ta.Mapping[str, RequirementConfig] = dc.field(default_factory=dict)
     wants: ta.Sequence[str] = ()
     after: ta.Sequence[str] = ()
     before: ta.Sequence[str] = ()
@@ -229,16 +229,16 @@ class SystevisorDependenciesConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorHealthProbeConfig:
+class HealthProbeConfig:
     name: str
-    role: SystevisorHealthRole
-    kind: SystevisorHealthProbeKind = SystevisorHealthProbeKind.PROCESS
+    role: HealthRole
+    kind: HealthProbeKind = HealthProbeKind.PROCESS
     initial_delay_secs: float = 0.
     interval_secs: float = 10.
     timeout_secs: float = 3.
     success_threshold: int = 1
     failure_threshold: int = 3
-    recovery: SystevisorHealthRecovery = SystevisorHealthRecovery.NONE
+    recovery: HealthRecovery = HealthRecovery.NONE
     argv: ta.Sequence[str] = ()
     url: ta.Optional[str] = None
     method: str = 'GET'
@@ -251,28 +251,28 @@ class SystevisorHealthProbeConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorUnitConfig:
-    exec: SystevisorExecConfig
-    kind: SystevisorUnitKind = SystevisorUnitKind.SERVICE
+class UnitConfig:
+    exec: ExecConfig
+    kind: UnitKind = UnitKind.SERVICE
     replicas: int = 1
     replica_start: int = 0
     autostart: bool = True
     # Orders units within a step and is never waited on - see the note on priority in the engine.
     priority: int = 999
-    identity: SystevisorIdentityConfig = dc.field(default_factory=SystevisorIdentityConfig)
-    restart: SystevisorRestartConfig = dc.field(default_factory=SystevisorRestartConfig)
-    stop: SystevisorStopConfig = dc.field(default_factory=SystevisorStopConfig)
-    signals: SystevisorUnitSignalsConfig = dc.field(default_factory=SystevisorUnitSignalsConfig)
-    stdio: SystevisorStdioConfig = dc.field(default_factory=SystevisorStdioConfig)
-    dependencies: SystevisorDependenciesConfig = dc.field(default_factory=SystevisorDependenciesConfig)
-    health: ta.Sequence[SystevisorHealthProbeConfig] = ()
-    resources: SystevisorUnitResourcesConfig = dc.field(default_factory=SystevisorUnitResourcesConfig)
+    identity: IdentityConfig = dc.field(default_factory=IdentityConfig)
+    restart: RestartConfig = dc.field(default_factory=RestartConfig)
+    stop: StopConfig = dc.field(default_factory=StopConfig)
+    signals: UnitSignalsConfig = dc.field(default_factory=UnitSignalsConfig)
+    stdio: StdioConfig = dc.field(default_factory=StdioConfig)
+    dependencies: DependenciesConfig = dc.field(default_factory=DependenciesConfig)
+    health: ta.Sequence[HealthProbeConfig] = ()
+    resources: UnitResourcesConfig = dc.field(default_factory=UnitResourcesConfig)
     tags: ta.Sequence[str] = ()
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorCollectionConfig:
+class CollectionConfig:
     units: ta.Sequence[str]
     autostart: bool = False
     stop_together: bool = True
@@ -281,27 +281,27 @@ class SystevisorCollectionConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorScheduleActionConfig:
-    kind: SystevisorScheduleActionKind
-    target_kind: ta.Optional[SystevisorScheduleTargetKind] = None
+class ScheduleActionConfig:
+    kind: ScheduleActionKind
+    target_kind: ta.Optional[ScheduleTargetKind] = None
     target: ta.Optional[str] = None
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorScheduleConfig:
+class ScheduleConfig:
     cron: str
-    action: SystevisorScheduleActionConfig
+    action: ScheduleActionConfig
     enabled: bool = True
     timezone: str = 'UTC'
-    missed: SystevisorScheduleMissedPolicy = SystevisorScheduleMissedPolicy.SKIP
+    missed: ScheduleMissedPolicy = ScheduleMissedPolicy.SKIP
     max_catch_up: int = 1
-    concurrency: SystevisorScheduleConcurrencyPolicy = SystevisorScheduleConcurrencyPolicy.SKIP
+    concurrency: ScheduleConcurrencyPolicy = ScheduleConcurrencyPolicy.SKIP
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorManagerLogConfig:
+class ManagerLogConfig:
     level: str = 'INFO'
     file: ta.Optional[str] = None
     max_bytes: int = 50 * 1024 * 1024
@@ -312,7 +312,7 @@ class SystevisorManagerLogConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorObservationConfig:
+class ObservationConfig:
     enabled: bool = True
     interval_secs: float = 5.
     retained_runs: int = 128
@@ -321,21 +321,22 @@ class SystevisorObservationConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorCgroupManagerConfig:
+class CgroupManagerConfig:
     root: ta.Optional[str] = None
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorSelfUpdateConfig:
+class SelfUpdateConfig:
     enabled: bool = True
     probe_timeout_secs: float = 10.
+    quiesce_timeout_secs: float = 10.
     response_grace_secs: float = .1
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorManagerConfig:
+class ManagerConfig:
     identifier: str = 'systevisor'
     foreground: bool = True
     user: ta.Optional[str] = None
@@ -353,15 +354,15 @@ class SystevisorManagerConfig:
     process_title: ta.Optional[str] = 'systevisor'
     subreaper: bool = True
     reap_unknown_children: bool = True
-    log: SystevisorManagerLogConfig = dc.field(default_factory=SystevisorManagerLogConfig)
-    observation: SystevisorObservationConfig = dc.field(default_factory=SystevisorObservationConfig)
-    cgroups: SystevisorCgroupManagerConfig = dc.field(default_factory=SystevisorCgroupManagerConfig)
-    self_update: SystevisorSelfUpdateConfig = dc.field(default_factory=SystevisorSelfUpdateConfig)
+    log: ManagerLogConfig = dc.field(default_factory=ManagerLogConfig)
+    observation: ObservationConfig = dc.field(default_factory=ObservationConfig)
+    cgroups: CgroupManagerConfig = dc.field(default_factory=CgroupManagerConfig)
+    self_update: SelfUpdateConfig = dc.field(default_factory=SelfUpdateConfig)
 
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorApiConfig:
+class ApiConfig:
     unix_socket: ta.Optional[str] = None
     unix_socket_mode: int = 0o600
     tcp_host: ta.Optional[str] = None
@@ -373,11 +374,11 @@ class SystevisorApiConfig:
 
 @install_dataclass_kw_only_init()
 @dc.dataclass(frozen=True)
-class SystevisorConfig:
+class Config:
     schema_version: int = 1
-    manager: SystevisorManagerConfig = dc.field(default_factory=SystevisorManagerConfig)
-    api: SystevisorApiConfig = dc.field(default_factory=SystevisorApiConfig)
-    units: ta.Mapping[str, SystevisorUnitConfig] = dc.field(default_factory=dict)
-    collections: ta.Mapping[str, SystevisorCollectionConfig] = dc.field(default_factory=dict)
-    schedules: ta.Mapping[str, SystevisorScheduleConfig] = dc.field(default_factory=dict)
+    manager: ManagerConfig = dc.field(default_factory=ManagerConfig)
+    api: ApiConfig = dc.field(default_factory=ApiConfig)
+    units: ta.Mapping[str, UnitConfig] = dc.field(default_factory=dict)
+    collections: ta.Mapping[str, CollectionConfig] = dc.field(default_factory=dict)
+    schedules: ta.Mapping[str, ScheduleConfig] = dc.field(default_factory=dict)
     variables: ta.Mapping[str, ta.Any] = dc.field(default_factory=dict)

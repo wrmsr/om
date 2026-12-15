@@ -2,98 +2,98 @@
 import dataclasses as dc
 import typing as ta
 
-from ..configs.snapshots import SystevisorConfigSnapshot
-from .identities import SystevisorCollectionName
-from .identities import SystevisorHealthCheckId
-from .identities import SystevisorInstanceId
-from .identities import SystevisorRunId
-from .identities import SystevisorUnitName
+from ..configs.snapshots import ConfigSnapshot
+from ..utils.identities import CollectionName
+from ..utils.identities import HealthCheckId
+from ..utils.identities import InstanceId
+from ..utils.identities import RunId
+from ..utils.identities import UnitName
 
 
 ##
 
 
-class SystevisorEngineInput:
+class EngineInput:
     pass
 
 
-class SystevisorEngineCommand(SystevisorEngineInput):
+class EngineCommand(EngineInput):
     pass
 
 
-class SystevisorEngineFact(SystevisorEngineInput):
+class EngineFact(EngineInput):
     pass
 
 
 @dc.dataclass(frozen=True)
-class SystevisorApplySnapshotCommand(SystevisorEngineCommand):
-    snapshot: SystevisorConfigSnapshot
+class ApplySnapshotCommand(EngineCommand):
+    snapshot: ConfigSnapshot
     request_id: ta.Optional[str] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorSetUnitDesiredCommand(SystevisorEngineCommand):
-    unit_name: SystevisorUnitName
+class SetUnitDesiredCommand(EngineCommand):
+    unit_name: UnitName
     active: bool
     request_id: ta.Optional[str] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorSetCollectionDesiredCommand(SystevisorEngineCommand):
-    collection_name: SystevisorCollectionName
+class SetCollectionDesiredCommand(EngineCommand):
+    collection_name: CollectionName
     active: bool
     request_id: ta.Optional[str] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorSetInstanceDesiredCommand(SystevisorEngineCommand):
-    instance_id: SystevisorInstanceId
+class SetInstanceDesiredCommand(EngineCommand):
+    instance_id: InstanceId
     active: bool
     request_id: ta.Optional[str] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorRestartInstanceCommand(SystevisorEngineCommand):
-    instance_id: SystevisorInstanceId
+class RestartInstanceCommand(EngineCommand):
+    instance_id: InstanceId
     request_id: ta.Optional[str] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorShutdownCommand(SystevisorEngineCommand):
+class ShutdownCommand(EngineCommand):
     request_id: ta.Optional[str] = None
 
 
 @dc.dataclass(frozen=True)
-class SystevisorForwardSignalCommand(SystevisorEngineCommand):
+class ForwardSignalCommand(EngineCommand):
     signal: str
 
 
 @dc.dataclass(frozen=True)
-class SystevisorSpawnSucceededFact(SystevisorEngineFact):
-    run_id: SystevisorRunId
+class SpawnSucceededFact(EngineFact):
+    run_id: RunId
 
 
 @dc.dataclass(frozen=True)
-class SystevisorSpawnFailedFact(SystevisorEngineFact):
-    run_id: SystevisorRunId
+class SpawnFailedFact(EngineFact):
+    run_id: RunId
     message: str
 
 
 @dc.dataclass(frozen=True)
-class SystevisorProcessExitedFact(SystevisorEngineFact):
-    run_id: SystevisorRunId
+class ProcessExitedFact(EngineFact):
+    run_id: RunId
     return_code: int
 
 
 @dc.dataclass(frozen=True)
-class SystevisorDeadlineReachedFact(SystevisorEngineFact):
+class DeadlineReachedFact(EngineFact):
     deadline_id: int
 
 
 @dc.dataclass(frozen=True)
-class SystevisorHealthProbeResultFact(SystevisorEngineFact):
-    check_id: SystevisorHealthCheckId
-    run_id: SystevisorRunId
+class HealthProbeResultFact(EngineFact):
+    check_id: HealthCheckId
+    run_id: RunId
     success: bool
     message: ta.Optional[str] = None
     data: ta.Mapping[str, ta.Any] = dc.field(default_factory=dict)

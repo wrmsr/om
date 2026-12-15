@@ -1,15 +1,18 @@
+# @om-lite
 # ruff: noqa: UP006 UP007 UP045
 import dataclasses as dc
-import json
+import math
 import typing as ta
 import xml.sax.saxutils
+
+from ..utils.identities import has_nul
 
 
 ##
 
 
 @dc.dataclass(frozen=True)
-class SystevisorServiceTemplateConfig:
+class ServiceTemplateConfig:
     executable: str
     config_paths: ta.Sequence[str]
     identifier: str = 'systevisor'
@@ -28,17 +31,64 @@ class SystevisorServiceTemplateConfig:
         return tuple(argv)
 
 
-def _systevisor_services_systemd_quote(value: str) -> str:
-    return json.dumps(value.replace('%', '%%'), ensure_ascii=True)
-
-
-def systevisor_render_systemd_service(config: SystevisorServiceTemplateConfig) -> str:
+def _services_validate_config(config: ServiceTemplateConfig) -> None:
     if not config.executable or not config.config_paths:
         raise ValueError('service template requires an executable and at least one config path')
-    exec_start = ' '.join(_systevisor_services_systemd_quote(argument) for argument in config.argv())
+    if not config.identifier or has_nul(config.identifier) or any(ch in config.identifier for ch in ('\n', '\r')):
+        raise ValueError(f'invalid service identifier: {config.identifier!r}')
+    if config.stop_timeout_secs is not None:
+        if not math.isfinite(config.stop_timeout_secs) or config.stop_timeout_secs < 0:
+            raise ValueError(f'invalid stop timeout: {config.stop_timeout_secs!r}')
+    for arg in config.argv():
+        if has_nul(arg):
+            raise ValueError('service template arguments may not contain NUL')
+
+
+def _services_systemd_quote(value: str) -> str:
+    """
+    Quote a single ExecStart argument according to systemd.syntax(7).
+
+    Escapes backslashes, double quotes, control characters, systemd specifiers ('%' -> '%%'), and environment
+    variable expansions ('$' -> '$$') without emitting UTF-16 surrogates for non-BMP Unicode.
+    """
+
+    out: ta.List[str] = ['"']
+    for ch in value:
+        code = ord(ch)
+        if ch == '\\':
+            out.append('\\\\')
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == '%':
+            out.append('%%')
+        elif ch == '$':
+            out.append('$$')
+        elif ch == '\n':
+            out.append('\\n')
+        elif ch == '\r':
+            out.append('\\r')
+        elif ch == '\t':
+            out.append('\\t')
+        elif code < 0x20 or code == 0x7f:
+            out.append(f'\\x{code:02x}')
+        else:
+            out.append(ch)
+    out.append('"')
+    return ''.join(out)
+
+
+def _services_format_seconds(value: float) -> str:
+    formatted = f'{value:.6f}'.rstrip('0').rstrip('.')
+    return formatted or '0'
+
+
+def render_systemd_service(config: ServiceTemplateConfig) -> str:
+    _services_validate_config(config)
+    exec_start = ' '.join(_services_systemd_quote(argument) for argument in config.argv())
+    safe_description = config.identifier.replace('%', '%%')
     return '\n'.join((
         '[Unit]',
-        f'Description={config.identifier} process manager',
+        f'Description={safe_description} process manager',
         'After=network.target',
         '',
         '[Service]',
@@ -46,10 +96,12 @@ def systevisor_render_systemd_service(config: SystevisorServiceTemplateConfig) -
         'NotifyAccess=main',
         f'ExecStart={exec_start}',
         'Restart=on-failure',
-        # A stop signals the manager alone, which stops its children in order and by their own policies. Whatever is
-        # left if it dies or overruns the stop timeout is killed by systemd rather than left running under nothing.
         'KillMode=mixed',
-        *([f'TimeoutStopSec={config.stop_timeout_secs:g}'] if config.stop_timeout_secs is not None else []),
+        *(
+            [f'TimeoutStopSec={_services_format_seconds(config.stop_timeout_secs)}']
+            if config.stop_timeout_secs is not None else
+            []
+        ),
         '',
         '[Install]',
         'WantedBy=multi-user.target',
@@ -57,14 +109,19 @@ def systevisor_render_systemd_service(config: SystevisorServiceTemplateConfig) -
     ))
 
 
-def _systevisor_services_launchd_string(value: str) -> str:
+def _services_launchd_string(value: str) -> str:
     return f'    <string>{xml.sax.saxutils.escape(value)}</string>'
 
 
-def systevisor_render_launchd_plist(config: SystevisorServiceTemplateConfig) -> str:
-    if not config.executable or not config.config_paths:
-        raise ValueError('service template requires an executable and at least one config path')
-    arguments = '\n'.join(_systevisor_services_launchd_string(argument) for argument in config.argv())
+def render_launchd_plist(config: ServiceTemplateConfig) -> str:
+    _services_validate_config(config)
+    arguments = '\n'.join(_services_launchd_string(argument) for argument in config.argv())
+    exit_timeout_lines: ta.List[str] = []
+    if config.stop_timeout_secs is not None:
+        exit_timeout_lines = [
+            '  <key>ExitTimeOut</key>',
+            f'  <integer>{math.ceil(config.stop_timeout_secs)}</integer>',
+        ]
     return '\n'.join((
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"',
@@ -72,7 +129,7 @@ def systevisor_render_launchd_plist(config: SystevisorServiceTemplateConfig) -> 
         '<plist version="1.0">',
         '<dict>',
         '  <key>Label</key>',
-        _systevisor_services_launchd_string(config.identifier),
+        _services_launchd_string(config.identifier),
         '  <key>ProgramArguments</key>',
         '  <array>',
         arguments,
@@ -84,6 +141,7 @@ def systevisor_render_launchd_plist(config: SystevisorServiceTemplateConfig) -> 
         '    <key>SuccessfulExit</key>',
         '    <false/>',
         '  </dict>',
+        *exit_timeout_lines,
         '  <key>ProcessType</key>',
         '  <string>Background</string>',
         '</dict>',

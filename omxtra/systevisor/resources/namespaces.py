@@ -8,44 +8,66 @@ import typing as ta
 
 from omcore.lite.abstract import Abstract
 
-from ..configs.models import SystevisorNamespaceConfig
-from ..runtime.processes import SystevisorChildContext
-from ..runtime.processes import SystevisorChildModifier
+from ..configs.models import NamespaceConfig
+from ..runtime.processes import ChildContext
+from ..runtime.processes import ChildModifier
 
 
 ##
 
 
-_SYSTEVISOR_NAMESPACE_CLONE_NEWNS = 0x00020000
-_SYSTEVISOR_NAMESPACE_CLONE_NEWCGROUP = 0x02000000
-_SYSTEVISOR_NAMESPACE_CLONE_NEWUTS = 0x04000000
-_SYSTEVISOR_NAMESPACE_CLONE_NEWIPC = 0x08000000
-_SYSTEVISOR_NAMESPACE_CLONE_NEWNET = 0x40000000
+_NAMESPACE_CLONE_NEWNS = 0x00020000
+_NAMESPACE_CLONE_NEWCGROUP = 0x02000000
+_NAMESPACE_CLONE_NEWUTS = 0x04000000
+_NAMESPACE_CLONE_NEWIPC = 0x08000000
+_NAMESPACE_CLONE_NEWNET = 0x40000000
 
-_SYSTEVISOR_NAMESPACE_MS_REC = 16384
-_SYSTEVISOR_NAMESPACE_MS_PRIVATE = 1 << 18
+_NAMESPACE_MS_REC = 16384
+_NAMESPACE_MS_PRIVATE = 1 << 18
 
 
-class SystevisorNamespaceError(Exception):
+class NamespaceError(Exception):
     pass
 
 
-class SystevisorNamespaceBackend(Abstract):
+class NamespaceBackend(Abstract):
+    def check_supported(self) -> None:
+        pass
+
     @abc.abstractmethod
     def apply(self, flags: int, *, private_mounts: bool, hostname: ta.Optional[str]) -> None:
         raise NotImplementedError
 
 
-class SystevisorLinuxNamespaceBackend(SystevisorNamespaceBackend):
-    def apply(self, flags: int, *, private_mounts: bool, hostname: ta.Optional[str]) -> None:
+class LinuxNamespaceBackend(NamespaceBackend):
+    def __init__(self) -> None:
+        super().__init__()
+
+        # Load libc pre-fork so the child never invokes dlopen/ctypes setup inside a memory-capped cgroup.
+        self._libc: ta.Optional[ctypes.CDLL] = (
+            ctypes.CDLL(None, use_errno=True) if sys.platform == 'linux' else None
+        )
+
+    def check_supported(self) -> None:
         if sys.platform != 'linux':
-            raise SystevisorNamespaceError('namespace isolation is supported only on Linux')
-        libc = ctypes.CDLL(None, use_errno=True)  # type: ignore[unreachable,unused-ignore]
+            raise NamespaceError('namespace isolation is supported only on Linux')
+
+    def apply(self, flags: int, *, private_mounts: bool, hostname: ta.Optional[str]) -> None:
+        self.check_supported()
+        if not flags:
+            raise NamespaceError('namespace apply requires at least one clone flag')
+        if private_mounts and not (flags & _NAMESPACE_CLONE_NEWNS):
+            raise NamespaceError('private mounts require CLONE_NEWNS')
+        if hostname is not None and not (flags & _NAMESPACE_CLONE_NEWUTS):
+            raise NamespaceError('hostname requires CLONE_NEWUTS')
+
+        libc = self._libc or ctypes.CDLL(None, use_errno=True)
         libc_unshare = getattr(libc, 'unshare', None)
         if libc_unshare is None:
-            raise SystevisorNamespaceError('libc does not expose unshare')
+            raise NamespaceError('libc does not expose unshare')
         libc_unshare.argtypes = [ctypes.c_int]
         libc_unshare.restype = ctypes.c_int
+        ctypes.set_errno(0)
         if libc_unshare(flags) != 0:
             error_number = ctypes.get_errno()
             raise OSError(error_number, os.strerror(error_number), 'unshare')
@@ -53,7 +75,7 @@ class SystevisorLinuxNamespaceBackend(SystevisorNamespaceBackend):
         if private_mounts:
             libc_mount = getattr(libc, 'mount', None)
             if libc_mount is None:
-                raise SystevisorNamespaceError('libc does not expose mount')
+                raise NamespaceError('libc does not expose mount')
             libc_mount.argtypes = [
                 ctypes.c_char_p,
                 ctypes.c_char_p,
@@ -62,11 +84,12 @@ class SystevisorLinuxNamespaceBackend(SystevisorNamespaceBackend):
                 ctypes.c_void_p,
             ]
             libc_mount.restype = ctypes.c_int
+            ctypes.set_errno(0)
             if libc_mount(
                     None,
                     b'/',
                     None,
-                    _SYSTEVISOR_NAMESPACE_MS_REC | _SYSTEVISOR_NAMESPACE_MS_PRIVATE,
+                    _NAMESPACE_MS_REC | _NAMESPACE_MS_PRIVATE,
                     None,
             ) != 0:
                 error_number = ctypes.get_errno()
@@ -75,38 +98,45 @@ class SystevisorLinuxNamespaceBackend(SystevisorNamespaceBackend):
         if hostname is not None:
             libc_sethostname = getattr(libc, 'sethostname', None)
             if libc_sethostname is None:
-                raise SystevisorNamespaceError('libc does not expose sethostname')
+                raise NamespaceError('libc does not expose sethostname')
             encoded = hostname.encode('utf-8')
             libc_sethostname.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
             libc_sethostname.restype = ctypes.c_int
+            ctypes.set_errno(0)
             if libc_sethostname(encoded, len(encoded)) != 0:
                 error_number = ctypes.get_errno()
                 raise OSError(error_number, os.strerror(error_number), 'sethostname')
 
 
-def systevisor_namespace_flags(config: SystevisorNamespaceConfig) -> int:
+def namespace_flags(config: NamespaceConfig) -> int:
     flags = 0
     if config.mount:
-        flags |= _SYSTEVISOR_NAMESPACE_CLONE_NEWNS
+        flags |= _NAMESPACE_CLONE_NEWNS
     if config.cgroup:
-        flags |= _SYSTEVISOR_NAMESPACE_CLONE_NEWCGROUP
+        flags |= _NAMESPACE_CLONE_NEWCGROUP
     if config.uts:
-        flags |= _SYSTEVISOR_NAMESPACE_CLONE_NEWUTS
+        flags |= _NAMESPACE_CLONE_NEWUTS
     if config.ipc:
-        flags |= _SYSTEVISOR_NAMESPACE_CLONE_NEWIPC
+        flags |= _NAMESPACE_CLONE_NEWIPC
     if config.network:
-        flags |= _SYSTEVISOR_NAMESPACE_CLONE_NEWNET
+        flags |= _NAMESPACE_CLONE_NEWNET
     return flags
 
 
-class SystevisorNamespaceChildModifier(SystevisorChildModifier):
-    def __init__(self, backend: SystevisorNamespaceBackend) -> None:
+class NamespaceChildModifier(ChildModifier):
+    def __init__(self, backend: NamespaceBackend) -> None:
+        super().__init__()
+
         self._backend = backend
 
-    def before_identity(self, context: SystevisorChildContext) -> None:
+    @property
+    def modifier_order(self) -> int:
+        return 30
+
+    def before_identity(self, context: ChildContext) -> None:
         if context.run_id <= 0:
             return
         config = context.spec.unit.resources.namespaces
-        flags = systevisor_namespace_flags(config)
+        flags = namespace_flags(config)
         if flags:
             self._backend.apply(flags, private_mounts=config.mount, hostname=config.hostname)

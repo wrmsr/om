@@ -1,72 +1,83 @@
+# @om-lite
 # ruff: noqa: UP006 UP007 UP045
 import dataclasses as dc
 import hashlib
 import json
 import typing as ta
 
-from ..core.identities import SystevisorInstanceId
-from ..core.identities import SystevisorUnitName
-from ..core.identities import systevisor_make_instance_id
-from .marshal import systevisor_marshal_config_obj
-from .models import SystevisorConfig
-from .models import SystevisorUnitConfig
-from .sources import SystevisorConfigProvenance
+from ..utils.identities import InstanceId
+from ..utils.identities import UnitName
+from ..utils.identities import make_instance_id
+from .marshal import marshal_config_obj
+from .models import Config
+from .models import UnitConfig
+from .sources import ConfigProvenance
 
 
 ##
 
 
-_SYSTEVISOR_CONFIG_SNAPSHOT_SCHEMA_VERSION = 1
+_CONFIG_SNAPSHOT_SCHEMA_VERSION = 1
 
 
 @dc.dataclass(frozen=True)
-class SystevisorDesiredInstanceSpec:
-    instance_id: SystevisorInstanceId
-    unit_name: SystevisorUnitName
+class DesiredInstanceSpec:
+    instance_id: InstanceId
+    unit_name: UnitName
     slot: int
     spec_digest: str
-    unit: SystevisorUnitConfig
+    unit: UnitConfig
 
 
 @dc.dataclass(frozen=True)
-class SystevisorConfigSnapshot:
+class ConfigSnapshot:
     snapshot_schema_version: int
     digest: str
-    config: SystevisorConfig
-    instances: ta.Mapping[SystevisorInstanceId, SystevisorDesiredInstanceSpec]
+    config: Config
+    instances: ta.Mapping[InstanceId, DesiredInstanceSpec]
     source_paths: ta.Sequence[str]
-    provenance: ta.Sequence[SystevisorConfigProvenance]
+    provenance: ta.Sequence[ConfigProvenance]
+    raw_config: ta.Mapping[str, ta.Any] = dc.field(default_factory=dict)
 
 
-def systevisor_digest_config_object(value: ta.Any, value_type: ta.Any = None) -> str:
-    marshaled = systevisor_marshal_config_obj(value, value_type)
-    encoded = json.dumps(marshaled, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+def digest_config_object(value: ta.Any, value_type: ta.Any = None) -> str:
+    marshaled = marshal_config_obj(value, value_type)
+    encoded = json.dumps(
+        marshaled,
+        sort_keys=True,
+        separators=(',', ':'),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode('utf-8')
     return hashlib.sha256(encoded).hexdigest()
 
 
-def systevisor_build_config_snapshot(
-        config: SystevisorConfig,
+def build_config_snapshot(
+        config: Config,
         source_paths: ta.Sequence[str],
-        provenance: ta.Sequence[SystevisorConfigProvenance],
-) -> SystevisorConfigSnapshot:
-    instances: ta.Dict[SystevisorInstanceId, SystevisorDesiredInstanceSpec] = {}
+        provenance: ta.Sequence[ConfigProvenance],
+        *,
+        raw_config: ta.Optional[ta.Mapping[str, ta.Any]] = None,
+) -> ConfigSnapshot:
+    instances: ta.Dict[InstanceId, DesiredInstanceSpec] = {}
     for unit_name, unit in sorted(config.units.items()):
-        spec_digest = systevisor_digest_config_object(unit, SystevisorUnitConfig)
+        spec_digest = digest_config_object(unit, UnitConfig)
         for slot in range(unit.replica_start, unit.replica_start + unit.replicas):
-            instance_id = systevisor_make_instance_id(unit_name, slot)
-            instances[instance_id] = SystevisorDesiredInstanceSpec(
+            instance_id = make_instance_id(unit_name, slot)
+            instances[instance_id] = DesiredInstanceSpec(
                 instance_id=instance_id,
-                unit_name=SystevisorUnitName(unit_name),
+                unit_name=UnitName(unit_name),
                 slot=slot,
                 spec_digest=spec_digest,
                 unit=unit,
             )
 
-    return SystevisorConfigSnapshot(
-        snapshot_schema_version=_SYSTEVISOR_CONFIG_SNAPSHOT_SCHEMA_VERSION,
-        digest=systevisor_digest_config_object(config, SystevisorConfig),
+    return ConfigSnapshot(
+        snapshot_schema_version=_CONFIG_SNAPSHOT_SCHEMA_VERSION,
+        digest=digest_config_object(config, Config),
         config=config,
         instances=instances,
         source_paths=tuple(source_paths),
         provenance=tuple(provenance),
+        raw_config=dict(raw_config) if raw_config is not None else marshal_config_obj(config, Config),
     )

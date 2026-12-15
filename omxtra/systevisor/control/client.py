@@ -19,14 +19,14 @@ from omcore.io.pipelines.core import IoPipelineMessages
 from omcore.io.pipelines.drivers.sync.sockets import SocketSyncIoPipelineDriver
 from omcore.io.streambufs.utils import ByteStreamBuffers
 
-from .jsoncodec import SystevisorJsonCodec
+from .jsoncodec import JsonCodec
 
 
 ##
 
 
 @dc.dataclass(frozen=True)
-class SystevisorApiEndpoint:
+class ApiEndpoint:
     unix_socket: ta.Optional[str] = None
     host: ta.Optional[str] = None
     port: ta.Optional[int] = None
@@ -38,7 +38,7 @@ class SystevisorApiEndpoint:
             raise ValueError('endpoint must specify exactly one complete Unix or TCP address')
 
     @classmethod
-    def parse(cls, value: str) -> 'SystevisorApiEndpoint':
+    def parse(cls, value: str) -> 'ApiEndpoint':
         if value.startswith('unix:'):
             return cls(unix_socket=value[len('unix:'):])
         if value.startswith('/'):
@@ -50,13 +50,13 @@ class SystevisorApiEndpoint:
 
 
 @dc.dataclass(frozen=True)
-class SystevisorApiClientResponse:
+class ApiClientResponse:
     status: int
     headers: ta.Mapping[str, str]
     body: bytes
 
 
-class SystevisorApiClientIoPipelineHandler(IoPipelineHandler):
+class ApiClientIoPipelineHandler(IoPipelineHandler):
     def __init__(
             self,
             request: FullIoPipelineHttpRequest,
@@ -110,17 +110,19 @@ class SystevisorApiClientIoPipelineHandler(IoPipelineHandler):
         ctx.feed_in(msg)
 
 
-class SystevisorApiClient:
+class ApiClient:
     def __init__(
             self,
-            endpoint: SystevisorApiEndpoint,
-            json_codec: ta.Optional[SystevisorJsonCodec] = None,
+            endpoint: ApiEndpoint,
+            json_codec: ta.Optional[JsonCodec] = None,
             timeout_secs: float = 10.,
     ) -> None:
+        super().__init__()
+
         if timeout_secs <= 0:
             raise ValueError(timeout_secs)
         self._endpoint = endpoint
-        self._json_codec = json_codec if json_codec is not None else SystevisorJsonCodec()
+        self._json_codec = json_codec if json_codec is not None else JsonCodec()
         self._timeout_secs = timeout_secs
 
     def _connect(self, *, streaming: bool) -> socket.socket:
@@ -148,10 +150,12 @@ class SystevisorApiClient:
             body: ta.Optional[ta.Any],
     ) -> FullIoPipelineHttpRequest:
         encoded_body = b'' if body is None else self._json_codec.dumps(body)
-        host = (
-            'localhost' if self._endpoint.unix_socket is not None else
-            f'{self._endpoint.host}:{self._endpoint.port}'
-        )
+        if self._endpoint.unix_socket is not None:
+            host = 'localhost'
+        else:
+            raw_host = ta.cast(str, self._endpoint.host)
+            bracketed = f'[{raw_host}]' if ':' in raw_host and not raw_host.startswith('[') else raw_host
+            host = f'{bracketed}:{self._endpoint.port}'
         return FullIoPipelineHttpRequest.simple(
             host,
             target,
@@ -162,7 +166,7 @@ class SystevisorApiClient:
         )
 
     @staticmethod
-    def _pipeline_spec(handler: SystevisorApiClientIoPipelineHandler) -> IoPipeline.Spec:
+    def _pipeline_spec(handler: ApiClientIoPipelineHandler) -> IoPipeline.Spec:
         return IoPipeline.Spec([
             IoPipelineHttpRequestEncoder(),
             IoPipelineHttpClientResponseDecoder(),
@@ -175,9 +179,9 @@ class SystevisorApiClient:
             method: str,
             target: str,
             body: ta.Optional[ta.Any] = None,
-    ) -> SystevisorApiClientResponse:
+    ) -> ApiClientResponse:
         request = self._make_request(method, target, body)
-        handler = SystevisorApiClientIoPipelineHandler(request)
+        handler = ApiClientIoPipelineHandler(request)
         with self._connect(streaming=False) as sock:
             driver = SocketSyncIoPipelineDriver(self._pipeline_spec(handler), sock)
             try:
@@ -188,7 +192,7 @@ class SystevisorApiClient:
             raise ConnectionError(handler.error)
         if handler.status is None or not handler.complete:
             raise ConnectionError('HTTP response was incomplete')
-        return SystevisorApiClientResponse(
+        return ApiClientResponse(
             status=handler.status,
             headers=handler.headers,
             body=b''.join(handler.body_parts),
@@ -209,7 +213,7 @@ class SystevisorApiClient:
             callback: ta.Callable[[bytes], None],
     ) -> int:
         request = self._make_request('GET', target, None)
-        handler = SystevisorApiClientIoPipelineHandler(request, callback)
+        handler = ApiClientIoPipelineHandler(request, callback)
         with self._connect(streaming=True) as sock:
             driver = SocketSyncIoPipelineDriver(self._pipeline_spec(handler), sock)
             try:

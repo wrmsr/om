@@ -1,25 +1,28 @@
+# @om-lite
 # ruff: noqa: UP006 UP007 UP045
 import typing as ta
 
 from omcore.io.fdio.handlers import FdioHandler
 
-from ..core.effects import SystevisorScheduleDeadlineEffect
-from ..core.inputs import SystevisorDeadlineReachedFact
-from .clocks import SystevisorClock
+from ..core.effects import ScheduleDeadlineEffect
+from ..core.inputs import DeadlineReachedFact
+from ..utils.clocks import Clock
 
 
 ##
 
 
-class SystevisorDeadlineFdioHandler(FdioHandler):
+class DeadlineFdioHandler(FdioHandler):
     def __init__(
             self,
-            clock: SystevisorClock,
-            callback: ta.Callable[[SystevisorDeadlineReachedFact], None],
+            clock: Clock,
+            callback: ta.Callable[[DeadlineReachedFact], None],
     ) -> None:
+        super().__init__()
+
         self._clock = clock
         self._callback = callback
-        self._deadlines: ta.Dict[int, SystevisorScheduleDeadlineEffect] = {}
+        self._deadlines: ta.Dict[int, ScheduleDeadlineEffect] = {}
         self._closed = False
 
     def fd(self) -> int:
@@ -33,7 +36,7 @@ class SystevisorDeadlineFdioHandler(FdioHandler):
         self._closed = True
         self._deadlines.clear()
 
-    def schedule(self, effect: SystevisorScheduleDeadlineEffect) -> None:
+    def schedule(self, effect: ScheduleDeadlineEffect) -> None:
         if self._closed:
             raise RuntimeError('deadline handler is closed')
         self._deadlines[effect.deadline_id] = effect
@@ -51,11 +54,13 @@ class SystevisorDeadlineFdioHandler(FdioHandler):
         )
         for effect in due:
             self._deadlines.pop(effect.deadline_id, None)
-            self._callback(SystevisorDeadlineReachedFact(effect.deadline_id))
+            self._callback(DeadlineReachedFact(effect.deadline_id))
 
 
-class SystevisorProcessExecFdioHandler(FdioHandler):
+class ProcessExecFdioHandler(FdioHandler):
     def __init__(self, fd: int, callback: ta.Callable[[], bool]) -> None:
+        super().__init__()
+
         self._fd = fd
         self._callback = callback
         self._closed = False
@@ -78,8 +83,10 @@ class SystevisorProcessExecFdioHandler(FdioHandler):
             self._closed = True
 
 
-class SystevisorProcessPidfdFdioHandler(FdioHandler):
+class ProcessPidfdFdioHandler(FdioHandler):
     def __init__(self, fd: int, callback: ta.Callable[[], None]) -> None:
+        super().__init__()
+
         self._fd = fd
         self._callback = callback
         self._closed = False
@@ -102,14 +109,16 @@ class SystevisorProcessPidfdFdioHandler(FdioHandler):
         self._callback()
 
 
-class SystevisorProcessWaitFdioHandler(FdioHandler):
+class ProcessWaitFdioHandler(FdioHandler):
     def __init__(
             self,
-            clock: SystevisorClock,
+            clock: Clock,
             callback: ta.Callable[[], None],
             active: ta.Callable[[], bool],
             interval_secs: float = .25,
     ) -> None:
+        super().__init__()
+
         if interval_secs <= 0:
             raise ValueError(interval_secs)
         self._clock = clock

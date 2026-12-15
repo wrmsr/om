@@ -3,23 +3,23 @@ import json
 import os
 import unittest
 
-from .docker_harness import SystevisorDockerHarness
-from .docker_harness import SystevisorDockerHarnessSpec
+from .docker_harness import DockerHarness
+from .docker_harness import DockerHarnessSpec
 
 
 @unittest.skipUnless(
     os.environ.get('SYSTEVISOR_DOCKER_TESTS') == '1',
     'set SYSTEVISOR_DOCKER_TESTS=1 to run isolated Docker scenarios',
 )
-class TestSystevisorDocker(unittest.TestCase):
+class TestDocker(unittest.TestCase):
     def test_amalgamated_python38_artifact_runs_as_pid_one(self) -> None:
-        if not SystevisorDockerHarness.available():
+        if not DockerHarness.available():
             self.skipTest('Docker daemon is unavailable')
         child_source = '''
 import json
 import os
 
-with open('/systevisor/checkpoints.ndjson', 'w') as checkpoint_file:
+with open('/systevisor/checkpoints.ndjson', 'a') as checkpoint_file:
     checkpoint_file.write(json.dumps({'name': 'child', 'parent_pid': os.getppid()}) + '\\n')
 '''.lstrip()
         config = {
@@ -39,7 +39,7 @@ with open('/systevisor/checkpoints.ndjson', 'w') as checkpoint_file:
                 'stack': {'units': ['child']},
             },
         }
-        spec = SystevisorDockerHarnessSpec(
+        spec = DockerHarnessSpec(
             command=(
                 'python3',
                 '/systevisor/systevisor.py',
@@ -55,7 +55,7 @@ with open('/systevisor/checkpoints.ndjson', 'w') as checkpoint_file:
             image=os.environ.get('SYSTEVISOR_DOCKER_IMAGE', 'python:3.8-slim'),
         )
 
-        with SystevisorDockerHarness(spec) as harness:
+        with DockerHarness(spec) as harness:
             checkpoint = harness.wait_checkpoint('child')
             exit_code = harness.wait()
 
@@ -63,7 +63,7 @@ with open('/systevisor/checkpoints.ndjson', 'w') as checkpoint_file:
         self.assertEqual(exit_code, 0)
 
     def test_self_update_preserves_pid_child_and_log_pipe(self) -> None:
-        if not SystevisorDockerHarness.available():
+        if not DockerHarness.available():
             self.skipTest('Docker daemon is unavailable')
         child_source = r'''
 import base64
@@ -129,7 +129,7 @@ wait_json(
 )
 with open('/systevisor/systevisor.py') as source_file:
     candidate_source = source_file.read()
-needle = 'context.resume(handoff, completion_error=completion_error)'
+needle = 'context.resume(envelope, rollback=rollback, completion_error=completion_error)'
 if candidate_source.count(needle) != 1:
     raise RuntimeError('could not locate resume injection point')
 candidate_source = candidate_source.replace(needle, "raise RuntimeError('injected resume failure')")
@@ -148,7 +148,7 @@ if 'injected resume failure' not in rollback_operation['message']:
 _, log = request('GET', '/v1/logs/1/stdout?offset=0&limit=65536')
 if b'before-update\n' not in base64.b64decode(log['data_base64']):
     raise RuntimeError(f'log back-buffer did not survive: {log!r}')
-with open('/systevisor/checkpoints.ndjson', 'w') as checkpoint_file:
+with open('/systevisor/checkpoints.ndjson', 'a') as checkpoint_file:
     checkpoint_file.write(json.dumps({
         'name': 'updated',
         'manager_pid_before': manager_pid,
@@ -173,7 +173,7 @@ while True:
                 },
             },
         }
-        spec = SystevisorDockerHarnessSpec(
+        spec = DockerHarnessSpec(
             command=(
                 'python3',
                 '/systevisor/systevisor.py',
@@ -188,7 +188,7 @@ while True:
             image=os.environ.get('SYSTEVISOR_DOCKER_IMAGE', 'python:3.8-slim'),
         )
 
-        with SystevisorDockerHarness(spec) as harness:
+        with DockerHarness(spec) as harness:
             checkpoint = harness.wait_checkpoint('updated', timeout_secs=60.)
             exit_code = harness.wait()
 

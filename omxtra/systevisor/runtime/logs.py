@@ -1,87 +1,74 @@
+# @om-lite
 # ruff: noqa: UP006 UP007 UP037 UP045
-import abc
 import dataclasses as dc
-import enum
 import os
+import os.path
 import re
-import syslog
 import typing as ta
 
-from omcore.io.fdio.handlers import FdioHandler
-from omcore.lite.abstract import Abstract
+from ..configs.models import ManagerConfig
+from ..configs.models import OutputConfig
+from ..configs.models import OutputMode
+from ..configs.snapshots import ConfigSnapshot
+from ..core.effects import ApplyLiveConfigEffect
+from ..core.effects import SpawnProcessEffect
+from ..handoff.spi import HandoffExportContext
+from ..handoff.spi import HandoffParticipant
+from ..handoff.spi import HandoffRestoreContext
+from ..handoff.spi import HandoffSection
+from ..utils.clocks import Clock
+from ..utils.identities import InstanceId
+from ..utils.identities import RunId
+from ..utils.io import atomic_write_bytes
+from .events import EventBus
+from .log_ring import ByteRingBuffer
+from .log_ring import LogChannelInfo
+from .log_ring import LogChannelState
+from .log_ring import LogChunkEvent
+from .log_ring import LogRead
+from .log_ring import LogStream
+from .log_ring import ProcessOutputFdioHandler
+from .log_ring import strip_ansi_bytes
+from .log_sinks import ChildSyslogWriter
+from .log_sinks import FdLogSink
+from .log_sinks import LogSink
+from .log_sinks import PosixChildSyslogWriter
+from .log_sinks import RotatingFileLogSink
+from .log_sinks import SyslogLogSink
 
-from ..configs.models import SystevisorManagerConfig
-from ..configs.models import SystevisorOutputConfig
-from ..configs.models import SystevisorOutputMode
-from ..core.effects import SystevisorApplyLiveConfigEffect
-from ..core.effects import SystevisorSpawnProcessEffect
-from ..core.identities import SystevisorInstanceId
-from ..core.identities import SystevisorRunId
-from .clocks import SystevisorClock
-from .events import SystevisorEventBus
+
+__all__ = (
+    'ByteRingBuffer',
+    'ChildSyslogWriter',
+    'FdLogSink',
+    'LogChannel',
+    'LogChannelInfo',
+    'LogChannelState',
+    'LogChunkEvent',
+    'LogManager',
+    'LogRead',
+    'LogSink',
+    'LogStream',
+    'LogSubscription',
+    'PosixChildSyslogWriter',
+    'ProcessOutputFdioHandler',
+    'RotatingFileLogSink',
+    'SyslogLogSink',
+)
 
 
 ##
 
 
-_SYSTEVISOR_LOGS_ANSI_ESCAPE_RE = re.compile(
-    rb'(?:\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\))',
-)
-_SYSTEVISOR_LOGS_AUTO_FILE_RE = re.compile(
+_LOGS_AUTO_FILE_RE = re.compile(
     r'^systevisor-child-[A-Za-z0-9_.:-]+-[0-9]+-(?:stdout|stderr)\.log(?:\.[1-9][0-9]*)?$',
 )
 
 
-class SystevisorLogStream(enum.Enum):
-    STDOUT = 'stdout'
-    STDERR = 'stderr'
+class LogSubscription:
+    def __init__(self, manager: 'LogManager', subscription_id: int) -> None:
+        super().__init__()
 
-
-@dc.dataclass(frozen=True)
-class SystevisorLogRead:
-    requested_offset: int
-    start_offset: int
-    end_offset: int
-    data: bytes
-    gap_bytes: int
-
-
-@dc.dataclass(frozen=True)
-class SystevisorLogChunkEvent:
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
-    stream: SystevisorLogStream
-    start_offset: int
-    end_offset: int
-    data: bytes
-
-
-@dc.dataclass(frozen=True)
-class SystevisorLogChannelInfo:
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
-    stream: SystevisorLogStream
-    start_offset: int
-    end_offset: int
-    retired: bool
-
-
-@dc.dataclass(frozen=True)
-class SystevisorLogChannelState:
-    state_schema_version: int
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
-    stream: SystevisorLogStream
-    config: SystevisorOutputConfig
-    data: bytes
-    end_offset: int
-    retired: bool
-    created_at: float
-    last_activity_at: ta.Optional[float]
-
-
-class SystevisorLogSubscription:
-    def __init__(self, manager: 'SystevisorLogManager', subscription_id: int) -> None:
         self._manager = manager
         self._subscription_id = subscription_id
         self._closed = False
@@ -92,294 +79,32 @@ class SystevisorLogSubscription:
             self._closed = True
 
 
-class SystevisorByteRingBuffer:
-    def __init__(self, capacity: int) -> None:
-        if capacity < 0:
-            raise ValueError(capacity)
-        self._capacity = capacity
-        self._buffer = bytearray()
-        self._end_offset = 0
-
-    @property
-    def capacity(self) -> int:
-        return self._capacity
-
-    @property
-    def start_offset(self) -> int:
-        return self._end_offset - len(self._buffer)
-
-    @property
-    def end_offset(self) -> int:
-        return self._end_offset
-
-    def append(self, data: bytes) -> ta.Tuple[int, int]:
-        start_offset = self._end_offset
-        self._end_offset += len(data)
-        if self._capacity == 0:
-            self._buffer.clear()
-        elif len(data) >= self._capacity:
-            self._buffer[:] = data[-self._capacity:]
-        else:
-            self._buffer.extend(data)
-            excess = len(self._buffer) - self._capacity
-            if excess > 0:
-                del self._buffer[:excess]
-        return start_offset, self._end_offset
-
-    def resize(self, capacity: int) -> None:
-        if capacity < 0:
-            raise ValueError(capacity)
-        self._capacity = capacity
-        if capacity == 0:
-            self._buffer.clear()
-        elif len(self._buffer) > capacity:
-            del self._buffer[:-capacity]
-
-    def read(self, offset: int, max_bytes: ta.Optional[int] = None) -> SystevisorLogRead:
-        if offset < 0:
-            raise ValueError(offset)
-        if max_bytes is not None and max_bytes < 0:
-            raise ValueError(max_bytes)
-        available_start = self.start_offset
-        effective_start = min(max(offset, available_start), self._end_offset)
-        gap_bytes = max(0, available_start - offset)
-        index = effective_start - available_start
-        data = bytes(self._buffer[index:])
-        if max_bytes is not None:
-            data = data[:max_bytes]
-        return SystevisorLogRead(
-            requested_offset=offset,
-            start_offset=effective_start,
-            end_offset=effective_start + len(data),
-            data=data,
-            gap_bytes=gap_bytes,
-        )
-
-    def snapshot(self) -> ta.Tuple[bytes, int]:
-        return bytes(self._buffer), self._end_offset
-
-    def rehydrate(self, data: bytes, end_offset: int) -> None:
-        if self._end_offset or self._buffer:
-            raise RuntimeError('ring buffer can only be rehydrated before use')
-        if end_offset < len(data) or len(data) > self._capacity:
-            raise ValueError('invalid ring buffer handoff state')
-        self._buffer[:] = data
-        self._end_offset = end_offset
-
-
-class SystevisorLogSink(Abstract):
-    @abc.abstractmethod
-    def write(self, data: bytes) -> None:
-        raise NotImplementedError
-
-    def close(self) -> None:
-        pass
-
-
-class SystevisorChildSyslogWriter(Abstract):
-    @abc.abstractmethod
-    def write(
-            self,
-            instance_id: SystevisorInstanceId,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
-            data: bytes,
-    ) -> None:
-        raise NotImplementedError
-
-
-class SystevisorPosixChildSyslogWriter(SystevisorChildSyslogWriter):
-    def write(
-            self,
-            instance_id: SystevisorInstanceId,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
-            data: bytes,
-    ) -> None:
-        priority = syslog.LOG_INFO if stream is SystevisorLogStream.STDOUT else syslog.LOG_ERR
-        text = data.decode('utf-8', errors='replace').replace('\x00', r'\x00')
-        syslog.syslog(priority, f'systevisor[{instance_id} run={int(run_id)} {stream.value}]: {text}')
-
-
-class SystevisorSyslogLogSink(SystevisorLogSink):
-    def __init__(
-            self,
-            writer: SystevisorChildSyslogWriter,
-            instance_id: SystevisorInstanceId,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
-    ) -> None:
-        self._writer = writer
-        self._instance_id = instance_id
-        self._run_id = run_id
-        self._stream = stream
-
-    def write(self, data: bytes) -> None:
-        self._writer.write(self._instance_id, self._run_id, self._stream, data)
-
-
-class SystevisorFdLogSink(SystevisorLogSink):
-    def __init__(self, fd: int) -> None:
-        self._fd = fd
-
-    def write(self, data: bytes) -> None:
-        remaining = data
-        while remaining:
-            written = os.write(self._fd, remaining)
-            remaining = remaining[written:]
-
-
-class SystevisorRotatingFileLogSink(SystevisorLogSink):
-    def __init__(self, config: SystevisorOutputConfig) -> None:
-        if config.file is None:
-            raise ValueError('file output requires a path')
-        self._path = config.file
-        self._append = config.append
-        self._max_bytes = config.max_bytes
-        self._backups = config.backups
-        self._fd: ta.Optional[int] = None
-        self._size = 0
-        self._opened_once = False
-
-    def _open(self) -> None:
-        if self._fd is not None:
-            return
-        flags = os.O_CREAT | os.O_WRONLY
-        if self._append or self._opened_once:
-            flags |= os.O_APPEND
-        else:
-            flags |= os.O_TRUNC
-        self._fd = os.open(self._path, flags, 0o644)
-        self._size = os.fstat(self._fd).st_size
-        self._opened_once = True
-
-    def _rotate(self) -> None:
-        self.close()
-        if self._backups < 1:
-            self._fd = os.open(self._path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o644)
-            self._size = 0
-            self._opened_once = True
-            return
-        last_path = f'{self._path}.{self._backups}'
-        try:
-            os.unlink(last_path)
-        except FileNotFoundError:
-            pass
-        for index in range(self._backups - 1, 0, -1):
-            source = f'{self._path}.{index}'
-            destination = f'{self._path}.{index + 1}'
-            try:
-                os.replace(source, destination)
-            except FileNotFoundError:
-                pass
-        try:
-            os.replace(self._path, f'{self._path}.1')
-        except FileNotFoundError:
-            pass
-        self._open()
-
-    def write(self, data: bytes) -> None:
-        self._open()
-        if self._max_bytes > 0 and self._size > 0 and self._size + len(data) > self._max_bytes:
-            self._rotate()
-        if self._fd is None:
-            raise RuntimeError('log sink failed to open')
-        remaining = data
-        while remaining:
-            written = os.write(self._fd, remaining)
-            remaining = remaining[written:]
-            self._size += written
-
-    def close(self) -> None:
-        if self._fd is not None:
-            os.close(self._fd)
-            self._fd = None
-
-
 @dc.dataclass()
-class SystevisorLogChannel:
-    run_id: SystevisorRunId
-    instance_id: SystevisorInstanceId
-    stream: SystevisorLogStream
-    config: SystevisorOutputConfig
-    ring: SystevisorByteRingBuffer
-    sinks: ta.List[SystevisorLogSink] = dc.field(default_factory=list)
+class LogChannel:
+    run_id: RunId
+    instance_id: InstanceId
+    stream: LogStream
+    config: OutputConfig
+    ring: ByteRingBuffer
+    sinks: ta.List[LogSink] = dc.field(default_factory=list)
     retired: bool = False
     output_open: bool = False
     created_at: float = 0.
     last_activity_at: ta.Optional[float] = None
 
 
-class SystevisorProcessOutputFdioHandler(FdioHandler):
+class LogManager(HandoffParticipant):
     def __init__(
             self,
-            fd: int,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
-            callback: ta.Callable[[bytes], None],
-            on_closed: ta.Optional[ta.Callable[[], None]] = None,
-    ) -> None:
-        self._fd = fd
-        self._run_id = run_id
-        self._stream = stream
-        self._callback = callback
-        self._on_closed = on_closed
-        self._closed = False
-
-    def fd(self) -> int:
-        return self._fd
-
-    @property
-    def closed(self) -> bool:
-        return self._closed
-
-    @property
-    def run_id(self) -> SystevisorRunId:
-        return self._run_id
-
-    @property
-    def stream(self) -> SystevisorLogStream:
-        return self._stream
-
-    def close(self) -> None:
-        if not self._closed:
-            os.close(self._fd)
-            self._closed = True
-            if self._on_closed is not None:
-                self._on_closed()
-
-    def readable(self) -> bool:
-        return not self._closed
-
-    def on_readable(self) -> None:
-        while not self._closed:
-            try:
-                data = os.read(self._fd, 64 * 1024)
-            except BlockingIOError:
-                return
-            if not data:
-                self.close()
-                return
-            self._callback(data)
-
-    def on_error(self, exc: ta.Optional[BaseException] = None) -> None:
-        # A pipe that can no longer be read is this channel's loss alone. Anything else is a fault in handling what
-        # was read, which is not this handler's to absorb.
-        if not isinstance(exc, OSError):
-            super().on_error(exc)
-        self.close()
-
-
-class SystevisorLogManager:
-    def __init__(
-            self,
-            event_bus: SystevisorEventBus,
-            clock: SystevisorClock,
-            syslog_writer: ta.Optional[SystevisorChildSyslogWriter] = None,
+            event_bus: EventBus,
+            clock: Clock,
+            syslog_writer: ta.Optional[ChildSyslogWriter] = None,
             *,
             default_strip_ansi: bool = False,
             retained_runs: int = 2,
     ) -> None:
+        super().__init__()
+
         if retained_runs < 0:
             raise ValueError(retained_runs)
         self._event_bus = event_bus
@@ -389,25 +114,37 @@ class SystevisorLogManager:
         self._retained_runs = retained_runs
         self._child_log_directory: ta.Optional[str] = None
         self._cleanup_auto_logs = False
-        self._channels: ta.Dict[ta.Tuple[SystevisorRunId, SystevisorLogStream], SystevisorLogChannel] = {}
+        self._channels: ta.Dict[ta.Tuple[RunId, LogStream], LogChannel] = {}
         self._subscriptions: ta.Dict[
             int,
             ta.Tuple[
-                ta.Optional[SystevisorRunId],
-                ta.Optional[SystevisorLogStream],
-                ta.Callable[[SystevisorLogChunkEvent], None],
+                ta.Optional[RunId],
+                ta.Optional[LogStream],
+                ta.Callable[[LogChunkEvent], None],
             ],
         ] = {}
         self._next_subscription_id = 1
 
+    @property
+    def handoff_section(self) -> str:
+        return 'logs'
+
+    @property
+    def handoff_order(self) -> int:
+        return 70
+
+    @property
+    def handoff_critical(self) -> bool:
+        return False
+
     def _auto_file(
             self,
-            run_id: SystevisorRunId,
-            instance_id: SystevisorInstanceId,
-            stream: SystevisorLogStream,
-            config: SystevisorOutputConfig,
+            run_id: RunId,
+            instance_id: InstanceId,
+            stream: LogStream,
+            config: OutputConfig,
     ) -> ta.Optional[str]:
-        if config.mode is not SystevisorOutputMode.FILE or config.file is not None:
+        if config.mode is not OutputMode.FILE or config.file is not None:
             return None
         if self._child_log_directory is None:
             raise ValueError('automatic file output requires a child log directory')
@@ -418,32 +155,32 @@ class SystevisorLogManager:
 
     def _make_sinks(
             self,
-            run_id: SystevisorRunId,
-            instance_id: SystevisorInstanceId,
-            stream: SystevisorLogStream,
-            config: SystevisorOutputConfig,
+            run_id: RunId,
+            instance_id: InstanceId,
+            stream: LogStream,
+            config: OutputConfig,
             *,
             reopen: bool = False,
-    ) -> ta.List[SystevisorLogSink]:
-        sinks: ta.List[SystevisorLogSink] = []
-        if config.mode is SystevisorOutputMode.FILE:
+    ) -> ta.List[LogSink]:
+        sinks: ta.List[LogSink] = []
+        if config.mode is OutputMode.FILE:
             file = config.file
             if file is None:
                 file = self._auto_file(run_id, instance_id, stream, config)
-            sinks.append(SystevisorRotatingFileLogSink(dc.replace(
+            sinks.append(RotatingFileLogSink(dc.replace(
                 config,
                 file=file,
                 append=True if reopen else config.append,
             )))
-        elif config.mode is SystevisorOutputMode.STDOUT:
-            sinks.append(SystevisorFdLogSink(1 if stream is SystevisorLogStream.STDOUT else 2))
+        elif config.mode is OutputMode.STDOUT:
+            sinks.append(FdLogSink(1 if stream is LogStream.STDOUT else 2))
         if config.syslog:
             if self._syslog_writer is None:
                 raise RuntimeError('syslog output is not configured')
-            sinks.append(SystevisorSyslogLogSink(self._syslog_writer, instance_id, run_id, stream))
+            sinks.append(SyslogLogSink(self._syslog_writer, instance_id, run_id, stream))
         return sinks
 
-    def configure_manager(self, config: SystevisorManagerConfig, *, cleanup: bool) -> None:
+    def configure_manager(self, config: ManagerConfig, *, cleanup: bool) -> None:
         directory = config.child_log_directory
         if directory is not None:
             os.makedirs(directory, mode=0o755, exist_ok=True)
@@ -457,7 +194,7 @@ class SystevisorLogManager:
         if cleanup and config.cleanup_auto_logs and directory is not None:
             with os.scandir(directory) as entries:
                 for entry in entries:
-                    if _SYSTEVISOR_LOGS_AUTO_FILE_RE.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
+                    if _LOGS_AUTO_FILE_RE.fullmatch(entry.name) and entry.is_file(follow_symlinks=False):
                         os.unlink(entry.path)
 
     def set_default_strip_ansi(self, enabled: bool) -> None:
@@ -471,10 +208,10 @@ class SystevisorLogManager:
 
     def _output_handler(
             self,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
+            run_id: RunId,
+            stream: LogStream,
             fd: int,
-    ) -> SystevisorProcessOutputFdioHandler:
+    ) -> ProcessOutputFdioHandler:
         def handle_data(data: bytes) -> None:
             self.append(run_id, stream, data)
 
@@ -484,11 +221,9 @@ class SystevisorLogManager:
                 channel.output_open = False
                 self._settle(run_id)
 
-        return SystevisorProcessOutputFdioHandler(fd, run_id, stream, handle_data, handle_closed)
+        return ProcessOutputFdioHandler(fd, run_id, stream, handle_data, handle_closed)
 
-    def _settle(self, run_id: SystevisorRunId) -> None:
-        # A channel can still receive bytes after its process is reaped for as long as something holds the pipe open,
-        # so its sinks are only released once both have happened. Only then does the run count toward retention.
+    def _settle(self, run_id: RunId) -> None:
         for (channel_run_id, _), channel in self._channels.items():
             if channel_run_id == run_id and channel.retired and not channel.output_open:
                 for sink in channel.sinks:
@@ -497,15 +232,15 @@ class SystevisorLogManager:
         self._evict()
 
     def _evict(self) -> None:
-        settled: ta.Dict[SystevisorInstanceId, ta.Set[SystevisorRunId]] = {}
-        unsettled: ta.Set[SystevisorRunId] = set()
+        settled: ta.Dict[InstanceId, ta.Set[RunId]] = {}
+        unsettled: ta.Set[RunId] = set()
         for (run_id, _), channel in self._channels.items():
             if channel.retired and not channel.output_open:
                 settled.setdefault(channel.instance_id, set()).add(run_id)
             else:
                 unsettled.add(run_id)
 
-        evicted: ta.Set[SystevisorRunId] = set()
+        evicted: ta.Set[RunId] = set()
         for run_ids in settled.values():
             ordered = sorted(run_ids - unsettled)
             evicted.update(ordered[:max(0, len(ordered) - self._retained_runs)])
@@ -515,9 +250,7 @@ class SystevisorLogManager:
             if self._cleanup_auto_logs:
                 self._remove_auto_files(channel)
 
-    def _remove_auto_files(self, channel: SystevisorLogChannel) -> None:
-        # Generated per-run files are scratch output in the same sense cold-start cleanup treats them as, and would
-        # otherwise accumulate one per run for as long as the manager lives.
+    def _remove_auto_files(self, channel: LogChannel) -> None:
         path = self._auto_file(channel.run_id, channel.instance_id, channel.stream, channel.config)
         if path is None:
             return
@@ -535,41 +268,66 @@ class SystevisorLogManager:
 
     def register_process(
             self,
-            effect: SystevisorSpawnProcessEffect,
+            effect: SpawnProcessEffect,
             stdout_fd: ta.Optional[int],
             stderr_fd: ta.Optional[int],
-    ) -> ta.Sequence[SystevisorProcessOutputFdioHandler]:
-        # Built in full before any is recorded: a channel without the handler that will close it would never settle.
-        channels: ta.List[ta.Tuple[SystevisorLogChannel, int]] = []
+    ) -> ta.Sequence[ProcessOutputFdioHandler]:
+        channels: ta.List[ta.Tuple[LogChannel, int]] = []
         for stream, output_config, fd in (
-                (SystevisorLogStream.STDOUT, effect.spec.unit.stdio.stdout, stdout_fd),
-                (SystevisorLogStream.STDERR, effect.spec.unit.stdio.stderr, stderr_fd),
+                (LogStream.STDOUT, effect.spec.unit.stdio.stdout, stdout_fd),
+                (LogStream.STDERR, effect.spec.unit.stdio.stderr, stderr_fd),
         ):
             if fd is None:
                 continue
-            channels.append((SystevisorLogChannel(
+            channels.append((LogChannel(
                 run_id=effect.run_id,
                 instance_id=effect.instance_id,
                 stream=stream,
                 config=output_config,
-                ring=SystevisorByteRingBuffer(output_config.back_buffer_bytes),
+                ring=ByteRingBuffer(output_config.back_buffer_bytes),
                 sinks=self._make_sinks(effect.run_id, effect.instance_id, stream, output_config),
                 output_open=True,
                 created_at=self._clock.monotonic(),
             ), fd))
 
-        handlers: ta.List[SystevisorProcessOutputFdioHandler] = []
+        handlers: ta.List[ProcessOutputFdioHandler] = []
         for channel, fd in channels:
             self._channels[(channel.run_id, channel.stream)] = channel
             handlers.append(self._output_handler(channel.run_id, channel.stream, fd))
         return tuple(handlers)
 
+    def has_channel(self, run_id: RunId, stream: LogStream) -> bool:
+        return (run_id, stream) in self._channels
+
+    def ensure_channel_for_rehydrated_output(
+            self,
+            run_id: RunId,
+            instance_id: InstanceId,
+            stream: LogStream,
+            config: OutputConfig,
+            *,
+            retired: bool = False,
+    ) -> None:
+        key = (run_id, stream)
+        if key in self._channels:
+            return
+        self._channels[key] = LogChannel(
+            run_id=run_id,
+            instance_id=instance_id,
+            stream=stream,
+            config=config,
+            ring=ByteRingBuffer(config.back_buffer_bytes),
+            sinks=[] if retired else self._make_sinks(run_id, instance_id, stream, config, reopen=True),
+            retired=retired,
+            created_at=self._clock.monotonic(),
+        )
+
     def attach_rehydrated_output(
             self,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
+            run_id: RunId,
+            stream: LogStream,
             fd: int,
-    ) -> SystevisorProcessOutputFdioHandler:
+    ) -> ProcessOutputFdioHandler:
         channel = self._channels.get((run_id, stream))
         if channel is None:
             raise RuntimeError(f'cannot attach output without a log channel: {run_id}:{stream.value}')
@@ -578,7 +336,7 @@ class SystevisorLogManager:
         channel.output_open = True
         return self._output_handler(run_id, stream, fd)
 
-    def append(self, run_id: SystevisorRunId, stream: SystevisorLogStream, data: bytes) -> None:
+    def append(self, run_id: RunId, stream: LogStream, data: bytes) -> None:
         channel = self._channels.get((run_id, stream))
         if channel is None:
             return
@@ -586,10 +344,10 @@ class SystevisorLogManager:
         strip_ansi = channel.config.strip_ansi
         should_strip_ansi = strip_ansi if strip_ansi is not None else self._default_strip_ansi
         if should_strip_ansi:
-            data = _SYSTEVISOR_LOGS_ANSI_ESCAPE_RE.sub(b'', data)
+            data = strip_ansi_bytes(data)
         start_offset, end_offset = channel.ring.append(data)
 
-        retained_sinks: ta.List[SystevisorLogSink] = []
+        retained_sinks: ta.List[LogSink] = []
         for sink in channel.sinks:
             try:
                 sink.write(data)
@@ -604,7 +362,7 @@ class SystevisorLogManager:
                 retained_sinks.append(sink)
         channel.sinks = retained_sinks
 
-        chunk_event = SystevisorLogChunkEvent(
+        chunk_event = LogChunkEvent(
             run_id=run_id,
             instance_id=channel.instance_id,
             stream=stream,
@@ -631,22 +389,22 @@ class SystevisorLogManager:
 
     def subscribe(
             self,
-            callback: ta.Callable[[SystevisorLogChunkEvent], None],
+            callback: ta.Callable[[LogChunkEvent], None],
             *,
-            run_id: ta.Optional[SystevisorRunId] = None,
-            stream: ta.Optional[SystevisorLogStream] = None,
-    ) -> SystevisorLogSubscription:
+            run_id: ta.Optional[RunId] = None,
+            stream: ta.Optional[LogStream] = None,
+    ) -> LogSubscription:
         subscription_id = self._next_subscription_id
         self._next_subscription_id += 1
         self._subscriptions[subscription_id] = (run_id, stream, callback)
-        return SystevisorLogSubscription(self, subscription_id)
+        return LogSubscription(self, subscription_id)
 
     def unsubscribe(self, subscription_id: int) -> None:
         self._subscriptions.pop(subscription_id, None)
 
-    def channels(self) -> ta.Sequence[SystevisorLogChannelInfo]:
+    def channels(self) -> ta.Sequence[LogChannelInfo]:
         return tuple(
-            SystevisorLogChannelInfo(
+            LogChannelInfo(
                 run_id=channel.run_id,
                 instance_id=channel.instance_id,
                 stream=channel.stream,
@@ -660,14 +418,14 @@ class SystevisorLogManager:
             )
         )
 
-    def snapshot_states(self) -> ta.Sequence[SystevisorLogChannelState]:
-        states: ta.List[SystevisorLogChannelState] = []
+    def snapshot_states(self) -> ta.Sequence[LogChannelState]:
+        states: ta.List[LogChannelState] = []
         for _, channel in sorted(
                 self._channels.items(),
                 key=lambda item: (item[0][0], item[0][1].value),
         ):
             data, end_offset = channel.ring.snapshot()
-            states.append(SystevisorLogChannelState(
+            states.append(LogChannelState(
                 state_schema_version=1,
                 run_id=channel.run_id,
                 instance_id=channel.instance_id,
@@ -681,7 +439,7 @@ class SystevisorLogManager:
             ))
         return tuple(states)
 
-    def rehydrate(self, states: ta.Iterable[SystevisorLogChannelState]) -> None:
+    def rehydrate(self, states: ta.Iterable[LogChannelState]) -> None:
         if self._channels or self._subscriptions:
             raise RuntimeError('log manager can only be rehydrated before use')
         for state in states:
@@ -690,15 +448,14 @@ class SystevisorLogManager:
             key = (state.run_id, state.stream)
             if key in self._channels:
                 raise ValueError(f'duplicate log channel: {state.run_id}:{state.stream.value}')
-            ring = SystevisorByteRingBuffer(state.config.back_buffer_bytes)
+            ring = ByteRingBuffer(state.config.back_buffer_bytes)
             ring.rehydrate(state.data, state.end_offset)
-            self._channels[key] = SystevisorLogChannel(
+            self._channels[key] = LogChannel(
                 run_id=state.run_id,
                 instance_id=state.instance_id,
                 stream=state.stream,
                 config=state.config,
                 ring=ring,
-                # A retired channel only gets its sinks back if a still-open output is attached to it.
                 sinks=[] if state.retired else self._make_sinks(
                     state.run_id,
                     state.instance_id,
@@ -711,40 +468,168 @@ class SystevisorLogManager:
                 last_activity_at=state.last_activity_at,
             )
 
+    def handoff_export(self, ctx: HandoffExportContext) -> ta.Optional[HandoffSection]:
+        # Write raw ring buffer bytes to a binary sidecar file (never base64 inside manifest JSON!) so large
+        # back_buffer_bytes never blow up manifest size limits.
+        entries: ta.List[ta.Dict[str, ta.Any]] = []
+        sidecar_chunks: ta.List[bytes] = []
+        sidecar_offset = 0
+        for _, channel in sorted(self._channels.items(), key=lambda item: (item[0][0], item[0][1].value)):
+            data, end_offset = channel.ring.snapshot()
+            data_len = len(data)
+            if not ctx.probe and data_len:
+                sidecar_chunks.append(data)
+            entries.append({
+                'run_id': int(channel.run_id),
+                'instance_id': str(channel.instance_id),
+                'stream': channel.stream.value,
+                'retired': channel.retired,
+                'end_offset': end_offset,
+                'sidecar_offset': sidecar_offset,
+                'sidecar_length': data_len,
+                'back_buffer_bytes': channel.config.back_buffer_bytes,
+                'mode': channel.config.mode.value,
+                'file': channel.config.file,
+                'append': channel.config.append,
+                'max_bytes': channel.config.max_bytes,
+                'backups': channel.config.backups,
+                'emit_events': channel.config.emit_events,
+                'syslog': channel.config.syslog,
+                'strip_ansi': channel.config.strip_ansi,
+            })
+            sidecar_offset += data_len
+
+        sidecar_name: ta.Optional[str] = None
+        if not ctx.probe and sidecar_chunks:
+            sidecar_name = 'logs.bin'
+            try:
+                atomic_write_bytes(ctx.sidecar_path(sidecar_name), b''.join(sidecar_chunks), mode=0o600)
+            except OSError:
+                sidecar_name = None
+
+        return HandoffSection(
+            name=self.handoff_section,
+            version=1,
+            critical=False,
+            data={'sidecar': sidecar_name, 'channels': entries},
+        )
+
+    def handoff_rehydrate(self, section: ta.Optional[HandoffSection], ctx: HandoffRestoreContext) -> None:
+        snapshot: ta.Optional[ConfigSnapshot] = ctx.shared.get('config_snapshot')
+        if snapshot is not None:
+            self.configure_manager(snapshot.config.manager, cleanup=False)
+        if section is None:
+            return
+        raw_channels = section.data.get('channels')
+        if not isinstance(raw_channels, ta.Sequence) or isinstance(raw_channels, (str, bytes)):
+            return
+        sidecar_bytes = b''
+        sidecar_name = section.data.get('sidecar')
+        if isinstance(sidecar_name, str) and sidecar_name:
+            try:
+                with open(ctx.sidecar_path(sidecar_name), 'rb') as handle:
+                    sidecar_bytes = handle.read()
+            except OSError:
+                sidecar_bytes = b''
+
+        now = self._clock.monotonic()
+        for item in raw_channels:
+            if not isinstance(item, ta.Mapping):
+                continue
+            try:
+                run_id = RunId(int(item['run_id']))
+                instance_id = InstanceId(str(item['instance_id']))
+                stream = LogStream(str(item['stream']))
+                mode = OutputMode(str(item.get('mode', OutputMode.CAPTURE.value)))
+                config = OutputConfig(
+                    mode=mode,
+                    file=None if item.get('file') is None else str(item['file']),
+                    append=bool(item.get('append', True)),
+                    max_bytes=int(item.get('max_bytes', 50 * 1024 * 1024)),
+                    backups=int(item.get('backups', 10)),
+                    back_buffer_bytes=int(item.get('back_buffer_bytes', 1024 * 1024)),
+                    emit_events=bool(item.get('emit_events', False)),
+                    syslog=bool(item.get('syslog', False)),
+                    strip_ansi=None if item.get('strip_ansi') is None else bool(item['strip_ansi']),
+                )
+                retired = bool(item.get('retired', False))
+                end_offset = max(0, int(item.get('end_offset', 0)))
+                s_off = max(0, int(item.get('sidecar_offset', 0)))
+                s_len = max(0, int(item.get('sidecar_length', 0)))
+            except (KeyError, TypeError, ValueError):
+                continue
+
+            ring = ByteRingBuffer(config.back_buffer_bytes)
+            if sidecar_bytes and s_off + s_len <= len(sidecar_bytes) and s_len <= config.back_buffer_bytes:
+                chunk = sidecar_bytes[s_off:s_off + s_len]
+                if end_offset >= len(chunk):
+                    ring.rehydrate(chunk, end_offset)
+            elif end_offset > 0:
+                ring.rehydrate(b'', end_offset)
+
+            key = (run_id, stream)
+            if key in self._channels:
+                continue
+            self._channels[key] = LogChannel(
+                run_id=run_id,
+                instance_id=instance_id,
+                stream=stream,
+                config=config,
+                ring=ring,
+                sinks=[] if retired else self._make_sinks(run_id, instance_id, stream, config, reopen=True),
+                retired=retired,
+                created_at=now,
+                last_activity_at=now if end_offset > 0 else None,
+            )
+
     def read(
             self,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
+            run_id: RunId,
+            stream: LogStream,
             offset: int,
             max_bytes: ta.Optional[int] = None,
-    ) -> SystevisorLogRead:
+    ) -> LogRead:
         return self._channels[(run_id, stream)].ring.read(offset, max_bytes)
 
     def last_activity_at(
             self,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
+            run_id: RunId,
+            stream: LogStream,
     ) -> ta.Optional[float]:
         channel = self._channels.get((run_id, stream))
         if channel is None:
             return None
         return channel.last_activity_at if channel.last_activity_at is not None else channel.created_at
 
-    def update_process(self, effect: SystevisorApplyLiveConfigEffect) -> None:
+    def update_process(self, effect: ApplyLiveConfigEffect) -> None:
         for stream, output_config in (
-                (SystevisorLogStream.STDOUT, effect.spec.unit.stdio.stdout),
-                (SystevisorLogStream.STDERR, effect.spec.unit.stdio.stderr),
+                (LogStream.STDOUT, effect.spec.unit.stdio.stdout),
+                (LogStream.STDERR, effect.spec.unit.stdio.stderr),
         ):
             channel = self._channels.get((effect.run_id, stream))
             if channel is None or channel.config == output_config:
                 continue
+            old_config = channel.config
             channel.ring.resize(output_config.back_buffer_bytes)
             for sink in channel.sinks:
                 sink.close()
-            channel.sinks = self._make_sinks(effect.run_id, effect.instance_id, stream, output_config)
+            # Keep appending when reloading settings on the same output file so append=False does not truncate a
+            # running process's live log file on reload.
+            same_file = (
+                old_config.mode is OutputMode.FILE and
+                output_config.mode is OutputMode.FILE and
+                old_config.file == output_config.file
+            )
+            channel.sinks = self._make_sinks(
+                effect.run_id,
+                effect.instance_id,
+                stream,
+                output_config,
+                reopen=same_file,
+            )
             channel.config = output_config
 
-    def retire_process(self, run_id: SystevisorRunId) -> None:
+    def retire_process(self, run_id: RunId) -> None:
         for (channel_run_id, _), channel in self._channels.items():
             if channel_run_id == run_id:
                 channel.retired = True

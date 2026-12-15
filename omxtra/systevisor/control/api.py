@@ -8,31 +8,31 @@ import urllib.parse
 from omcore.lite.abstract import Abstract
 from omcore.logs.modules import get_module_logger
 
-from ..core.identities import SystevisorRunId
-from ..resources.runtime import SystevisorResourceObserver
-from ..runtime.events import SystevisorBusEvent
-from ..runtime.events import SystevisorEventBus
-from ..runtime.events import SystevisorEventSubscription
-from ..runtime.logs import SystevisorLogChunkEvent
-from ..runtime.logs import SystevisorLogManager
-from ..runtime.logs import SystevisorLogStream
-from ..runtime.logs import SystevisorLogSubscription
-from ..scheduling.runtime import SystevisorScheduler
-from ..selfupdate.runtime import SystevisorSelfUpdateManager
-from .configs import SystevisorConfigController
-from .jsoncodec import SystevisorJsonCodec
-from .operations import SystevisorOperationStatus
-from .service import SystevisorControlService
+from ..resources.runtime import ResourceObserver
+from ..runtime.events import BusEvent
+from ..runtime.events import EventBus
+from ..runtime.events import EventSubscription
+from ..runtime.logs import LogChunkEvent
+from ..runtime.logs import LogManager
+from ..runtime.logs import LogStream
+from ..runtime.logs import LogSubscription
+from ..scheduling.runtime import Scheduler
+from ..selfupdate.manager import SelfUpdateManager
+from ..utils.identities import RunId
+from .configs import ConfigController
+from .jsoncodec import JsonCodec
+from .operations import OperationStatus
+from .service import ControlService
 
 
 ##
 
 
-_SYSTEVISOR_API_LOG = get_module_logger(globals())
+_API_LOG = get_module_logger(globals())
 
 
 @dc.dataclass(frozen=True)
-class SystevisorApiRequest:
+class ApiRequest:
     method: str
     target: str
     headers: ta.Mapping[str, str] = dc.field(default_factory=dict)
@@ -40,20 +40,20 @@ class SystevisorApiRequest:
 
 
 @dc.dataclass(frozen=True)
-class SystevisorApiResponse:
+class ApiResponse:
     status: int
     body: bytes
     content_type: str = 'application/json; charset=utf-8'
     headers: ta.Mapping[str, str] = dc.field(default_factory=dict)
 
 
-class SystevisorApiStreamSubscription(Abstract):
+class ApiStreamSubscription(Abstract):
     @abc.abstractmethod
     def close(self) -> None:
         raise NotImplementedError
 
 
-class SystevisorApiStream(Abstract):
+class ApiStream(Abstract):
     content_type: str = 'application/x-ndjson; charset=utf-8'
 
     @abc.abstractmethod
@@ -61,7 +61,7 @@ class SystevisorApiStream(Abstract):
         raise NotImplementedError
 
     @abc.abstractmethod
-    def subscribe(self, callback: ta.Callable[[bytes], None]) -> SystevisorApiStreamSubscription:
+    def subscribe(self, callback: ta.Callable[[bytes], None]) -> ApiStreamSubscription:
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -70,16 +70,16 @@ class SystevisorApiStream(Abstract):
 
 
 @dc.dataclass(frozen=True)
-class SystevisorApiStreamResponse:
+class ApiStreamResponse:
     status: int
-    stream: SystevisorApiStream
+    stream: ApiStream
     headers: ta.Mapping[str, str] = dc.field(default_factory=dict)
 
 
-SystevisorApiResult = ta.Union[SystevisorApiResponse, SystevisorApiStreamResponse]  # om-amalg-typing-no-move
+ApiResult = ta.Union[ApiResponse, ApiStreamResponse]  # om-amalg-typing-no-move
 
 
-class SystevisorApiError(Exception):
+class ApiError(Exception):
     def __init__(self, status: int, error_type: str, message: str) -> None:
         super().__init__(message)
         self.status = status
@@ -87,31 +87,35 @@ class SystevisorApiError(Exception):
         self.message = message
 
 
-class SystevisorEventApiStreamSubscription(SystevisorApiStreamSubscription):
-    def __init__(self, subscription: SystevisorEventSubscription) -> None:
+class EventApiStreamSubscription(ApiStreamSubscription):
+    def __init__(self, subscription: EventSubscription) -> None:
+        super().__init__()
+
         self._subscription = subscription
 
     def close(self) -> None:
         self._subscription.close()
 
 
-class SystevisorEventApiStream(SystevisorApiStream):
+class EventApiStream(ApiStream):
     def __init__(
             self,
-            event_bus: SystevisorEventBus,
-            json_codec: SystevisorJsonCodec,
+            event_bus: EventBus,
+            json_codec: JsonCodec,
             after_sequence: int,
             topics: ta.AbstractSet[str],
     ) -> None:
+        super().__init__()
+
         self._event_bus = event_bus
         self._json_codec = json_codec
         self._after_sequence = after_sequence
         self._topics = frozenset(topics)
 
-    def _matches(self, event: SystevisorBusEvent) -> bool:
+    def _matches(self, event: BusEvent) -> bool:
         return not self._topics or event.topic in self._topics
 
-    def _encode(self, event: SystevisorBusEvent) -> bytes:
+    def _encode(self, event: BusEvent) -> bytes:
         return self._json_codec.dump_line(event)
 
     def initial(self) -> ta.Sequence[bytes]:
@@ -121,12 +125,12 @@ class SystevisorEventApiStream(SystevisorApiStream):
             if self._matches(event)
         )
 
-    def subscribe(self, callback: ta.Callable[[bytes], None]) -> SystevisorApiStreamSubscription:
-        def on_event(event: SystevisorBusEvent) -> None:
+    def subscribe(self, callback: ta.Callable[[bytes], None]) -> ApiStreamSubscription:
+        def on_event(event: BusEvent) -> None:
             if event.sequence > self._after_sequence and self._matches(event):
                 callback(self._encode(event))
 
-        return SystevisorEventApiStreamSubscription(self._event_bus.subscribe_callback(on_event))
+        return EventApiStreamSubscription(self._event_bus.subscribe_callback(on_event))
 
     def gap(self, dropped_items: int, dropped_bytes: int) -> bytes:
         return self._json_codec.dump_line({
@@ -136,24 +140,28 @@ class SystevisorEventApiStream(SystevisorApiStream):
         })
 
 
-class SystevisorLogApiStreamSubscription(SystevisorApiStreamSubscription):
-    def __init__(self, subscription: SystevisorLogSubscription) -> None:
+class LogApiStreamSubscription(ApiStreamSubscription):
+    def __init__(self, subscription: LogSubscription) -> None:
+        super().__init__()
+
         self._subscription = subscription
 
     def close(self) -> None:
         self._subscription.close()
 
 
-class SystevisorLogApiStream(SystevisorApiStream):
+class LogApiStream(ApiStream):
     def __init__(
             self,
-            log_manager: SystevisorLogManager,
-            json_codec: SystevisorJsonCodec,
-            run_id: SystevisorRunId,
-            stream: SystevisorLogStream,
+            log_manager: LogManager,
+            json_codec: JsonCodec,
+            run_id: RunId,
+            stream: LogStream,
             offset: int,
             max_bytes: ta.Optional[int],
     ) -> None:
+        super().__init__()
+
         self._log_manager = log_manager
         self._json_codec = json_codec
         self._run_id = run_id
@@ -190,11 +198,11 @@ class SystevisorLogApiStream(SystevisorApiStream):
             gap_bytes=read.gap_bytes,
         ),)
 
-    def subscribe(self, callback: ta.Callable[[bytes], None]) -> SystevisorApiStreamSubscription:
-        def on_chunk(chunk: SystevisorLogChunkEvent) -> None:
+    def subscribe(self, callback: ta.Callable[[bytes], None]) -> ApiStreamSubscription:
+        def on_chunk(chunk: LogChunkEvent) -> None:
             callback(self._encode_chunk(chunk.start_offset, chunk.end_offset, chunk.data))
 
-        return SystevisorLogApiStreamSubscription(self._log_manager.subscribe(
+        return LogApiStreamSubscription(self._log_manager.subscribe(
             on_chunk,
             run_id=self._run_id,
             stream=self._stream,
@@ -210,18 +218,20 @@ class SystevisorLogApiStream(SystevisorApiStream):
         })
 
 
-class SystevisorApiApplication:
+class ApiApplication:
     def __init__(
             self,
-            control: SystevisorControlService,
-            config_controller: SystevisorConfigController,
-            event_bus: SystevisorEventBus,
-            log_manager: SystevisorLogManager,
-            json_codec: SystevisorJsonCodec,
-            scheduler: SystevisorScheduler,
-            resource_observer: SystevisorResourceObserver,
-            self_update_manager: SystevisorSelfUpdateManager,
+            control: ControlService,
+            config_controller: ConfigController,
+            event_bus: EventBus,
+            log_manager: LogManager,
+            json_codec: JsonCodec,
+            scheduler: Scheduler,
+            resource_observer: ResourceObserver,
+            self_update_manager: SelfUpdateManager,
     ) -> None:
+        super().__init__()
+
         self._control = control
         self._config_controller = config_controller
         self._event_bus = event_bus
@@ -231,10 +241,10 @@ class SystevisorApiApplication:
         self._resource_observer = resource_observer
         self._self_update_manager = self_update_manager
 
-    def _json_response(self, value: ta.Any, status: int = 200) -> SystevisorApiResponse:
-        return SystevisorApiResponse(status=status, body=self._json_codec.dumps(value))
+    def _json_response(self, value: ta.Any, status: int = 200) -> ApiResponse:
+        return ApiResponse(status=status, body=self._json_codec.dumps(value))
 
-    def _error_response(self, error: SystevisorApiError) -> SystevisorApiResponse:
+    def _error_response(self, error: ApiError) -> ApiResponse:
         return self._json_response({
             'status': error.status,
             'error': {
@@ -255,9 +265,9 @@ class SystevisorApiApplication:
         try:
             value = int(values[-1])
         except ValueError as exc:
-            raise SystevisorApiError(400, 'invalid_parameter', f'{name} must be an integer') from exc
+            raise ApiError(400, 'invalid_parameter', f'{name} must be an integer') from exc
         if value < 0:
-            raise SystevisorApiError(400, 'invalid_parameter', f'{name} must be non-negative')
+            raise ApiError(400, 'invalid_parameter', f'{name} must be non-negative')
         return value
 
     @staticmethod
@@ -274,18 +284,18 @@ class SystevisorApiApplication:
             return True
         if value in ('0', 'false', 'no'):
             return False
-        raise SystevisorApiError(400, 'invalid_parameter', f'{name} must be a boolean')
+        raise ApiError(400, 'invalid_parameter', f'{name} must be a boolean')
 
     def _handle_events(
             self,
             query: ta.Mapping[str, ta.Sequence[str]],
-    ) -> SystevisorApiResult:
+    ) -> ApiResult:
         after_sequence = ta.cast(int, self._query_int(query, 'after', 0))
         topics = frozenset(query.get('topic', ()))
-        stream = SystevisorEventApiStream(self._event_bus, self._json_codec, after_sequence, topics)
+        stream = EventApiStream(self._event_bus, self._json_codec, after_sequence, topics)
         if self._query_bool(query, 'follow'):
-            return SystevisorApiStreamResponse(status=200, stream=stream)
-        return SystevisorApiResponse(
+            return ApiStreamResponse(status=200, stream=stream)
+        return ApiResponse(
             status=200,
             body=b''.join(stream.initial()),
             content_type=stream.content_type,
@@ -295,22 +305,22 @@ class SystevisorApiApplication:
             self,
             segments: ta.Sequence[str],
             query: ta.Mapping[str, ta.Sequence[str]],
-    ) -> SystevisorApiResult:
+    ) -> ApiResult:
         if len(segments) != 4:
-            raise SystevisorApiError(404, 'not_found', 'log channel not found')
+            raise ApiError(404, 'not_found', 'log channel not found')
         try:
-            run_id = SystevisorRunId(int(segments[2]))
+            run_id = RunId(int(segments[2]))
         except ValueError as exc:
-            raise SystevisorApiError(400, 'invalid_run_id', 'run id must be an integer') from exc
+            raise ApiError(400, 'invalid_run_id', 'run id must be an integer') from exc
         try:
-            stream_name = SystevisorLogStream(segments[3])
+            stream_name = LogStream(segments[3])
         except ValueError as exc:
-            raise SystevisorApiError(400, 'invalid_log_stream', 'log stream must be stdout or stderr') from exc
+            raise ApiError(400, 'invalid_log_stream', 'log stream must be stdout or stderr') from exc
         offset = ta.cast(int, self._query_int(query, 'offset', 0))
         limit = self._query_int(query, 'limit', 64 * 1024)
         if limit is not None and limit > 8 * 1024 * 1024:
-            raise SystevisorApiError(400, 'invalid_parameter', 'limit may not exceed 8388608')
-        log_stream = SystevisorLogApiStream(
+            raise ApiError(400, 'invalid_parameter', 'limit may not exceed 8388608')
+        log_stream = LogApiStream(
             self._log_manager,
             self._json_codec,
             run_id,
@@ -321,10 +331,10 @@ class SystevisorApiApplication:
         try:
             initial = log_stream.initial()
         except KeyError as exc:
-            raise SystevisorApiError(404, 'log_not_found', 'log channel not found') from exc
+            raise ApiError(404, 'log_not_found', 'log channel not found') from exc
         if self._query_bool(query, 'follow'):
-            return SystevisorApiStreamResponse(status=200, stream=log_stream)
-        return SystevisorApiResponse(
+            return ApiStreamResponse(status=200, stream=log_stream)
+        return ApiResponse(
             status=200,
             body=b''.join(initial),
             content_type=log_stream.content_type,
@@ -332,9 +342,9 @@ class SystevisorApiApplication:
 
     def _dispatch(
             self,
-            request: SystevisorApiRequest,
+            request: ApiRequest,
             body: ta.Mapping[str, ta.Any],
-    ) -> SystevisorApiResult:
+    ) -> ApiResult:
         parsed = urllib.parse.urlsplit(request.target)
         segments = tuple(urllib.parse.unquote(part) for part in parsed.path.split('/') if part)
         query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
@@ -368,13 +378,13 @@ class SystevisorApiApplication:
             })
         if method == 'GET' and len(segments) == 3 and segments[:2] == ('v1', 'resources'):
             try:
-                run_id = SystevisorRunId(int(segments[2]))
+                run_id = RunId(int(segments[2]))
             except ValueError as exc:
-                raise SystevisorApiError(400, 'invalid_run_id', 'run id must be an integer') from exc
+                raise ApiError(400, 'invalid_run_id', 'run id must be an integer') from exc
             resource_state = self._resource_observer.states.get(run_id)
             cgroup = self._resource_observer.cgroup_states.get(run_id)
             if resource_state is None and cgroup is None:
-                raise SystevisorApiError(404, 'resource_run_not_found', 'resource run not found')
+                raise ApiError(404, 'resource_run_not_found', 'resource run not found')
             return self._json_response({'run': resource_state, 'cgroup': cgroup})
         if method == 'GET' and segments == ('v1', 'operations'):
             operations = self._control.operations.list()
@@ -385,7 +395,7 @@ class SystevisorApiApplication:
         if method == 'GET' and len(segments) == 3 and segments[:2] == ('v1', 'operations'):
             operation = self._control.operations.get(segments[2])
             if operation is None:
-                raise SystevisorApiError(404, 'operation_not_found', 'operation not found')
+                raise ApiError(404, 'operation_not_found', 'operation not found')
             return self._json_response(operation)
         if method == 'GET' and segments == ('v1', 'config'):
             snapshot = self._config_controller.active_snapshot
@@ -412,15 +422,18 @@ class SystevisorApiApplication:
         elif method == 'POST' and segments == ('v1', '_self_update'):
             source = body.get('source')
             if not isinstance(source, str) or not source:
-                raise SystevisorApiError(400, 'invalid_body', 'self-update requires a non-empty source path')
-            operation = self._self_update_manager.request(source)
+                raise ApiError(400, 'invalid_body', 'self-update requires a non-empty source path')
+            operation_id = self._self_update_manager.request(source)
+            operation = self._control.operations.get(operation_id)
+            if operation is None:
+                raise ApiError(500, 'internal_error', 'self-update operation was not recorded')
         elif method == 'POST' and len(segments) == 4 and segments[:2] == ('v1', 'units'):
             if segments[3] not in ('_start', '_stop'):
-                raise SystevisorApiError(404, 'not_found', 'route not found')
+                raise ApiError(404, 'not_found', 'route not found')
             operation = self._control.set_unit(segments[2], segments[3] == '_start')
         elif method == 'POST' and len(segments) == 4 and segments[:2] == ('v1', 'collections'):
             if segments[3] not in ('_start', '_stop'):
-                raise SystevisorApiError(404, 'not_found', 'route not found')
+                raise ApiError(404, 'not_found', 'route not found')
             operation = self._control.set_collection(segments[2], segments[3] == '_start')
         elif method == 'POST' and len(segments) == 4 and segments[:2] == ('v1', 'instances'):
             if segments[3] == '_restart':
@@ -428,32 +441,32 @@ class SystevisorApiApplication:
             elif segments[3] in ('_start', '_stop'):
                 operation = self._control.set_instance(segments[2], segments[3] == '_start')
             else:
-                raise SystevisorApiError(404, 'not_found', 'route not found')
+                raise ApiError(404, 'not_found', 'route not found')
         if operation is not None:
-            status = 202 if operation.status is SystevisorOperationStatus.PENDING else 200
+            status = 202 if operation.status is OperationStatus.PENDING else 200
             return self._json_response({'operation': operation}, status)
 
         if method not in ('GET', 'POST'):
-            raise SystevisorApiError(405, 'method_not_allowed', 'method not allowed')
-        raise SystevisorApiError(404, 'not_found', 'route not found')
+            raise ApiError(405, 'method_not_allowed', 'method not allowed')
+        raise ApiError(404, 'not_found', 'route not found')
 
-    def handle(self, request: SystevisorApiRequest) -> SystevisorApiResult:
+    def handle(self, request: ApiRequest) -> ApiResult:
         try:
             body: ta.Mapping[str, ta.Any] = {}
             if request.body:
                 raw_body = self._json_codec.loads(request.body)
                 if raw_body is not None and not isinstance(raw_body, dict):
-                    raise SystevisorApiError(400, 'invalid_body', 'request JSON body must be an object')
+                    raise ApiError(400, 'invalid_body', 'request JSON body must be an object')
                 if raw_body is not None:
                     body = raw_body
             return self._dispatch(request, body)
-        except SystevisorApiError as error:
+        except ApiError as error:
             return self._error_response(error)
         except (UnicodeDecodeError, ValueError) as exc:
-            return self._error_response(SystevisorApiError(400, 'invalid_request', str(exc)))
+            return self._error_response(ApiError(400, 'invalid_request', str(exc)))
         except Exception:  # noqa: BLE001
-            _SYSTEVISOR_API_LOG.exception('Unhandled Systevisor API request failure for %s', request.target)
-            return self._error_response(SystevisorApiError(
+            _API_LOG.exception('Unhandled Systevisor API request failure for %s', request.target)
+            return self._error_response(ApiError(
                 500,
                 'internal_error',
                 'internal server error',

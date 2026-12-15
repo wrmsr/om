@@ -4,7 +4,7 @@ import enum
 ##
 
 
-class SystevisorProcessState(enum.Enum):
+class ProcessState(enum.Enum):
     STOPPED = 'stopped'
     STARTING = 'starting'
     RUNNING = 'running'
@@ -15,13 +15,13 @@ class SystevisorProcessState(enum.Enum):
     UNKNOWN = 'unknown'
 
 
-class SystevisorDesiredState(enum.Enum):
+class DesiredState(enum.Enum):
     ACTIVE = 'active'
     INACTIVE = 'inactive'
     REMOVED = 'removed'
 
 
-class SystevisorDesiredOrigin(enum.Enum):
+class DesiredOrigin(enum.Enum):
     CONFIG = 'config'
     COLLECTION = 'collection'
     COLLECTION_FAILURE = 'collection_failure'
@@ -32,21 +32,21 @@ class SystevisorDesiredOrigin(enum.Enum):
     FOLLOW = 'follow'
 
 
-class SystevisorDeadlineKind(enum.Enum):
+class DeadlineKind(enum.Enum):
     START_STABLE = 'start_stable'
     BACKOFF = 'backoff'
     STOP_ESCALATION = 'stop_escalation'
     HEALTH_PROBE = 'health_probe'
 
 
-class SystevisorHealthStatus(enum.Enum):
+class HealthStatus(enum.Enum):
     UNKNOWN = 'unknown'
     PENDING = 'pending'
     PASSING = 'passing'
     FAILING = 'failing'
 
 
-class SystevisorCollectionStatus(enum.Enum):
+class CollectionStatus(enum.Enum):
     INACTIVE = 'inactive'
     STARTING = 'starting'
     READY = 'ready'
@@ -55,13 +55,13 @@ class SystevisorCollectionStatus(enum.Enum):
     FAILED = 'failed'
 
 
-class SystevisorUnitChangeKind(enum.Enum):
+class UnitChangeKind(enum.Enum):
     NONE = 'none'
     LIVE = 'live'
     RESTART = 'restart'
 
 
-class SystevisorSignalReason(enum.Enum):
+class SignalReason(enum.Enum):
     STOP = 'stop'
     RESTART = 'restart'
     REMOVE = 'remove'
