@@ -4,14 +4,15 @@ from omcore import check
 from omcore import dataclasses as dc
 from omcore import inject as inj
 
-from ... import agent as agn
-from ... import llm
-from ...core import processes
-from ..agent.config import AgentConfig
-from ..agent.inject.inject import bind_agent
-from ..agent.setup import AgentSetup
-from ..backends.config import BackendsConfig
-from ..backends.inject import bind_backends
+from omllm import agent as agn
+from omllm import llm
+from omllm.core import processes
+from omllm.ui.agent.config import AgentConfig
+from omllm.ui.agent.inject.inject import bind_agent
+from omllm.ui.agent.setup import AgentSetup
+from omllm.ui.backends.config import BackendsConfig
+from omllm.ui.backends.inject import bind_backends
+
 from .store import Job
 
 

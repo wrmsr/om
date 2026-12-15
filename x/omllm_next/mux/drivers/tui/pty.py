@@ -6,9 +6,9 @@ import signal
 import typing as ta
 
 from omcore.logs import all as logs
+from omllm.core.processes.managers.pty import open_pty
+from omllm.core.processes.managers.pty import set_winsize
 
-from ....core.processes.managers.pty import open_pty
-from ....core.processes.managers.pty import set_winsize
 from ...docker.commands import build_docker_exec_argv
 from ...docker.runner import ContainerManager
 from ...docker.runner import PreparedContainer

@@ -7,9 +7,8 @@ from omcore import check
 from omcore.os.pyremote.core import PyremoteBootstrapDriver
 from omcore.os.pyremote.core import pyremote_build_bootstrap_source
 from omcore.rpc.asyncio import AsyncioRpcConnections
-
-from ...agent.remote.client import RemoteAgentClient
-from ...agent.remote.payload import get_remote_agent_payload_src
+from omllm.agent.remote.client import RemoteAgentClient
+from omllm.agent.remote.payload import get_remote_agent_payload_src
 
 
 ##

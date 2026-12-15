@@ -3,10 +3,10 @@ import types
 
 from omcore import dataclasses as dc
 from omcore import inject as inj
+from omllm import llm
+from omllm.core.apikeys import ApiKeyResolverImpl
+from omllm.core.registry import globals as reg
 
-from .. import llm
-from ..core.apikeys import ApiKeyResolverImpl
-from ..core.registry import globals as reg
 from .docker.inject import bind_docker
 from .drivers.inject import bind_drivers
 from .hub.inject import HubConfig

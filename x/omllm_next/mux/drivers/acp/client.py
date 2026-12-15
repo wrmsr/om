@@ -10,8 +10,7 @@ from omcore import marshal as msh
 from omcore.logs import all as logs
 from omcore.specs import jsonrpc as jr
 from omcore.specs.jsonrpc import pipelines as jpl
-
-from ....specs.acp import protocol as acp
+from omllm.specs.acp import protocol as acp
 
 
 UpdateHandler: ta.TypeAlias = ta.Callable[[acp.SessionNotification], None]

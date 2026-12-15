@@ -16,8 +16,7 @@ from omcore import check
 from omcore import marshal as msh
 from omcore.specs import jsonrpc as jr
 from omcore.specs.jsonrpc import pipelines as jpl
-
-from ...specs.acp import protocol as acp
+from omllm.specs.acp import protocol as acp
 
 
 ##

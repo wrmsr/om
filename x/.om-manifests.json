@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "module": ".omllm_next.mux.__main__",
+    "attr": null,
+    "file": "x/omllm_next/mux/__main__.py",
+    "line": 1,
+    "value": {
+      "!omdev.cli.types.CliModule": {
+        "name": [
+          "mux"
+        ],
+        "module": "x.omllm_next.mux.__main__"
+      }
+    }
+  }
+]

@@ -14,8 +14,8 @@ import typing as ta
 from omcore import check
 from omcore.formats.json import all as json
 from omcore.logs import all as logs
+from omllm.specs.acp import protocol as acp
 
-from ....specs.acp import protocol as acp
 from ...docker.commands import build_docker_exec_argv
 from ...docker.runner import ContainerManager
 from ...docker.runner import PreparedContainer

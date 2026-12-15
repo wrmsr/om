@@ -8,8 +8,8 @@ import urllib.parse
 from omcore import marshal as msh
 from omcore.formats.json import all as json
 from omcore.http import all as http
+from omllm.core.http.sse import Utf8SseDecoder
 
-from ...core.http.sse import Utf8SseDecoder
 from ..hub.hub import HubSnapshot
 from ..types.errors import MuxError
 from ..types.events import MuxEventEnvelope

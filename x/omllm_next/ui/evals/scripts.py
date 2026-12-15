@@ -1,6 +1,6 @@
 import json
 
-from ... import llm
+from omllm import llm
 
 
 ##

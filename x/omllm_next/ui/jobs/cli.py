@@ -9,8 +9,8 @@ import time
 
 from omcore import lang
 from omdev.home.paths import get_home_paths
+from omllm.agent.environment.local import environment_resolve_cwd
 
-from ...agent.environment.local import environment_resolve_cwd
 from .store import Job
 from .store import JobStore
 from .texts import display_job_text

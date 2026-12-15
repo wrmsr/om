@@ -10,9 +10,9 @@ import sys
 import typing as ta
 
 from omcore import dataclasses as dc
+from omllm import agent as agn
+from omllm import llm
 
-from ... import agent as agn
-from ... import llm
 from .commands import CommandResult
 from .commands import run_command
 from .inject import eval_agent

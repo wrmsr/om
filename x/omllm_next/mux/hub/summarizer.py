@@ -4,8 +4,8 @@ import typing as ta
 from omcore import check
 from omcore import lang
 from omcore.logs import all as logs
+from omllm import llm
 
-from ... import llm
 from ..types.messages import TranscriptItem
 
 
