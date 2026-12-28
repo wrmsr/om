@@ -37,7 +37,7 @@ def test_prefix_resume():
             assert r1b.reused == len(p1) and r1b.tokens == out1, (ops.name, spec)
 
             # 2. a follow-up: prompt + the answer + new tokens resumes from the generation-end snapshot
-            p2 = p1 + out1 + extra
+            p2 = p1 + out1 + extra  # type: ignore
             cold = load_qwen35(src, ops, dtype='f32', verbose=False, mtp=True)
             ref = generate(cold, p2, max_new_tokens=9, spec=spec).tokens
             r2 = generate(model, p2, max_new_tokens=9, spec=spec, prefix_cache=pc)
@@ -57,17 +57,17 @@ def test_prefix_resume():
         pc._make_room(0)  # noqa
         tiers = sorted(e.tier for e in pc.entries.values())
         assert tiers == ['device', 'host'], tiers
-        rh = generate(model, p1 + out1[:2], max_new_tokens=4, prefix_cache=pc)
+        rh = generate(model, p1 + out1[:2], max_new_tokens=4, prefix_cache=pc)  # type: ignore
         out_h = rh.tokens
         assert rh.reused >= len(p1)
         cold_model = load_qwen35(src, ops, dtype='f32', verbose=False, mtp=True)
-        cold_h = generate(cold_model, p1 + out1[:2], max_new_tokens=4).tokens
+        cold_h = generate(cold_model, p1 + out1[:2], max_new_tokens=4).tokens  # type: ignore
         assert out_h == cold_h, (ops.name, out_h, cold_h)
 
         # 4. clear (after a warm-up): nothing left to resume from, the statistics reset
         pc.clear()
         assert not pc.entries and pc.hits == pc.misses == pc.matched_tokens == 0
-        assert generate(model, p1 + out1[:2], max_new_tokens=4, prefix_cache=pc).reused == 0
+        assert generate(model, p1 + out1[:2], max_new_tokens=4, prefix_cache=pc).reused == 0  # type: ignore
         assert pc.hits == 0 and pc.misses == 1
 
         # 4. no host budget: eviction drops

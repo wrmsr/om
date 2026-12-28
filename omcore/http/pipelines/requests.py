@@ -170,7 +170,7 @@ class IoPipelineHttpRequestObjects(IoPipelineHttpMessageObjects):
             method=request.method,
             # latin-1, like the parser's field value decoding: it is total (the parser accepts non-ascii targets by
             # default) and round-trips byte-for-byte back out through the encoder.
-            target=check.not_none(request.request_target).decode('latin-1'),  # type: ignore[attr-defined]
+            target=check.not_none(request.request_target).decode('latin-1'),
             version=request.http_version,
             headers=HttpHeaders(parsed.headers.entries),
             parsed=parsed,

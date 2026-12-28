@@ -109,6 +109,7 @@ def test_key_cmp_can_sort_with_custom_reverse_key_order() -> None:
 
 @pytest.mark.parametrize('protocol', range(pickle.HIGHEST_PROTOCOL + 1))
 def test_key_cmp_pickle(protocol) -> None:
+    kc: ta.Any
     for kc in [
         key_cmp(),
         key_cmp(cmp),

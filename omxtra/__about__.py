@@ -24,7 +24,7 @@ class Project(ProjectBase):
         ],
 
         'ssh': [
-            'asyncssh ~= 2.24',  # cffi
+            'asyncssh ~= 2.25',  # cffi
 
             'paramiko ~= 5.1',  # !! LGPL
         ],

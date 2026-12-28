@@ -422,6 +422,9 @@ def test_concrete_values_are_conformed():
     assert override(SetOp(parse_path('ratio'), ConstOpValue(5))).ratio == 5.
     assert override(SetOp(parse_path('extra.x'), ConstOpValue({'a': (1, '2')}))).extra == {'x': {'a': [1, '2']}}
 
+    op: ta.Any
+    match: ta.Any
+
     # They arrive already typed, so nothing about them is reinterpreted.
     for op, match in [
         (('@f', load({'version': 1.10})), r"Expected str at 'version', got number 1\.1"),

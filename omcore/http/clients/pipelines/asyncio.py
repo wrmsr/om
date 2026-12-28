@@ -199,7 +199,7 @@ class AsyncioIoPipelineAsyncHttpClient(AsyncHttpClient, BaseIoPipelineHttpClient
 
                 #
 
-                response = check.not_none(response)  # type: ignore[assignment]
+                response = check.not_none(response)
 
                 head: IoPipelineHttpResponseHead
 

@@ -402,7 +402,7 @@ class StdRenderer(Renderer):
             *(['from', self.render(o.from_)] if o.from_ is not None else []),
             *(['where', self.render(o.where)] if o.where is not None else []),
 
-            *(['order by', tp.List([self.render(e) for e in o.order_by])] if o.order_by else []),
+            *(['order by', tp.List([self.render(e) for e in o.order_by])] if o.order_by else []),  # type: ignore[list-item]  # noqa
 
             *(['limit', self.render(o.limit)] if o.limit is not None else []),
             *(['offset', self.render(o.offset)] if o.offset is not None else []),

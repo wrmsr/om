@@ -1889,7 +1889,7 @@ def _process_dataclass__c0ba06a18c91dd1715bbe7fc0e6820039da33cb7():
 
 
 @_register(
-    installer_sha1='bae7556cb56e96c80515a39e132aa18079f25f28',
+    installer_sha1='388222a36d47e29bac9a2fb3e5290d1a9a155e37',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -1898,16 +1898,17 @@ def _process_dataclass__c0ba06a18c91dd1715bbe7fc0e6820039da33cb7():
             "issing', None, False, False, False), (('group_name', True, True, None, True, True, False, None), 'instance"
             "', 'missing', None, False, False, False), (('vpc_id', True, True, None, True, True, False, None), 'instanc"
             "e', 'value', None, False, False, False), (('tag_specifications', True, True, None, True, True, False, None"
-            "), 'instance', 'value', None, False, False, False), (('dry_run', True, True, None, True, True, False, None"
-            "), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (Fa"
-            "lse, False, ()), ((),), (), (False,)))"
+            "), 'instance', 'value', None, False, False, False), (('max_rules', True, True, None, True, True, False, No"
+            "ne), 'instance', 'value', None, False, False, False), (('dry_run', True, True, None, True, True, False, No"
+            "ne), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), ("
+            "False, False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'CreateSecurityGroupRequest'),
     ),
 )
-def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
+def _process_dataclass__388222a36d47e29bac9a2fb3e5290d1a9a155e37():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -1923,6 +1924,8 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
         __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
         __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
         __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__init__fields__6__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__6__default = __dataclass__spec.fields[6].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -1937,6 +1940,7 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
                 group_name=self.group_name,
                 vpc_id=self.vpc_id,
                 tag_specifications=self.tag_specifications,
+                max_rules=self.max_rules,
                 dry_run=self.dry_run,
             )
 
@@ -1952,6 +1956,7 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
                 self.group_name == other.group_name and
                 self.vpc_id == other.vpc_id and
                 self.tag_specifications == other.tag_specifications and
+                self.max_rules == other.max_rules and
                 self.dry_run == other.dry_run
             )
 
@@ -1963,6 +1968,7 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
             'group_name',
             'vpc_id',
             'tag_specifications',
+            'max_rules',
             'dry_run',
         }
 
@@ -1992,6 +1998,7 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
                 self.group_name,
                 self.vpc_id,
                 self.tag_specifications,
+                self.max_rules,
                 self.dry_run,
             ))
 
@@ -2004,12 +2011,14 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
             group_name: __dataclass__init__fields__2__annotation,
             vpc_id: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
             tag_specifications: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
-            dry_run: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
+            max_rules: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
+            dry_run: __dataclass__init__fields__6__annotation = __dataclass__init__fields__6__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'description', description)
             __dataclass__object_setattr(self, 'group_name', group_name)
             __dataclass__object_setattr(self, 'vpc_id', vpc_id)
             __dataclass__object_setattr(self, 'tag_specifications', tag_specifications)
+            __dataclass__object_setattr(self, 'max_rules', max_rules)
             __dataclass__object_setattr(self, 'dry_run', dry_run)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
@@ -2021,6 +2030,7 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
             parts.append(f"group_name={self.group_name!r}")
             parts.append(f"vpc_id={self.vpc_id!r}")
             parts.append(f"tag_specifications={self.tag_specifications!r}")
+            parts.append(f"max_rules={self.max_rules!r}")
             parts.append(f"dry_run={self.dry_run!r}")
             return (
                 f"{self.__class__.__qualname__}("
@@ -2034,7 +2044,7 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
 
 
 @_register(
-    installer_sha1='674090e8396568d4019833b4910e9cb67eafa2db',
+    installer_sha1='3edbc33986d7430ae9d042c3c9ed95424b08bfd1',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -2042,15 +2052,16 @@ def _process_dataclass__bae7556cb56e96c80515a39e132aa18079f25f28():
             "', None, False, False, False), (('group_id', True, True, None, True, True, False, None), 'instance', 'valu"
             "e', None, False, False, False), (('tags', True, True, None, True, True, False, None), 'instance', 'value',"
             " None, False, False, False), (('security_group_arn', True, True, None, True, True, False, None), 'instance"
-            "', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, "
-            "()), ((),), (), (False,)))"
+            "', 'value', None, False, False, False), (('max_rules', True, True, None, True, True, False, None), 'instan"
+            "ce', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False"
+            ", ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'CreateSecurityGroupResult'),
     ),
 )
-def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
+def _process_dataclass__3edbc33986d7430ae9d042c3c9ed95424b08bfd1():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -2064,6 +2075,8 @@ def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
         __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
         __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
         __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -2077,6 +2090,7 @@ def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
                 group_id=self.group_id,
                 tags=self.tags,
                 security_group_arn=self.security_group_arn,
+                max_rules=self.max_rules,
             )
 
         __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
@@ -2089,7 +2103,8 @@ def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
             return (
                 self.group_id == other.group_id and
                 self.tags == other.tags and
-                self.security_group_arn == other.security_group_arn
+                self.security_group_arn == other.security_group_arn and
+                self.max_rules == other.max_rules
             )
 
         __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
@@ -2099,6 +2114,7 @@ def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
             'group_id',
             'tags',
             'security_group_arn',
+            'max_rules',
         }
 
         def __setattr__(self, name, value):
@@ -2126,6 +2142,7 @@ def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
                 self.group_id,
                 self.tags,
                 self.security_group_arn,
+                self.max_rules,
             ))
 
         __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
@@ -2136,10 +2153,12 @@ def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
             group_id: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
             tags: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
             security_group_arn: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
+            max_rules: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'group_id', group_id)
             __dataclass__object_setattr(self, 'tags', tags)
             __dataclass__object_setattr(self, 'security_group_arn', security_group_arn)
+            __dataclass__object_setattr(self, 'max_rules', max_rules)
 
         __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
 
@@ -2149,6 +2168,7 @@ def _process_dataclass__674090e8396568d4019833b4910e9cb67eafa2db():
             parts.append(f"group_id={self.group_id!r}")
             parts.append(f"tags={self.tags!r}")
             parts.append(f"security_group_arn={self.security_group_arn!r}")
+            parts.append(f"max_rules={self.max_rules!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -15905,6 +15925,133 @@ def _process_dataclass__0b39233bdb02011df7a2b85c6ca59049c2d04941():
 
 
 @_register(
+    installer_sha1='cc5b9673a23f17ddf3487945800dbe8ff2b9d6a6',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
+            "e, False, False, False), ((('__shape__', True, True, None, True, None, False, None), 'class_var', 'missing"
+            "', None, False, False, False), (('value', True, True, None, True, True, False, None), 'instance', 'value',"
+            " None, False, False, False), (('status', True, True, None, True, True, False, None), 'instance', 'value', "
+            "None, False, False, False), (('message', True, True, None, True, True, False, None), 'instance', 'value', "
+            "None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),), "
+            "(), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('ominfra.clouds.aws.models.services.ec2', 'MaxRulesUpdate'),
+    ),
+)
+def _process_dataclass__cc5b9673a23f17ddf3487945800dbe8ff2b9d6a6():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                value=self.value,
+                status=self.status,
+                message=self.message,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.value == other.value and
+                self.status == other.status and
+                self.message == other.message
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            '__shape__',
+            'value',
+            'status',
+            'message',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.value,
+                self.status,
+                self.message,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            *,
+            value: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
+            status: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
+            message: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'value', value)
+            __dataclass__object_setattr(self, 'status', status)
+            __dataclass__object_setattr(self, 'message', message)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"value={self.value!r}")
+            parts.append(f"status={self.status!r}")
+            parts.append(f"message={self.message!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
     installer_sha1='95c98a8b5a91a8ced9bc86332c37267d6ccaf533',
     spec_keys=(
         (
@@ -21592,7 +21739,7 @@ def _process_dataclass__bb796ced2aabf3db0a6b246e694a6cd7017adc79():
 
 
 @_register(
-    installer_sha1='b0e2e3537374eec1c8bd767dc2edcde68d3f839d',
+    installer_sha1='67788b7d7cdfceda5e508c0e4941a560aae9d310',
     spec_keys=(
         (
             "(((True, True, True, False, False, True, True, True, False, False, False, False, False, False, False, Fals"
@@ -21602,19 +21749,21 @@ def _process_dataclass__bb796ced2aabf3db0a6b246e694a6cd7017adc79():
             "stance', 'value', None, False, False, False), (('tags', True, True, None, True, True, False, None), 'insta"
             "nce', 'value', None, False, False, False), (('vpc_id', True, True, None, True, True, False, None), 'instan"
             "ce', 'value', None, False, False, False), (('security_group_arn', True, True, None, True, True, False, Non"
-            "e), 'instance', 'value', None, False, False, False), (('owner_id', True, True, None, True, True, False, No"
-            "ne), 'instance', 'value', None, False, False, False), (('group_name', True, True, None, True, True, False,"
-            " None), 'instance', 'value', None, False, False, False), (('description', True, True, None, True, True, Fa"
-            "lse, None), 'instance', 'value', None, False, False, False), (('ip_permissions', True, True, None, True, T"
-            "rue, False, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), ("
-            "), (False,), (False, False, ()), ((),), (), (False,)))"
+            "e), 'instance', 'value', None, False, False, False), (('max_rules', True, True, None, True, True, False, N"
+            "one), 'instance', 'value', None, False, False, False), (('max_rules_update', True, True, None, True, True,"
+            " False, None), 'instance', 'value', None, False, False, False), (('owner_id', True, True, None, True, True"
+            ", False, None), 'instance', 'value', None, False, False, False), (('group_name', True, True, None, True, T"
+            "rue, False, None), 'instance', 'value', None, False, False, False), (('description', True, True, None, Tru"
+            "e, True, False, None), 'instance', 'value', None, False, False, False), (('ip_permissions', True, True, No"
+            "ne, True, True, False, None), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), "
+            "(False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
         ),
     ),
     cls_names=(
         ('ominfra.clouds.aws.models.services.ec2', 'SecurityGroup'),
     ),
 )
-def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
+def _process_dataclass__67788b7d7cdfceda5e508c0e4941a560aae9d310():
     def _process_dataclass(
         __class__,
         __dataclass__spec,
@@ -21640,6 +21789,10 @@ def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
         __dataclass__init__fields__08__default = __dataclass__spec.fields[8].default.must()
         __dataclass__init__fields__09__annotation = __dataclass__spec.fields[9].annotation
         __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
+        __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
+        __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
+        __dataclass__init__fields__11__annotation = __dataclass__spec.fields[11].annotation
+        __dataclass__init__fields__11__default = __dataclass__spec.fields[11].default.must()
         __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
         __dataclass__None = __dataclass__globals['__dataclass__None']
         __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
@@ -21655,6 +21808,8 @@ def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
                 tags=self.tags,
                 vpc_id=self.vpc_id,
                 security_group_arn=self.security_group_arn,
+                max_rules=self.max_rules,
+                max_rules_update=self.max_rules_update,
                 owner_id=self.owner_id,
                 group_name=self.group_name,
                 description=self.description,
@@ -21674,6 +21829,8 @@ def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
                 self.tags == other.tags and
                 self.vpc_id == other.vpc_id and
                 self.security_group_arn == other.security_group_arn and
+                self.max_rules == other.max_rules and
+                self.max_rules_update == other.max_rules_update and
                 self.owner_id == other.owner_id and
                 self.group_name == other.group_name and
                 self.description == other.description and
@@ -21689,6 +21846,8 @@ def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
             'tags',
             'vpc_id',
             'security_group_arn',
+            'max_rules',
+            'max_rules_update',
             'owner_id',
             'group_name',
             'description',
@@ -21722,6 +21881,8 @@ def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
                 self.tags,
                 self.vpc_id,
                 self.security_group_arn,
+                self.max_rules,
+                self.max_rules_update,
                 self.owner_id,
                 self.group_name,
                 self.description,
@@ -21738,16 +21899,20 @@ def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
             tags: __dataclass__init__fields__03__annotation = __dataclass__init__fields__03__default,
             vpc_id: __dataclass__init__fields__04__annotation = __dataclass__init__fields__04__default,
             security_group_arn: __dataclass__init__fields__05__annotation = __dataclass__init__fields__05__default,
-            owner_id: __dataclass__init__fields__06__annotation = __dataclass__init__fields__06__default,
-            group_name: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
-            description: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
-            ip_permissions: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
+            max_rules: __dataclass__init__fields__06__annotation = __dataclass__init__fields__06__default,
+            max_rules_update: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
+            owner_id: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
+            group_name: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
+            description: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            ip_permissions: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
         ) -> __dataclass__None:
             __dataclass__object_setattr(self, 'group_id', group_id)
             __dataclass__object_setattr(self, 'ip_permissions_egress', ip_permissions_egress)
             __dataclass__object_setattr(self, 'tags', tags)
             __dataclass__object_setattr(self, 'vpc_id', vpc_id)
             __dataclass__object_setattr(self, 'security_group_arn', security_group_arn)
+            __dataclass__object_setattr(self, 'max_rules', max_rules)
+            __dataclass__object_setattr(self, 'max_rules_update', max_rules_update)
             __dataclass__object_setattr(self, 'owner_id', owner_id)
             __dataclass__object_setattr(self, 'group_name', group_name)
             __dataclass__object_setattr(self, 'description', description)
@@ -21763,6 +21928,8 @@ def _process_dataclass__b0e2e3537374eec1c8bd767dc2edcde68d3f839d():
             parts.append(f"tags={self.tags!r}")
             parts.append(f"vpc_id={self.vpc_id!r}")
             parts.append(f"security_group_arn={self.security_group_arn!r}")
+            parts.append(f"max_rules={self.max_rules!r}")
+            parts.append(f"max_rules_update={self.max_rules_update!r}")
             parts.append(f"owner_id={self.owner_id!r}")
             parts.append(f"group_name={self.group_name!r}")
             parts.append(f"description={self.description!r}")

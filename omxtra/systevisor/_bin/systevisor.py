@@ -77,7 +77,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '75d984fbf925edb895fed05caa30369973dd359a'
+__om_amalg_sha1__ = '0a90d6dc436d92f62e38d75e864d0af9102bcc22'
 
 
 def __om_amalg__():  # noqa
@@ -180,12 +180,12 @@ def __om_amalg__():  # noqa
             dict(sha1='4ac10f7475603737cd412174980e0a63a88a6b03', mod='omxtra.systevisor.handoff.inject', path='handoff/inject.py'),  # noqa
             dict(sha1='6078a5b16d28dc7dffb7cd8ff7a942dd2b539fef', mod='omxtra.systevisor.runtime.log_sinks', path='runtime/log_sinks.py'),  # noqa
             dict(sha1='9198c381d5a1e2a6e5f4da8c7286fe758d001843', mod='omxtra.systevisor.selfupdate.envelope', path='selfupdate/envelope.py'),  # noqa
-            dict(sha1='46c0a4008cdbce7493f2358eb9541a48adacf64e', mod='omcore.formats.yaml.goyaml.parsing', path='../../omcore/formats/yaml/goyaml/parsing.py'),  # noqa
+            dict(sha1='39498ebbb53adb6b8d976078b092abd9455123b4', mod='omcore.formats.yaml.goyaml.parsing', path='../../omcore/formats/yaml/goyaml/parsing.py'),  # noqa
             dict(sha1='06a58986cd080c3f94434e717bc71b46b904345e', mod='omcore.http.pipelines.chunking', path='../../omcore/http/pipelines/chunking.py'),  # noqa
             dict(sha1='e0aad49964caf7da565a491985ad33df2329c0b5', mod='omcore.http.pipelines.compression.compressors', path='../../omcore/http/pipelines/compression/compressors.py'),  # noqa
             dict(sha1='a908181843fa77f0e02c8c535b90941eb53e04f1', mod='omcore.http.pipelines.compression.decompressors', path='../../omcore/http/pipelines/compression/decompressors.py'),  # noqa
             dict(sha1='28131f0adea16efe9d6b3168d8d6275a7f9cf21b', mod='omcore.http.pipelines.encoders', path='../../omcore/http/pipelines/encoders.py'),  # noqa
-            dict(sha1='e354039d5c8bfa424cd0e3aa92c04d732c54d488', mod='omcore.http.pipelines.requests', path='../../omcore/http/pipelines/requests.py'),  # noqa
+            dict(sha1='92e4249cfb8e0e4cf3cc4a7eb7440df7b822a78c', mod='omcore.http.pipelines.requests', path='../../omcore/http/pipelines/requests.py'),  # noqa
             dict(sha1='ae664753451a32b654f52a51101e177d339a3064', mod='omcore.http.pipelines.responses', path='../../omcore/http/pipelines/responses.py'),  # noqa
             dict(sha1='4ef65169c8706bd86c91a9ad92aae1fb9c2092df', mod='omcore.io.streambufs.framing', path='../../omcore/io/streambufs/framing.py'),  # noqa
             dict(sha1='551e6377cf1152cb40536cc10c46a959dd940da7', mod='omcore.io.streambufs.segmented', path='../../omcore/io/streambufs/segmented.py'),  # noqa
@@ -29730,7 +29730,7 @@ class YamlParser:
             return node5
 
         if YamlParseToken.type(tk) == YamlTokenType.COMMENT:
-            return ta.cast('YamlErrorOr[YamlNode]', check.not_none(self.parse_comment(ctx)))
+            return check.not_none(self.parse_comment(ctx))
 
         elif YamlParseToken.type(tk) == YamlTokenType.TAG:
             return self.parse_tag(ctx)
@@ -32078,7 +32078,7 @@ class IoPipelineHttpRequestObjects(IoPipelineHttpMessageObjects):
             method=request.method,
             # latin-1, like the parser's field value decoding: it is total (the parser accepts non-ascii targets by
             # default) and round-trips byte-for-byte back out through the encoder.
-            target=check.not_none(request.request_target).decode('latin-1'),  # type: ignore[attr-defined]
+            target=check.not_none(request.request_target).decode('latin-1'),
             version=request.http_version,
             headers=HttpHeaders(parsed.headers.entries),
             parsed=parsed,

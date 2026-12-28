@@ -131,7 +131,7 @@ class ProxySet(ta.AbstractSet[T], Proxy):
     def __xor__(self, s: ta.AbstractSet[T]) -> ta.AbstractSet[T]:  # type: ignore
         return self._target ^ s
 
-    def __rxor__(self, s: ta.AbstractSet[T]) -> ta.AbstractSet[T]:
+    def __rxor__(self, s: ta.AbstractSet[T]) -> ta.AbstractSet[T]:  # type: ignore
         return s ^ self._target
 
     def isdisjoint(self, s: ta.Iterable[ta.Any]) -> bool:

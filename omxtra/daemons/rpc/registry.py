@@ -66,7 +66,7 @@ class RpcResponseEntry:
         with self._condition:
             if not self._condition.wait_for(lambda: self._response is not None, timeout_s):
                 raise TimeoutError('Timed out waiting for an in-progress RPC response')
-            return ta.cast(RpcWireResponse, check.not_none(self._response))
+            return check.not_none(self._response)
 
     def add_done_callback(self, fn: ta.Callable[[RpcWireResponse], None]) -> None:
         with self._condition:

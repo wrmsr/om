@@ -314,6 +314,7 @@ class ThrottleReason(_base.Enum):
     RESERVED_FUNCTION_INVOCATION_RATE_LIMIT_EXCEEDED = 'ReservedFunctionInvocationRateLimitExceeded'
     CALLER_RATE_LIMIT_EXCEEDED = 'CallerRateLimitExceeded'
     CONCURRENT_SNAPSHOT_CREATE_LIMIT_EXCEEDED = 'ConcurrentSnapshotCreateLimitExceeded'
+    CONCURRENT_JOB_LIMIT_EXCEEDED = 'ConcurrentJobLimitExceeded'
 
 
 Timeout = _ta.NewType('Timeout', int)

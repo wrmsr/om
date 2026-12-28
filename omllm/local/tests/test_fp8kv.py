@@ -86,7 +86,7 @@ def test_fp8_spec_and_snapshots():
     pc = PrefixCache(ops, 1 << 30, 1 << 30)
     out1 = generate(model, p1, max_new_tokens=6, spec=3, prefix_cache=pc).tokens
     assert len(out1) == 6 and len(pc.entries) == 2
-    p2 = p1 + out1 + extra
+    p2 = p1 + out1 + extra  # type: ignore
     cold_model = load_qwen35(src, ops, dtype='f32', verbose=False, mtp=True)
     cold = generate(cold_model, p2, max_new_tokens=6, spec=3).tokens
     rw = generate(model, p2, max_new_tokens=6, spec=3, prefix_cache=pc)

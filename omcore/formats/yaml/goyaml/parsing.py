@@ -1362,7 +1362,7 @@ class YamlParser:
             return node5
 
         if YamlParseToken.type(tk) == YamlTokenType.COMMENT:
-            return ta.cast('YamlErrorOr[YamlNode]', check.not_none(self.parse_comment(ctx)))
+            return check.not_none(self.parse_comment(ctx))
 
         elif YamlParseToken.type(tk) == YamlTokenType.TAG:
             return self.parse_tag(ctx)

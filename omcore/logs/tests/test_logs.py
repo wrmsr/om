@@ -95,4 +95,4 @@ class TestLogs(unittest.TestCase):
         ]
         for lr in handler.records:
             assert lr.exc_info is not None
-            assert lr.exc_info[1] is ve
+            assert lr.exc_info[1] is ve  # type: ignore

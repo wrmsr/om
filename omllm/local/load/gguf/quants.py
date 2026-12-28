@@ -780,7 +780,7 @@ class MXFP4(__Quant, qtype=GGMLQuantizationType.MXFP4):
         best = np.argmin(errs, axis=-1, keepdims=True)
 
         qs = best.reshape(n_blocks, 2, cls.block_size // 2).astype(np.uint8)
-        qs = qs[:, 0] | (qs[:, 1] << np.uint8(4))
+        qs = qs[:, 0] | (qs[:, 1] << np.uint8(4))  # type: ignore[assignment]
 
         qs = qs.reshape((n_blocks, cls.block_size // 2))
 
@@ -943,7 +943,7 @@ class IQ2_XXS(__Quant, qtype=GGMLQuantizationType.IQ2_XXS):
         signs = qs[..., 1].reshape((n_blocks, -1, 1)) >> np.array([0, 7, 14, 21], dtype=np.uint32).reshape((1, 1, 4))
         ksigns = np.frombuffer(cls.ksigns, dtype=np.uint8).reshape((1, 1, 1, 128))
         signs = (signs & np.uint32(0x7F)).reshape((n_blocks, -1, 4, 1))
-        signs = np.take_along_axis(ksigns, signs, axis=-1)
+        signs = np.take_along_axis(ksigns, signs, axis=-1)  # type: ignore
         signs = signs.reshape((n_blocks, -1, 4, 1)) >> np.array(list(range(8)), dtype=np.uint8).reshape((1, 1, 1, 8))
         signs = signs & np.uint8(0x01)
         signs = np.where(signs == 0, np.float32(1), np.float32(-1))
@@ -1446,7 +1446,7 @@ class IQ1_M(__Quant, qtype=GGMLQuantizationType.IQ1_M):
             np.array([12, 8, 4, 0], dtype=np.uint16).reshape((1, 4))
         )
         d = d[..., 0] | d[..., 1] | d[..., 2] | d[..., 3]
-        d = d.view(np.float16).astype(np.float32).reshape((n_blocks, 1))
+        d = d.view(np.float16).astype(np.float32).reshape((n_blocks, 1))  # type: ignore[assignment]
 
         scales = scales.reshape(n_blocks, -1, 1) >> np.array([0, 3, 6, 9], dtype=np.uint16).reshape((1, 1, 4))
         scales = (scales & 0x07).reshape((n_blocks, -1))

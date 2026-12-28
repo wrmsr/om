@@ -99,10 +99,12 @@ class AsyncsshSshCommandRunner(CommandRunner):
         async with asyncssh.connect(
                 self._cfg.host,
                 encoding=None,
-                **(dict(port=int(self._cfg.port)) if self._cfg.port is not None else {}),
-                **(dict(username=self._cfg.username) if self._cfg.username is not None else {}),
-                **(dict(password=self._cfg.password) if self._cfg.password is not None else {}),
-                **(dict(client_keys=[self._cfg.key_file_path]) if self._cfg.key_file_path is not None else {}),
+                **lang.opt_kw(  # type: ignore
+                    port=int(self._cfg.port),  # type: ignore
+                    username=self._cfg.username,
+                    password=self._cfg.password,
+                ),
+                **(dict(client_keys=[self._cfg.key_file_path]) if self._cfg.key_file_path is not None else {}),  # type: ignore  # noqa
                 known_hosts=None,
         ) as conn:
             proc: asyncssh.SSHClientProcess

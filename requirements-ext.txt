@@ -19,7 +19,7 @@ google-cloud-compute==1.59.0  # @om-venv !15t
 
 matplotlib==3.11.2
 
-torch==2.15.0
+torch==2.16.0
 torchvision==0.29.2
 # torchcodec==0.7.0
 
@@ -49,7 +49,7 @@ jedi==0.20.2
 watchdog==7.1.1
 
 pyright[nodejs]==1.1.414
-basedpyright==1.40.2
+basedpyright==1.40.3  # FIXME: rip
 
 blobfile==3.3.0
 
@@ -71,8 +71,8 @@ wasmtime==51.0.0
 ##
 # bins
 
-deno==2.9.9
-playwright==1.65.3
+deno==2.9.10
+playwright==1.66.1
 ripgrep==15.1.0
 # mojo==1.2.0
 
@@ -80,10 +80,10 @@ ripgrep==15.1.0
 ##
 # diag
 
-yappi==1.7.6
+yappi==1.7.8
 pyinstrument==5.1.4
 
-debugpy==1.8.22
+debugpy==1.8.23
 
 
 ##
@@ -103,5 +103,5 @@ mpmath==1.3.0  # via sympy
 jaraco.functools==4.6.0
 pandas==3.1.2
 
-httpcore2==2.18.1  # via hf
-httpx2==2.18.1
+httpcore2==2.18.2  # via hf
+httpx2==2.18.2

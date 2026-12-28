@@ -74,7 +74,7 @@ class Project(ProjectBase):
         ],
 
         'mypy': [
-            'mypy ~= 2.4',
+            'mypy ~= 2.5',
         ],
 
         'secrets': [
@@ -98,13 +98,13 @@ class Project(ProjectBase):
             'mysql-connector-python ~= 26.10',
             'mysqlclient ~= 2.3',
 
-            'snowflake-connector-python ~= 5.3',
+            'snowflake-connector-python ~= 5.4',
 
             'aiomysql ~= 0.3',
             'aiosqlite ~= 0.22',
             'asyncpg ~= 0.32',
 
-            'apsw ~= 3.54',
+            'apsw ~= 3.55',
 
             'sqlean.py ~= 3.55',
 
@@ -118,7 +118,7 @@ class Project(ProjectBase):
         'text': [
             'markupsafe ~= 3.0',
 
-            'markdown-it-py ~= 4.3',
+            'markdown-it-py ~= 4.4',
             'mdit-py-plugins ~= 0.7',
 
             'jinja2 ~= 3.1',

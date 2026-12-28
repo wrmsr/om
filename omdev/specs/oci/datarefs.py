@@ -127,7 +127,7 @@ class OciDataRefInfo:
     @cached_nullary
     def sha256(self) -> str:
         with open_oci_data_ref(self.data) as f:
-            return hashlib.file_digest(f, 'sha256').hexdigest()  # type: ignore[arg-type]
+            return hashlib.file_digest(f, 'sha256').hexdigest()  # type: ignore[call-overload]
 
     @cached_nullary
     def digest(self) -> str:

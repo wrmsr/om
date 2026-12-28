@@ -91,7 +91,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = 'ce03a89809c721d3eb5db6795f19ff01980faf00'
+__om_amalg_sha1__ = '9cc4c1e4875958bb887928f9208bb4a727c9794d'
 
 
 def __om_amalg__():  # noqa
@@ -158,7 +158,7 @@ def __om_amalg__():  # noqa
             dict(sha1='067fa8aa3e2708c8108fd395f2c12a910a9f071b', mod='omdev.ci.github.api.v1.api', path='github/api/v1/api.py'),  # noqa
             dict(sha1='c100085029c5394a8dd23cd53385f73f5c16ba6c', mod='omdev.ci.github.api.v2.api', path='github/api/v2/api.py'),  # noqa
             dict(sha1='9bf24b05603cd1a82db8be8b645bbad3e0d3f22f', mod='omdev.ci.github.bootstrap', path='github/bootstrap.py'),  # noqa
-            dict(sha1='19c6cf61c96efe6f667608a8eda120a0ad1ef466', mod='omdev.specs.oci.datarefs', path='../specs/oci/datarefs.py'),  # noqa
+            dict(sha1='a940fdf0ff5b6c85b51d19c7779af50957e50aea', mod='omdev.specs.oci.datarefs', path='../specs/oci/datarefs.py'),  # noqa
             dict(sha1='6cc7a1a64a91b96144c150ac4e0006bfe2caa3e0', mod='omdev.specs.oci.pack.unpacking', path='../specs/oci/pack/unpacking.py'),  # noqa
             dict(sha1='643ea018c916268b80efe227a13979c84c59be3c', mod='omcore.argparse.cli', path='../../omcore/argparse/cli.py'),  # noqa
             dict(sha1='2e3ccc17b95307033f4d7980850a463617d3c357', mod='omcore.asyncs.asyncio.sockets', path='../../omcore/asyncs/asyncio/sockets.py'),  # noqa
@@ -204,12 +204,12 @@ def __om_amalg__():  # noqa
             dict(sha1='f65920d9104c79ab186d4d04f0d52f2c6ad185b6', mod='omdev.dataserver.routes', path='../dataserver/routes.py'),  # noqa
             dict(sha1='803842842e9b3f1d51ccb48c41c7fb7df9d833b3', mod='omdev.specs.oci.media', path='../specs/oci/media.py'),  # noqa
             dict(sha1='8f343e23dbd144c77e9dcdeb6d5e37c7649402ad', mod='omdev.specs.oci.pack.packing', path='../specs/oci/pack/packing.py'),  # noqa
-            dict(sha1='46c0a4008cdbce7493f2358eb9541a48adacf64e', mod='omcore.formats.yaml.goyaml.parsing', path='../../omcore/formats/yaml/goyaml/parsing.py'),  # noqa
+            dict(sha1='39498ebbb53adb6b8d976078b092abd9455123b4', mod='omcore.formats.yaml.goyaml.parsing', path='../../omcore/formats/yaml/goyaml/parsing.py'),  # noqa
             dict(sha1='06a58986cd080c3f94434e717bc71b46b904345e', mod='omcore.http.pipelines.chunking', path='../../omcore/http/pipelines/chunking.py'),  # noqa
             dict(sha1='e0aad49964caf7da565a491985ad33df2329c0b5', mod='omcore.http.pipelines.compression.compressors', path='../../omcore/http/pipelines/compression/compressors.py'),  # noqa
             dict(sha1='a908181843fa77f0e02c8c535b90941eb53e04f1', mod='omcore.http.pipelines.compression.decompressors', path='../../omcore/http/pipelines/compression/decompressors.py'),  # noqa
             dict(sha1='28131f0adea16efe9d6b3168d8d6275a7f9cf21b', mod='omcore.http.pipelines.encoders', path='../../omcore/http/pipelines/encoders.py'),  # noqa
-            dict(sha1='e354039d5c8bfa424cd0e3aa92c04d732c54d488', mod='omcore.http.pipelines.requests', path='../../omcore/http/pipelines/requests.py'),  # noqa
+            dict(sha1='92e4249cfb8e0e4cf3cc4a7eb7440df7b822a78c', mod='omcore.http.pipelines.requests', path='../../omcore/http/pipelines/requests.py'),  # noqa
             dict(sha1='ae664753451a32b654f52a51101e177d339a3064', mod='omcore.http.pipelines.responses', path='../../omcore/http/pipelines/responses.py'),  # noqa
             dict(sha1='4ef65169c8706bd86c91a9ad92aae1fb9c2092df', mod='omcore.io.streambufs.framing', path='../../omcore/io/streambufs/framing.py'),  # noqa
             dict(sha1='551e6377cf1152cb40536cc10c46a959dd940da7', mod='omcore.io.streambufs.segmented', path='../../omcore/io/streambufs/segmented.py'),  # noqa
@@ -249,7 +249,7 @@ def __om_amalg__():  # noqa
             dict(sha1='4e96fde302b6850a9b71f301ed470a134fdb50a1', mod='omdev.ci.docker.buildcaching', path='docker/buildcaching.py'),  # noqa
             dict(sha1='7a738fd4ad7f182e43ed8c0111160fa65b69ea8f', mod='omdev.ci.docker.imagepulling', path='docker/imagepulling.py'),  # noqa
             dict(sha1='0cbbde48aea78269331af5e3168f7d28cd678fc7', mod='omdev.ci.github.api.v1.client', path='github/api/v1/client.py'),  # noqa
-            dict(sha1='192ab86b8ea87889f0cde46792772ff67f79c127', mod='omdev.ci.github.api.v2.client', path='github/api/v2/client.py'),  # noqa
+            dict(sha1='a1bec6b90af81d05416d84988f5f5c4afd3aae6f', mod='omdev.ci.github.api.v2.client', path='github/api/v2/client.py'),  # noqa
             dict(sha1='f144abd25304459d106e649b5fe9c051c7d27d70', mod='omcore.http.simple.pipelines.sync', path='../../omcore/http/simple/pipelines/sync.py'),  # noqa
             dict(sha1='00beddf93bbb2a02424db3916706fa442b1574ac', mod='omdev.ci.ci', path='ci.py'),
             dict(sha1='953ba94a76bc52321f4d6b40f9f673c2e456ba7f', mod='omdev.ci.github.cache', path='github/cache.py'),
@@ -13035,7 +13035,7 @@ class OciDataRefInfo:
     @cached_nullary
     def sha256(self) -> str:
         with open_oci_data_ref(self.data) as f:
-            return hashlib.file_digest(f, 'sha256').hexdigest()  # type: ignore[arg-type]
+            return hashlib.file_digest(f, 'sha256').hexdigest()  # type: ignore[call-overload]
 
     @cached_nullary
     def digest(self) -> str:
@@ -26233,7 +26233,7 @@ class YamlParser:
             return node5
 
         if YamlParseToken.type(tk) == YamlTokenType.COMMENT:
-            return ta.cast('YamlErrorOr[YamlNode]', check.not_none(self.parse_comment(ctx)))
+            return check.not_none(self.parse_comment(ctx))
 
         elif YamlParseToken.type(tk) == YamlTokenType.TAG:
             return self.parse_tag(ctx)
@@ -28581,7 +28581,7 @@ class IoPipelineHttpRequestObjects(IoPipelineHttpMessageObjects):
             method=request.method,
             # latin-1, like the parser's field value decoding: it is total (the parser accepts non-ascii targets by
             # default) and round-trips byte-for-byte back out through the encoder.
-            target=check.not_none(request.request_target).decode('latin-1'),  # type: ignore[attr-defined]
+            target=check.not_none(request.request_target).decode('latin-1'),
             version=request.http_version,
             headers=HttpHeaders(parsed.headers.entries),
             parsed=parsed,
@@ -37384,7 +37384,7 @@ class GithubCacheServiceV2Client(BaseGithubCacheClient):
         version = str(self._cache_version).zfill(GithubCacheServiceV2.VERSION_LENGTH)
 
         reserve_resp = check.not_none(await self._send_method_request(
-            GithubCacheServiceV2.CREATE_CACHE_ENTRY_METHOD,  # type: ignore[arg-type]
+            GithubCacheServiceV2.CREATE_CACHE_ENTRY_METHOD,
             GithubCacheServiceV2.CreateCacheEntryRequest(
                 key=fixed_key,
                 version=version,
@@ -37439,7 +37439,7 @@ class GithubCacheServiceV2Client(BaseGithubCacheClient):
         #
 
         commit_resp = check.not_none(await self._send_method_request(
-            GithubCacheServiceV2.FINALIZE_CACHE_ENTRY_METHOD,  # type: ignore[arg-type]
+            GithubCacheServiceV2.FINALIZE_CACHE_ENTRY_METHOD,
             GithubCacheServiceV2.FinalizeCacheEntryUploadRequest(
                 key=fixed_key,
                 size_bytes=file_size,

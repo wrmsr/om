@@ -323,7 +323,7 @@ def test_spec_decode_parity():
             self.accepted.append(rnd.accepted)
 
     cfg, hf, src = synthetic_source()
-    prompt = np.random.default_rng(6).integers(0, 256, 6).tolist()
+    prompt: ta.Any = np.random.default_rng(6).integers(0, 256, 6).tolist()
     n_new = 24
     k = 3
     for ops in backends():

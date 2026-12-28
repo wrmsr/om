@@ -106,8 +106,8 @@ class FooImpl:
         pass
 
 
-@static_check_is_foo_proto
-class BarImpl:  # type: ignore[type-var]  # FAILS
+@static_check_is_foo_proto  # type: ignore[type-var]  # FAILS
+class BarImpl:
     def bar(self) -> None:
         pass
 

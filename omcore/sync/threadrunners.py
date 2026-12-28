@@ -136,7 +136,7 @@ class SingleThreadRunner(BaseThreadRunner):
             v: ta.Any = None
             e: BaseException | None = None
             try:
-                v = req()  # type: ignore[operator]
+                v = req()
             except BaseException as e2:  # noqa
                 e = e2
 

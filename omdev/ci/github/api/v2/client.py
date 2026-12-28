@@ -130,7 +130,7 @@ class GithubCacheServiceV2Client(BaseGithubCacheClient):
         version = str(self._cache_version).zfill(GithubCacheServiceV2.VERSION_LENGTH)
 
         reserve_resp = check.not_none(await self._send_method_request(
-            GithubCacheServiceV2.CREATE_CACHE_ENTRY_METHOD,  # type: ignore[arg-type]
+            GithubCacheServiceV2.CREATE_CACHE_ENTRY_METHOD,
             GithubCacheServiceV2.CreateCacheEntryRequest(
                 key=fixed_key,
                 version=version,
@@ -185,7 +185,7 @@ class GithubCacheServiceV2Client(BaseGithubCacheClient):
         #
 
         commit_resp = check.not_none(await self._send_method_request(
-            GithubCacheServiceV2.FINALIZE_CACHE_ENTRY_METHOD,  # type: ignore[arg-type]
+            GithubCacheServiceV2.FINALIZE_CACHE_ENTRY_METHOD,
             GithubCacheServiceV2.FinalizeCacheEntryUploadRequest(
                 key=fixed_key,
                 size_bytes=file_size,

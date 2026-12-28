@@ -32,7 +32,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '7e79193c74ea9a46577defc9545375df512b0a38'
+__om_amalg_sha1__ = '75f91a04ee180c1dffa9d4e19f52b26f916a28d7'
 
 
 def __om_amalg__():  # noqa
@@ -46,7 +46,7 @@ def __om_amalg__():  # noqa
             dict(sha1='3c3cb038c1008425577157906ec0ccce4b5ce14d', mod='omcore.formats.yaml.goyaml.tokens', path='tokens.py'),  # noqa
             dict(sha1='e06a0e8a88ef896e4194e4f053dc7e2e14bbe631', mod='omcore.formats.yaml.goyaml.ast', path='ast.py'),
             dict(sha1='58956f9159780d5532d2d61fb6f11c8ac946003d', mod='omcore.formats.yaml.goyaml.scanning', path='scanning.py'),  # noqa
-            dict(sha1='46c0a4008cdbce7493f2358eb9541a48adacf64e', mod='omcore.formats.yaml.goyaml.parsing', path='parsing.py'),  # noqa
+            dict(sha1='39498ebbb53adb6b8d976078b092abd9455123b4', mod='omcore.formats.yaml.goyaml.parsing', path='parsing.py'),  # noqa
             dict(sha1='73e387af353d56ed6c3f817e490038aa1ba940c8', mod='omcore.formats.yaml.goyaml.decoding', path='decoding.py'),  # noqa
             dict(sha1='c442d50504a5899fc39a9b739dc6518849ff3220', mod='-', path='_amalg.py'),
         ],
@@ -8039,7 +8039,7 @@ class YamlParser:
             return node5
 
         if YamlParseToken.type(tk) == YamlTokenType.COMMENT:
-            return ta.cast('YamlErrorOr[YamlNode]', check.not_none(self.parse_comment(ctx)))
+            return check.not_none(self.parse_comment(ctx))
 
         elif YamlParseToken.type(tk) == YamlTokenType.TAG:
             return self.parse_tag(ctx)

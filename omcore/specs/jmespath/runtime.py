@@ -201,7 +201,7 @@ class PythonRuntime(Runtime):
 
     _ARITHMETIC_UNARY_FUNC: ta.Mapping[UnaryArithmeticOperator, ta.Callable[[ta.Any], ta.Any]] = {
         'minus': operator.neg,
-        'plus': lambda x: x,
+        'plus': lambda x: x,  # type: ignore
     }
 
     def __init__(self, dict_cls: type | None = None) -> None:

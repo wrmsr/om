@@ -20,18 +20,18 @@ class Project(ProjectBase):
         ],
 
         'interop': [
-            'huggingface-hub ~= 2.7',
+            'huggingface-hub ~= 2.8',
 
             'llama-cpp-python ~= 0.3',
 
-            'mlx ~= 0.32; sys_platform == "darwin"',
-            'mlx-lm ~= 0.32; sys_platform == "darwin"',
+            'mlx ~= 0.33; sys_platform == "darwin"',
+            'mlx-lm ~= 0.33; sys_platform == "darwin"',
 
-            'numpy ~= 2.5',
+            'numpy ~= 2.6',
 
-            'tinygrad ~= 0.14',
+            'tinygrad ~= 0.15',
 
-            'torch ~= 2.15',
+            'torch ~= 2.16',
             'triton ~= 3.8; sys_platform == "linux"',
 
             'transformers ~= 5.27',

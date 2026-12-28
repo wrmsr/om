@@ -34,7 +34,7 @@ ominfra = [
     'ominfra == 0.0.79',
 ]
 ssh = [
-    'asyncssh ~= 2.24',
+    'asyncssh ~= 2.25',
     'paramiko ~= 5.1',
 ]
 wiki = [
@@ -47,7 +47,7 @@ zmq = [
 all = [
     'omdev == 0.0.79',
     'ominfra == 0.0.79',
-    'asyncssh ~= 2.24',
+    'asyncssh ~= 2.25',
     'paramiko ~= 5.1',
     'mwparserfromhell ~= 0.7',
     'wikitextparser ~= 3.0',

@@ -615,11 +615,11 @@ def new(k: K, v: V) -> Node:
     return _make_leaf((k,), (v,))
 
 
-def find(
+def find(  # type: ignore[type-var]  # FIXME: lol
         root: Node | None,
         k: K,
         cmp: Comparator[K] | None,
-) -> V:  # type: ignore[type-var]  # FIXME: lol
+) -> V:
     v = _find(root, k, cmp if cmp is not None else _default_cmp)
 
     if v is _EMPTY:

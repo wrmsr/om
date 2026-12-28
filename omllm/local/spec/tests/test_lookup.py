@@ -236,7 +236,7 @@ def test_mtp_under_foreign_drafts():
                 k=k,
                 draft_vocab=draft_vocab,
             )
-            alt = _Alternate(ops, cfg.vocab_size, prompt + ref, mtp)
+            alt = _Alternate(ops, cfg.vocab_size, prompt + ref, mtp)  # type: ignore
             obs = Accepted()
             res = generate(model, prompt, max_new_tokens=n_new, draft=alt, observers=[obs])
 

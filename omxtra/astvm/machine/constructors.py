@@ -218,12 +218,12 @@ class MachineConstructors(MachineBase):
         elif len(numbers) == 2:
             start, stop, step = *numbers, 1
         else:
-            start, stop, step = numbers
+            start, stop, step = numbers  # type: ignore
 
         if step == 0:
             self._space.error('ValueError', 'range() arg 3 must not be zero')
 
-        self._push(self._space.new('range', RangeData(start, stop, step)))
+        self._push(self._space.new('range', RangeData(start, stop, step)))  # type: ignore
 
     def _task_bytes_count(self, task: Task) -> None:
         count = ta.cast(int, self._pop())

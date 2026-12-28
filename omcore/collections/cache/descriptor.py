@@ -202,6 +202,6 @@ def cache(
         scope = getattr(Scope, scope.upper())  # noqa
 
     def inner(fn):
-        return _CacheDescriptor(fn, scope, typed, **kwargs)  # type: ignore
+        return _CacheDescriptor(fn, scope, typed, **kwargs)
 
     return inner

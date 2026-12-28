@@ -183,7 +183,7 @@ def test_decoders_pass_on_buffers_and_steps():
             # with a prefix cache: a follow-up resumed from a stored state lands in the same buffers
             pc = PrefixCache(ops, device_bytes=1 << 30, host_bytes=1 << 30)
             first = generate(model, prompts[0], max_new_tokens=7, spec=spec, capacity=64, prefix_cache=pc)
-            more = prompts[0] + first.tokens + prompts[2]
+            more = prompts[0] + first.tokens + prompts[2]  # type: ignore
             ref = generate(fresh, more, max_new_tokens=7, spec=spec, capacity=64).tokens
             again = generate(model, more, max_new_tokens=7, spec=spec, capacity=64, prefix_cache=pc)
             assert again.reused == len(prompts[0]) + len(first.tokens) and again.tokens == ref, (kv_dtype, spec)
@@ -233,7 +233,7 @@ def test_short_prefills_through_the_captured_step():
             # a follow-up to a stored conversation: only its new tokens are prefilled, through the step
             pc = PrefixCache(ops, device_bytes=1 << 30, host_bytes=1 << 30)
             first = generate(model, long, prefix_cache=pc, step_prefill_max=32, **kw)
-            follow = long + first.tokens + short
+            follow = long + first.tokens + short  # type: ignore
             want = generate(fresh, follow, **kw).tokens
             eager_forwards.clear()
             again = generate(model, follow, prefix_cache=pc, step_prefill_max=32, **kw)
