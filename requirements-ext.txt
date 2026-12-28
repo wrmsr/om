@@ -97,7 +97,7 @@ debugpy==1.8.23
 ##
 # misc transitives
 
-fsspec==2026.6.0  # via datasets
+fsspec==2026.9.0  # via datasets
 
 mpmath==1.3.0  # via sympy
 jaraco.functools==4.6.0
