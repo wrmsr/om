@@ -3,22 +3,24 @@ import typing as ta
 from omcore import inject as inj
 from omcore import lang
 
-from ... import agent as agn
+from ..types.events import Event
+from ..types.events import EventSubscriber
+from ..types.events import EventSubscribers
 
 
 ##
 
 
 @lang.cached_function
-def event_subscribers_binder() -> inj.ItemsBinderHelper[agn.EventSubscriber]:
-    return inj.items_binder_helper[agn.EventSubscriber](agn.EventSubscribers)
+def event_subscribers_binder() -> inj.ItemsBinderHelper[EventSubscriber]:
+    return inj.items_binder_helper[EventSubscriber](EventSubscribers)
 
 
 #
 
 
 class HasOnAgentEvent(ta.Protocol):
-    def on_agent_event(self, ev: agn.Event) -> ta.Awaitable[None]: ...
+    def on_agent_event(self, ev: Event) -> ta.Awaitable[None]: ...
 
 
 def bind_on_agent_event_subscriber(cls: type[HasOnAgentEvent]) -> inj.Elements:

@@ -51,14 +51,14 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '93a14a3ac9bad7025184c561957963407e035748'
+__om_amalg_sha1__ = '16b3ec47dc17eed4136dc5c79423136de204d84e'
 
 
 def __om_amalg__():  # noqa
     return dict(
         src_files=[
             dict(sha1='a2fc3f3697fa8de5247761e9d554e70176f37aac', mod='omcore.lite.abstract', path='../../lite/abstract.py'),  # noqa
-            dict(sha1='4f5466ce20a485428519e284b2a388a9ef8e4786', mod='omcore.lite.cached', path='../../lite/cached.py'),  # noqa
+            dict(sha1='be28d30d88233c8e7e5c3a21dc9cb5d7608df26c', mod='omcore.lite.cached', path='../../lite/cached.py'),  # noqa
             dict(sha1='62b9ccea94c4f7bcef97e7adae8674b8cb11d4af', mod='omcore.lite.check', path='../../lite/check.py'),
             dict(sha1='cb20ca2cb6f69b1519851282b4b8a3418b62103e', mod='omcore.lite.dataclasses', path='../../lite/dataclasses.py'),  # noqa
             dict(sha1='9566bbf3530fd71fcc56321485216b592fae21e9', mod='omcore.lite.objects', path='../../lite/objects.py'),  # noqa
@@ -288,7 +288,7 @@ class _AbstractCachedNullary:
         self._value = self._missing = object()
         functools.update_wrapper(self, fn)
 
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         raise TypeError
 
     def __get__(self, instance, owner=None):  # noqa
@@ -302,7 +302,7 @@ class _AbstractCachedNullary:
 
 
 class _CachedNullary(_AbstractCachedNullary):
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         if self._value is self._missing:
             self._value = self._fn()
         return self._value
@@ -322,7 +322,7 @@ def static_init(fn: CallableT) -> CallableT:
 
 
 class _AsyncCachedNullary(_AbstractCachedNullary):
-    async def __call__(self, *args, **kwargs):
+    async def __call__(self):
         if self._value is self._missing:
             self._value = await self._fn()
         return self._value

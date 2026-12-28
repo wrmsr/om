@@ -51,14 +51,14 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '2d96437502a231b6af765586316ec319d298b866'
+__om_amalg_sha1__ = 'ddb29ec395f65e5a97fce076ff213a407b5dbd9b'
 
 
 def __om_amalg__():  # noqa
     return dict(
         src_files=[
             dict(sha1='a2fc3f3697fa8de5247761e9d554e70176f37aac', mod='omcore.lite.abstract', path='../../omcore/lite/abstract.py'),  # noqa
-            dict(sha1='4f5466ce20a485428519e284b2a388a9ef8e4786', mod='omcore.lite.cached', path='../../omcore/lite/cached.py'),  # noqa
+            dict(sha1='be28d30d88233c8e7e5c3a21dc9cb5d7608df26c', mod='omcore.lite.cached', path='../../omcore/lite/cached.py'),  # noqa
             dict(sha1='62b9ccea94c4f7bcef97e7adae8674b8cb11d4af', mod='omcore.lite.check', path='../../omcore/lite/check.py'),  # noqa
             dict(sha1='743b7ec7c0600161e8437071e84bfb65b1a6c0af', mod='omcore.lite.injectinspect', path='../../omcore/lite/injectinspect.py'),  # noqa
             dict(sha1='f24551273be9342d5a26522d0e06d08f52496db9', mod='omcore.lite.io', path='../../omcore/lite/io.py'),  # noqa
@@ -332,7 +332,7 @@ class _AbstractCachedNullary:
         self._value = self._missing = object()
         functools.update_wrapper(self, fn)
 
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         raise TypeError
 
     def __get__(self, instance, owner=None):  # noqa
@@ -346,7 +346,7 @@ class _AbstractCachedNullary:
 
 
 class _CachedNullary(_AbstractCachedNullary):
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         if self._value is self._missing:
             self._value = self._fn()
         return self._value
@@ -366,7 +366,7 @@ def static_init(fn: CallableT) -> CallableT:
 
 
 class _AsyncCachedNullary(_AbstractCachedNullary):
-    async def __call__(self, *args, **kwargs):
+    async def __call__(self):
         if self._value is self._missing:
             self._value = await self._fn()
         return self._value

@@ -18,7 +18,7 @@ class _AbstractCachedNullary:
         self._value = self._missing = object()
         functools.update_wrapper(self, fn)
 
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         raise TypeError
 
     def __get__(self, instance, owner=None):  # noqa
@@ -32,7 +32,7 @@ class _AbstractCachedNullary:
 
 
 class _CachedNullary(_AbstractCachedNullary):
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         if self._value is self._missing:
             self._value = self._fn()
         return self._value
@@ -52,7 +52,7 @@ def static_init(fn: CallableT) -> CallableT:
 
 
 class _AsyncCachedNullary(_AbstractCachedNullary):
-    async def __call__(self, *args, **kwargs):
+    async def __call__(self):
         if self._value is self._missing:
             self._value = await self._fn()
         return self._value

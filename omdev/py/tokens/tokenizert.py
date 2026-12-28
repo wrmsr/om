@@ -172,8 +172,7 @@ class Tokenization:
                 depth += 1
             elif depth and token.src == '(':
                 depth -= 1
-                # if we closed the paren(s) make sure it was a parenthesized string
-                # and not actually a call
+                # if we closed the paren(s) make sure it was a parenthesized string and not actually a call
                 if depth == 0:
                     for j in range(i - 1, -1, -1):
                         tok = tokens[j]

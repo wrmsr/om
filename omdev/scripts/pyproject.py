@@ -86,7 +86,7 @@ if sys.version_info < (3, 8):
     raise OSError(f'Requires python (3, 8), got {sys.version_info} from {sys.executable}')  # noqa
 
 
-__om_amalg_sha1__ = '3fc267284702a685984b7422aaae676c8481deba'
+__om_amalg_sha1__ = 'f2c5bab78f351c880156f58e481d18083fa10b0d'
 
 
 def __om_amalg__():  # noqa
@@ -95,7 +95,7 @@ def __om_amalg__():  # noqa
             dict(sha1='2d0b331aa82e3c921514fe070b03013fb78e34e1', mod='omcore.formats.toml.parser', path='../../omcore/formats/toml/parser.py'),  # noqa
             dict(sha1='a2fc3f3697fa8de5247761e9d554e70176f37aac', mod='omcore.lite.abstract', path='../../omcore/lite/abstract.py'),  # noqa
             dict(sha1='6bd4b8ecc310ac1df19bafaf6eb85a1a284f65d5', mod='omcore.lite.asyncs', path='../../omcore/lite/asyncs.py'),  # noqa
-            dict(sha1='4f5466ce20a485428519e284b2a388a9ef8e4786', mod='omcore.lite.cached', path='../../omcore/lite/cached.py'),  # noqa
+            dict(sha1='be28d30d88233c8e7e5c3a21dc9cb5d7608df26c', mod='omcore.lite.cached', path='../../omcore/lite/cached.py'),  # noqa
             dict(sha1='62b9ccea94c4f7bcef97e7adae8674b8cb11d4af', mod='omcore.lite.check', path='../../omcore/lite/check.py'),  # noqa
             dict(sha1='cb20ca2cb6f69b1519851282b4b8a3418b62103e', mod='omcore.lite.dataclasses', path='../../omcore/lite/dataclasses.py'),  # noqa
             dict(sha1='743b7ec7c0600161e8437071e84bfb65b1a6c0af', mod='omcore.lite.injectinspect', path='../../omcore/lite/injectinspect.py'),  # noqa
@@ -3102,7 +3102,7 @@ class _AbstractCachedNullary:
         self._value = self._missing = object()
         functools.update_wrapper(self, fn)
 
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         raise TypeError
 
     def __get__(self, instance, owner=None):  # noqa
@@ -3116,7 +3116,7 @@ class _AbstractCachedNullary:
 
 
 class _CachedNullary(_AbstractCachedNullary):
-    def __call__(self, *args, **kwargs):  # noqa
+    def __call__(self):  # noqa
         if self._value is self._missing:
             self._value = self._fn()
         return self._value
@@ -3136,7 +3136,7 @@ def static_init(fn: CallableT) -> CallableT:
 
 
 class _AsyncCachedNullary(_AbstractCachedNullary):
-    async def __call__(self, *args, **kwargs):
+    async def __call__(self):
         if self._value is self._missing:
             self._value = await self._fn()
         return self._value
