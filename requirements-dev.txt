@@ -6,14 +6,14 @@ wheel==0.48.0
 
 uv>=0.14.0
 
-pytest==9.1.1  # FIXME: 9.2.0 breaks xdist groups
+pytest==9.2.0
 pytest-benchmark==5.3.1
 pytest-clarity==1.0.1
 pytest-mock==3.17.0
 pytest-stress==1.0.1
 pytest-subprocess==1.6.0
 pytest-timeout==2.4.0
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 
 flake8==7.5.0
 flake8-pyproject==1.2.4
@@ -100,7 +100,7 @@ mdit-py-plugins==0.8.0
 pygments==2.21.1
 
 mwparserfromhell==0.7.3
-wikitextparser==3.0.0  # !! GPL
+wikitextparser==4.0.7  # !! GPL
 
 numpy==2.6.0
 

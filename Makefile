@@ -408,8 +408,15 @@ test:
 ### Alts
 
 # all
+
 .PHONY: venv-all
 venv-all: venv venv-15d venv-15t venv-lite
+
+# ft
+
+.PHONY: venv-ft
+venv-ft:
+	${PYPROJECT} venv ft exe
 
 # 15d
 

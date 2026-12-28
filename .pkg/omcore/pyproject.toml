@@ -80,7 +80,7 @@ sqldrivers = [
     'duckdb ~= 2.0',
 ]
 testing = [
-    'pytest ~= 9.1',
+    'pytest ~= 9.2',
 ]
 text = [
     'markupsafe ~= 3.0',
@@ -138,7 +138,7 @@ all = [
     'apsw ~= 3.55',
     'sqlean.py ~= 3.55',
     'duckdb ~= 2.0',
-    'pytest ~= 9.1',
+    'pytest ~= 9.2',
     'markupsafe ~= 3.0',
     'markdown-it-py ~= 4.4',
     'mdit-py-plugins ~= 0.7',

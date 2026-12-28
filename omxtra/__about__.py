@@ -32,7 +32,7 @@ class Project(ProjectBase):
         'wiki': [
             'mwparserfromhell ~= 0.7',
 
-            'wikitextparser ~= 3.0',  # !! GPL
+            'wikitextparser ~= 4.0',  # !! GPL
         ],
 
         'zmq': [
