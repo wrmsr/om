@@ -1,10 +1,10 @@
 -r requirements.txt
 
-build>=1.6.1
-twine>=6.2.0
-wheel>=0.48.0
+build==1.6.1
+twine==7.0.0
+wheel==0.48.0
 
-uv>=0.13.15
+uv>=0.14.0
 
 pytest==9.1.1  # FIXME: 9.2.0 breaks xdist groups
 pytest-benchmark==5.3.1

@@ -216,7 +216,9 @@ class MachineConstructors(MachineBase):
         if len(numbers) == 1:
             start, stop, step = 0, numbers[0], 1
         elif len(numbers) == 2:
-            start, stop, step = *numbers, 1
+            # FIXME: mypy 2.5.0 bug lol, can't 'type: ignore', rvalue lineno is lost in
+            #  `check_assignment_to_multiple_lvalues` (which become TempNodes)
+            start, stop, step = ta.cast(ta.Any, (*numbers, 1))
         else:
             start, stop, step = numbers  # type: ignore
 

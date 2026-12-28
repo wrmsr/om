@@ -1,3 +1,7 @@
+"""
+!! NOTE !!:
+ - Make sure you run with `-n0 --no-incremental` to actually debug mypy.
+"""
 import importlib.machinery
 import re
 import sys
