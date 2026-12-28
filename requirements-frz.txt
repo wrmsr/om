@@ -70,11 +70,11 @@ h2==4.4.1
 hf-xet==1.8.2
 hpack==4.2.0
 httpcore==1.0.9
-httpcore2==2.18.2
+httpcore2==2.18.4
 httplib2==0.32.1
 httptools==0.9.0
 httpx==0.29.0
-httpx2==2.18.2
+httpx2==2.18.4
 huggingface_hub==2.8.0
 hyperframe==6.2.1
 id==1.6.1
