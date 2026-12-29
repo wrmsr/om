@@ -1,4 +1,4 @@
-__version__ = '0.0.79'
+__version__ = '0.0.80'
 __revision__ = None
 
 
