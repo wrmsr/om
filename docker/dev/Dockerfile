@@ -364,7 +364,7 @@ RUN \
   --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
   --mount=target=/var/cache/apt,type=cache,sharing=locked \
 ( \
-export CUDA_VERSION='13.5.1' ;\
+export CUDA_VERSION='13.5' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \

@@ -13,7 +13,7 @@ llvm_versions = [
     '23',
 ]
 
-cuda_version = '13.5.1'
+cuda_version = '13.5'
 
 jdks = [
     'zulu17-ca-jdk',
