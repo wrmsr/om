@@ -11,7 +11,7 @@ from ..server.security import MuxAuthToken
 ##
 
 
-_RESOURCES_PKG = 'omllm.mux.web.resources'
+_RESOURCES_PKG = __package__ + '.resources'
 _TOKEN_PLACEHOLDER = '__OMLLM_MUX_TOKEN__'  # noqa: S105
 
 _MIME_TYPES: ta.Mapping[str, bytes] = {
