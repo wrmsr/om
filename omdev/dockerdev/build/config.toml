@@ -27,7 +27,6 @@ nvm_versions = [
     '22',
     '24',
     '26',
-    '27',
 ]
 
 rbenv_versions = [

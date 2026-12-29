@@ -672,7 +672,7 @@ find ${CHGRP_ROOTS} ! -type l \( \
 ## nvm
 
 RUN (\
-export NVM_VERSIONS='20 22 24 26 27' ;\
+export NVM_VERSIONS='20 22 24 26' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
