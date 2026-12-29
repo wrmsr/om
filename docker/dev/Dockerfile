@@ -1,4 +1,4 @@
-FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 
 ## locale
@@ -364,7 +364,7 @@ RUN \
   --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
   --mount=target=/var/cache/apt,type=cache,sharing=locked \
 ( \
-export CUDA_VERSION='13.5' ;\
+export CUDA_VERSION='13.5.1' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
@@ -488,7 +488,7 @@ RUN \
   --mount=target=/var/lib/apt/lists,type=cache,sharing=locked \
   --mount=target=/var/cache/apt,type=cache,sharing=locked \
 ( \
-export JDKS='zulu21-ca-jdk zulu25-ca-jdk zulu26-ca-jdk zulu27-ca-jdk' ;\
+export JDKS='zulu17-ca-jdk zulu21-ca-jdk zulu25-ca-jdk zulu27-ca-jdk' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
@@ -672,7 +672,7 @@ find ${CHGRP_ROOTS} ! -type l \( \
 ## nvm
 
 RUN (\
-export NVM_VERSIONS='20 22 24 26' ;\
+export NVM_VERSIONS='20 22 24 26 27' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
@@ -709,7 +709,7 @@ find ${CHGRP_ROOTS} ! -type l \( \
 ## rbenv
 
 RUN (\
-export RBENV_VERSIONS='3.4 4.0' ;\
+export RBENV_VERSIONS='3.4 4.0 4.1' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
@@ -769,7 +769,7 @@ find ${CHGRP_ROOTS} ! -type l \( \
 RUN \
   --mount=target=/om/.pyenv_cache,type=cache,sharing=locked,uid=4317,gid=4317 \
 ( \
-export PYENV_VERSIONS='3.8.20 3.14.11 3.14.11t 3.15.3 3.15.3t' ;\
+export PYENV_VERSIONS='3.8.20 3.15.3 3.15.3t' ;\
 export CHGRP_ROOTS='/om' ;\
 export CHGRP_GID='4317' ;\
 \
