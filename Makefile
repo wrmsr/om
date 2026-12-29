@@ -552,6 +552,7 @@ test-debug:
 .PHONY: venvs
 venvs:
 	${SYSTEM_PYTHON} -m omdev.doall -e VENV=default -e VENV=ft -e VENV=8 -- ${MAKE} venv
+	${MAKE} venv
 
 ### Docker
 
