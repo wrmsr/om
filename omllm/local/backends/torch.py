@@ -20,6 +20,7 @@ from omcore.logs import all as logs
 from ..ops.base import Ops
 from ..ops.hosttable import HostEmbeddingTable
 from ..ops.microscaled import BlockFp8Weight
+from ..ops.microscaled import MicroscaledMatrix
 from ..ops.microscaled import MicroscaledWeight
 from ..ops.microscaled import e2m1_pair_values
 from ..ops.microscaled import e2m1_values
@@ -52,6 +53,7 @@ from .torch_triton import GemvTable
 from .torch_triton import attn_decode
 from .torch_triton import attn_decode_partials
 from .torch_triton import attn_prefill
+from .torch_triton import attn_window_decode
 from .torch_triton import dequantize
 from .torch_triton import ensure_kernels
 from .torch_triton import fp8_block_dequantize
@@ -59,6 +61,7 @@ from .torch_triton import fp8_block_gemv_experts
 from .torch_triton import mdequantize
 from .torch_triton import mgemv_experts
 from .torch_triton import mgemv_experts_tiered
+from .torch_triton import mlinear
 from .torch_triton import qgemv_experts
 from .torch_triton import qlinear
 from .torch_triton import resolve_launch
@@ -183,6 +186,61 @@ class TorchBlockFp8Experts:
         s = s.repeat_interleave(self.block_n, dim=1)[:, :n]
         s = s.repeat_interleave(self.block_k, dim=2)[:, :, :k]
         return (c * s).to(dtype)
+
+
+@dc.dataclass()
+class TorchMicroscaledWeight:
+    """
+    A single 2-D matrix [N, K] stored in a microscaled float format (ops/microscaled.py): `codes` uint8 [N, K / 2]
+    (nvfp4) or [N, K] (mxfp8), `scales` uint8 [N, K / block], `outer` float32 [1] (nvfp4) or None, plus lookup tables
+    and optional native fp8 view of `scales` for CUDA Triton kernels. Supports both `linear` and `embedding`.
+    """
+
+    fmt: str
+    codes: torch.Tensor
+    scales: torch.Tensor
+    scales_fp8: torch.Tensor | None
+    outer: torch.Tensor | None
+    code_values: torch.Tensor
+    scale_values: torch.Tensor
+    code_table: torch.Tensor
+    scale_table: torch.Tensor
+    block: int
+    shape: tuple[int, int]  # (N, K)
+
+    def nbytes(self) -> int:
+        return self.codes.numel() + self.scales.numel() + (self.outer.numel() * 4 if self.outer is not None else 0)
+
+    def dequant_rows(self, dtype: torch.dtype, rows: torch.Tensor | slice | None = None) -> torch.Tensor:
+        """Selected rows (or all rows) decoded in float32 and cast to `dtype`: [R, K]."""
+
+        _, k = self.shape
+        if rows is None:
+            codes, scales = self.codes, self.scales
+        elif isinstance(rows, slice):
+            codes, scales = self.codes[rows], self.scales[rows]
+        else:
+            idx = rows.to(torch.int64)
+            codes, scales = self.codes[idx], self.scales[idx]
+        r = int(codes.shape[0])
+
+        x = F.embedding(codes.to(torch.int32), self.code_values)
+        s = F.embedding(scales.to(torch.int32), self.scale_values)
+        if self.outer is not None:
+            s = s * self.outer[0]
+        return (x.reshape(r, k // self.block, self.block) * s).reshape(r, k).to(dtype)
+
+    def linear(self, x: torch.Tensor, chunk_rows: int = 16384) -> torch.Tensor:
+        """x [..., K] @ w.T -> [..., N] via chunked row dequantization."""
+
+        n, _ = self.shape
+        if n <= chunk_rows:
+            return F.linear(x, self.dequant_rows(x.dtype))
+        outs = [
+            F.linear(x, self.dequant_rows(x.dtype, slice(i, min(i + chunk_rows, n))))
+            for i in range(0, n, chunk_rows)
+        ]
+        return torch.cat(outs, dim=-1)
 
 
 @dc.dataclass()
@@ -685,6 +743,7 @@ class TorchOps(Ops):
                 TorchQWeight,
                 TorchQExperts,
                 TorchBlockFp8Experts,
+                TorchMicroscaledWeight,
                 TorchMicroscaledExperts,
                 OffloadedMicroscaledExperts,
         )):
@@ -796,6 +855,57 @@ class TorchOps(Ops):
         if not (self.fused and x.is_cuda and x.shape[0] == 1 and dyn.is_contiguous()):
             return super().short_conv_dynamic(x, hist, weight, dyn, scale=scale, all_states=all_states)
         return short_conv(x, hist, weight, scale, all_states, dyn=dyn)
+
+    def sdpa_window_causal(self, q, k, v, scale, past, window):
+        if self.triton and q.is_cuda and q.shape[2] > 1 and is_pow2(q.shape[-1]):
+            return attn_prefill(q, k, v, scale, past, window=window)
+        return super().sdpa_window_causal(q, k, v, scale, past, window)
+
+    def sdpa_window(self, q, k, v, pos, *, scale, window):
+        if self.triton and q.is_cuda and is_pow2(q.shape[-1]):
+            base = pos * 0
+            return attn_window_decode(
+                q,
+                k.contiguous(),
+                v.contiguous(),
+                base,
+                int(k.shape[2]),
+                pos,
+                scale,
+                window,
+                splits=min(self.attn_splits, 8),
+            )
+        return super().sdpa_window(q, k, v, pos, scale=scale, window=window)
+
+    def sdpa_window_at(self, q, state, base, slots, pos, *, scale, window):
+        if self.triton and q.is_cuda and is_pow2(q.shape[-1]):
+            if len(state) == 2:
+                return attn_window_decode(
+                    q,
+                    state[0],
+                    state[1],
+                    base,
+                    slots,
+                    pos,
+                    scale,
+                    window,
+                    splits=min(self.attn_splits, 8),
+                )
+            kq, ks, vq, vs = state
+            return attn_window_decode(
+                q,
+                kq,
+                vq,
+                base,
+                slots,
+                pos,
+                scale,
+                window,
+                splits=min(self.attn_splits, 8),
+                ks=ks,
+                vs=vs,
+            )
+        return super().sdpa_window_at(q, state, base, slots, pos, scale=scale, window=window)
 
     def sdpa_window_rel_at(self, q, state, base, slots, pos, *, scale, rel, rel_proj, sink, window):
         if not (
@@ -1049,6 +1159,20 @@ class TorchOps(Ops):
         )
 
     def head_rows(self, w, n):
+        if isinstance(w, TorchMicroscaledWeight):
+            return TorchMicroscaledWeight(
+                fmt=w.fmt,
+                codes=w.codes[:n],
+                scales=w.scales[:n],
+                scales_fp8=w.scales_fp8[:n] if w.scales_fp8 is not None else None,
+                outer=w.outer,
+                code_values=w.code_values,
+                scale_values=w.scale_values,
+                code_table=w.code_table,
+                scale_table=w.scale_table,
+                block=w.block,
+                shape=(n, w.shape[1]),
+            )
         if isinstance(w, TorchQWeight):
             return TorchQWeight(
                 w.q[:n],
@@ -1171,6 +1295,20 @@ class TorchOps(Ops):
         )
 
     def linear(self, x, w):
+        if isinstance(w, TorchMicroscaledWeight):
+            if self.triton and x.is_cuda and x.numel() // x.shape[-1] <= self.triton_max_m:
+                return mlinear(
+                    x,
+                    w.codes,
+                    w.scales,
+                    w.outer,
+                    w.code_table,
+                    w.scale_table,
+                    w.block,
+                    w.shape,
+                    scales_fp8=w.scales_fp8,
+                )
+            return self._linear_microscaled_dense(x, w)
         if isinstance(w, TorchQWeight):
             if self.triton and x.numel() // x.shape[-1] <= self.triton_max_m:
                 launch = w.launch
@@ -1241,7 +1379,29 @@ class TorchOps(Ops):
             outs.append(F.linear(x, dense))
         return outs[0] if len(outs) == 1 else torch.cat(outs, dim=-1)
 
+    def _linear_microscaled_dense(self, x, w: TorchMicroscaledWeight, chunk_rows=16384):
+        if not (self.triton and x.is_cuda):
+            return w.linear(x, chunk_rows)
+        n, k = w.shape
+        outs = []
+        for i in range(0, n, chunk_rows):
+            j = min(i + chunk_rows, n)
+            dense = mdequantize(
+                w.codes[i:j],
+                w.scales[i:j],
+                w.outer,
+                w.code_table,
+                w.scale_table,
+                w.block,
+                (j - i, k),
+                x.dtype,
+            )
+            outs.append(F.linear(x, dense))
+        return outs[0] if len(outs) == 1 else torch.cat(outs, dim=-1)
+
     def embedding(self, ids, w, dtype):
+        if isinstance(w, TorchMicroscaledWeight):
+            return w.dequant_rows(dtype, ids.reshape(-1)).reshape(*ids.shape, w.shape[1])
         if isinstance(w, TorchQWeight):
             return w.dequant(dtype, ids.reshape(-1)).reshape(*ids.shape, w.shape[1])
         return F.embedding(ids, w).to(dtype)
@@ -1773,6 +1933,26 @@ class TorchOps(Ops):
             'misses': misses,
             'hit_rate': (hits / total) if total else 0.0,
         }
+
+    def microscaled_matrix(self, mm: MicroscaledMatrix, dtype, name=None):
+        f32 = torch.float32
+        nvfp4 = mm.fmt == 'nvfp4'
+        scale_values = e4m3_values() if nvfp4 else pow2_scale_values()
+        scales_u8 = self.array(mm.scales)
+        scales_fp8 = scales_u8.view(self.FP8) if nvfp4 else None
+        return TorchMicroscaledWeight(
+            fmt=mm.fmt,
+            codes=self.array(mm.codes),
+            scales=scales_u8,
+            scales_fp8=scales_fp8,
+            outer=self.array(mm.outer, f32) if mm.outer is not None else None,
+            code_values=self.array(e2m1_pair_values() if nvfp4 else e4m3_values()[:, None], f32),
+            scale_values=self.array(scale_values[:, None], f32),
+            code_table=self.array(e2m1_values() if nvfp4 else e4m3_values(), f32),
+            scale_table=self.array(scale_values, f32),
+            block=mm.block,
+            shape=mm.shape,
+        )
 
     def microscaled(self, mw: MicroscaledWeight, dtype, name=None):
         if self.expert_cache_gib is not None:
@@ -2642,7 +2822,9 @@ class TorchOps(Ops):
             tabs[key] = (self.array(cos_np, x.dtype), self.array(sin_np, x.dtype))
         cos, sin = tabs[key]
         xr = x[..., :dims]
-        xp = x[..., dims:]
         half = dims // 2
         rot = torch.cat([-xr[..., half:], xr[..., :half]], dim=-1)
-        return torch.cat([xr * cos[None, None] + rot * sin[None, None], xp], dim=-1)
+        xr = xr * cos[None, None] + rot * sin[None, None]
+        if dims == x.shape[-1]:
+            return xr
+        return torch.cat([xr, x[..., dims:]], dim=-1)

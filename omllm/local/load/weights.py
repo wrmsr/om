@@ -20,6 +20,7 @@ from omcore.logs import all as logs
 from ..core.config import ModelConfig
 from ..ops.hosttable import HostEmbeddingTable
 from ..ops.microscaled import BlockFp8Weight
+from ..ops.microscaled import MicroscaledMatrix
 from ..ops.microscaled import MicroscaledWeight
 
 
@@ -245,6 +246,14 @@ class TensorSource:
         """
         The tensor as the source stores it in a microscaled float format (ops/microscaled.py), if it does: a stack of
         matrices a backend adopts as it is, where `get` would expand it to float32.
+        """
+
+        return None
+
+    def get_microscaled_matrix(self, name: str) -> MicroscaledMatrix | None:
+        """
+        A single 2-D matrix stored in a microscaled float format (ops/microscaled.py), if the source holds it that way,
+        where `get` would expand it to float32.
         """
 
         return None

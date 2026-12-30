@@ -36,15 +36,20 @@ class LinearOutputHead(OutputHead):
 
 class SoftcappedOutputHead(OutputHead):
     """
-    The projection, then `cap * tanh(logits / cap)` in float32: logits kept within (-cap, cap). Monotonic, so the
-    greedy token is the uncapped one's; the distribution a sampler draws from is not.
+    The projection, optionally scaled by `scale`, then `cap * tanh(logits * scale / cap)` in float32: logits kept
+    within (-cap, cap). Monotonic, so the greedy token is the uncapped one's; the distribution a sampler draws from is
+    not.
     """
 
-    def __init__(self, weight: Weight, cap: float) -> None:
+    def __init__(self, weight: Weight, cap: float, *, scale: float = 1.0) -> None:
         super().__init__()
 
         self._weight = weight
         self._cap = cap
+        self._scale = scale
 
     def __call__(self, ops: Ops, x: Array) -> Array:
-        return ops.tanh(ops.f32(ops.linear(x, self._weight)) / self._cap) * self._cap
+        logits = ops.f32(ops.linear(x, self._weight))
+        if self._scale != 1.0:
+            logits = logits * self._scale
+        return ops.tanh(logits / self._cap) * self._cap

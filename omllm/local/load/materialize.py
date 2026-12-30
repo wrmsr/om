@@ -10,6 +10,7 @@ from omcore import lang
 
 from ..ops.base import Ops
 from ..ops.base import Weight
+from ..ops.microscaled import concat_microscaled_matrices
 from ..ops.quant import QExperts
 from ..ops.quant import QWeight
 from ..ops.quant import from_native
@@ -110,6 +111,22 @@ class ParamMaterializer:
 
         return self._target_ops(spec.name).microscaled(mw, self._dtype, name=spec.name)
 
+    def _native_matrix(self, spec: ParamSpec) -> Weight | None:
+        """
+        One or more 2-D matrices stored in a microscaled float format (ops/microscaled.py), fused along the output rows
+        when compatible and adopted as stored.
+        """
+
+        parts = [self._src.get_microscaled_matrix(p) for p in spec.parts]
+        if not all(p is not None for p in parts):
+            return None
+
+        mm = concat_microscaled_matrices([p for p in parts if p is not None])
+        if mm is None:
+            return None
+
+        return self._target_ops(spec.name).microscaled_matrix(mm, self._dtype, name=spec.name)
+
     def _block_fp8(self, spec: ParamSpec) -> tuple[Weight, bool] | None:
         """A 2-D block-scaled FP8 expert stack: kept packed or decoded and quantized on-device in one pass."""
 
@@ -190,6 +207,9 @@ class ParamMaterializer:
             return ht, 'host', False
 
         if (p := self._native(spec)) is not None:
+            return p, 'native', False
+
+        if (p := self._native_matrix(spec)) is not None:
             return p, 'native', False
 
         if spec.bits is not None and (got := self._cached(spec)) is not None:

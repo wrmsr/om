@@ -40,6 +40,7 @@ same pair for a protocol of framed messages, over the same acceptor; `Constraint
 either.
 """
 import abc
+import html
 import json
 import typing as ta
 
@@ -98,17 +99,24 @@ class Acceptor:
     """
     Prefix acceptor for one tool-call body (after `<tool_call>`), compiled from the tools' schemas.
 
-    Two call syntaxes (`syntax`). 'json' is the one the module docstring describes. 'function' is the checkpoints' own
-    (models/qwen/serve/chat.py's `ChatFormat`):
+    Three call syntaxes (`syntax`). 'json' is the one the module docstring describes. 'function' is the Qwen
+    checkpoints' own (models/qwen/serve/chat.py's `ChatFormat`):
 
         \\n<function=NAME>\\n ( <parameter=KEY>\\nVALUE\\n</parameter>\\n )* </function>\\n</tool_call>
+
+    and 'atem' is Muse Glimmer 1.5's (models/muse/serve/protocols.py):
+
+        <atem:function_calls>\\n<atem:invoke name="NAME">\\n
+        ( <atem:parameter name="KEY">VALUE</atem:parameter>\\n )*
+        </atem:invoke>\\n</atem:function_calls>
 
     with NAME a declared function, each KEY one of its parameters at most once and the required ones all there before
     the call may close, and VALUE by the parameter's schema: raw text up to the closing tag for a parameter that may
     be a string (it cannot contain the closing sequence, and nothing else is refused of it), one of the values for an
-    enum, and JSON of the schema for anything else -- a top-level boolean or null also as True / False / None, which
-    is how one of the templates writes them. Undeclared parameters are admitted only where the schema says so
-    (`additionalProperties`, or no `properties` at all): names of identifier characters, values as text.
+    enum, and JSON of the schema for anything else -- in 'function', a top-level boolean or null also as True / False /
+    None, which is how one of the templates writes them; in 'atem', strict JSON with optional surrounding whitespace.
+    Undeclared parameters are admitted only where the schema says so (`additionalProperties`, or no `properties` at
+    all): names of identifier characters, values as text.
     """
 
     FUNCTION_OPEN = '\n<function='
@@ -116,6 +124,12 @@ class Acceptor:
     PARAMETER_OPEN = '<parameter='
     PARAMETER_END = '\n</parameter>'
     PARAMETER_END_B = PARAMETER_END.encode()
+
+    ATEM_OPEN = '<atem:function_calls>\n<atem:invoke name="'
+    ATEM_CLOSE = '</atem:invoke>\n</atem:function_calls>'
+    ATEM_PARAM_OPEN = '<atem:parameter name="'
+    ATEM_PARAM_END = '</atem:parameter>'
+    ATEM_PARAM_END_B = ATEM_PARAM_END.encode()
 
     def __init__(
             self,
@@ -131,10 +145,15 @@ class Acceptor:
         mode.
         """
 
-        if syntax not in ('json', 'function'):
+        if syntax not in ('json', 'function', 'atem'):
             raise ValueError(f'unknown call syntax {syntax!r}')
         self.syntax = syntax
         self.spelling = spelling if spelling is not None else JsonCallSpelling()
+        self._param_open = self.ATEM_PARAM_OPEN if syntax == 'atem' else self.PARAMETER_OPEN
+        self._param_end = self.ATEM_PARAM_END if syntax == 'atem' else self.PARAMETER_END
+        self._param_end_b = self.ATEM_PARAM_END_B if syntax == 'atem' else self.PARAMETER_END_B
+        self._param_key_end = ord('"') if syntax == 'atem' else ord('>')
+        self._param_after_key = '>' if syntax == 'atem' else '\n'
 
         self.schemas: list[ta.Any] = []  # id -> schema (dict) ; shared across frames to keep them small
         self._ids: dict[str, int] = {}
@@ -196,6 +215,16 @@ class Acceptor:
                 _lit('>\n'),
                 ('name', opts, 0),
                 _lit(self.FUNCTION_OPEN),
+            )])
+
+        if self.syntax == 'atem':
+            opts_attr = tuple(sorted(html.escape(o, quote=True) for o in opts))
+            return frozenset([(
+                _lit(self.ATEM_CLOSE),
+                ('fparams',),
+                _lit('">\n'),
+                ('name', opts_attr, 0),
+                _lit(self.ATEM_OPEN),
             )])
 
         sp = self.spelling
@@ -362,23 +391,26 @@ class Acceptor:
         if kind == 'params':
             return self._advance_params(rest, fr, b)
 
-        if kind == 'pkey':  # a parameter name being matched against the declared ones not used yet; '>' completes it
+        if kind == 'pkey':  # a parameter name being matched against the declared ones not used yet
             opts = fr[1]
             i = fr[2]
             outs = []
             alive = tuple(o for o in opts if len(o) > i and o[i] == b)
             if alive:
                 outs.append((*rest, ('pkey', alive, i + 1)))
-            if b == ord('>'):
+            if b == self._param_key_end:
                 for o in opts:
                     if len(o) == i:
-                        outs.append(self._parameter_value(rest, o.decode()))
+                        key_name = o.decode()
+                        if self.syntax == 'atem':
+                            key_name = html.unescape(key_name)
+                        outs.append(self._parameter_value(rest, key_name))
             return outs
 
         if kind == 'pfree':  # an undeclared parameter's name; tracked only while it may still become a declared one
             text = fr[1]
             props = self.schemas[rest[-1][1]].get('properties') or {}
-            if b == ord('>'):
+            if b == self._param_key_end:
                 if text == '' or (text is not None and text in props):
                     return []
                 return [self._parameter_value(rest, None)]
@@ -393,9 +425,9 @@ class Acceptor:
 
         if kind == 'ptext':
             # Raw text up to and including the closing sequence, which this frame matches as it goes (fr[1] bytes of
-            # it so far). The sequence starts with its only newline, so after a mismatch a newline is a fresh start of
-            # it and anything else is none.
-            end = self.PARAMETER_END_B
+            # it so far). The opening byte of the closing sequence (`\n` in function syntax, `<` in ATEM) does not
+            # recur later in it, so after a mismatch that byte is a fresh start of it and anything else is none.
+            end = self._param_end_b
             j = fr[1]
             if b == end[j]:
                 return [rest] if j + 1 == len(end) else [(*rest, ('ptext', j + 1))]
@@ -444,6 +476,8 @@ class Acceptor:
         raise AssertionError(kind)
 
     def _bind_args(self, rest: Stack, name: str) -> Stack:
+        if self.syntax == 'atem' and name not in self.functions:
+            name = html.unescape(name)
         sid = self.functions[name]
         out: list[Frame] = []
         for f in rest:
@@ -455,7 +489,7 @@ class Acceptor:
                 out.append(f)
         return tuple(out)
 
-    # the function syntax's parameters
+    # the function / ATEM syntaxes' parameters
 
     @staticmethod
     def _extra_parameters(schema: dict) -> ta.Any:
@@ -472,12 +506,15 @@ class Acceptor:
         props = schema.get('properties') or {}
         outs: list[Stack] = []
 
-        remaining = tuple(sorted(k.encode() for k in props if k not in seen))
+        if self.syntax == 'atem':
+            remaining = tuple(sorted(html.escape(k, quote=True).encode() for k in props if k not in seen))
+        else:
+            remaining = tuple(sorted(k.encode() for k in props if k not in seen))
         if remaining:
-            outs.extend(self._advance_stack((*rest, fr, ('pkey', remaining, 0), _lit(self.PARAMETER_OPEN)), b))
+            outs.extend(self._advance_stack((*rest, fr, ('pkey', remaining, 0), _lit(self._param_open)), b))
 
         if self._extra_parameters(schema):
-            outs.extend(self._advance_stack((*rest, fr, ('pfree', ''), _lit(self.PARAMETER_OPEN)), b))
+            outs.extend(self._advance_stack((*rest, fr, ('pfree', ''), _lit(self._param_open)), b))
 
         if all(k in seen for k in schema.get('required') or () if k in props):
             outs.extend(self._advance_stack(rest, b))  # zero-width: the byte is the closing tag's
@@ -487,8 +524,8 @@ class Acceptor:
     def _parameter_value(self, rest: Stack, key: str | None) -> Stack:
         """
         The stack once a parameter's name has closed (`rest` ends with the 'params' frame; `key` None for an undeclared
-        name): a newline, the value by the parameter's schema with the closing sequence, a newline, and the 'params'
-        frame again, the name now seen.
+        name): the opening delimiter (`\\n` or `>`), the value by the parameter's schema with the closing sequence, a
+        newline, and the 'params' frame again, the name now seen.
         """
 
         params = rest[-1]
@@ -503,7 +540,7 @@ class Acceptor:
             extra = self._extra_parameters(schema)
             vs = extra if isinstance(extra, dict) else {}
 
-        return (*rest[:-1], ('params', sid, seen), _lit('\n'), *self._parameter_frames(vs), _lit('\n'))
+        return (*rest[:-1], ('params', sid, seen), _lit('\n'), *self._parameter_frames(vs), _lit(self._param_after_key))
 
     def _parameter_frames(self, schema: ta.Any) -> tuple[Frame, ...]:
         """The frames (bottom first) that take one parameter's value and the sequence that closes it."""
@@ -514,12 +551,15 @@ class Acceptor:
         if 'const' in schema or 'enum' in schema:
             vals = [schema['const']] if 'const' in schema else list(schema['enum'])
             texts = {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for v in vals}
-            return (('alts', tuple(sorted(t.encode() + self.PARAMETER_END_B for t in texts)), 0),)
+            return (('alts', tuple(sorted(t.encode() + self._param_end_b for t in texts)), 0),)
 
         if schema_takes_text(schema):
             return (('ptext', 0),)
 
-        return (_lit(self.PARAMETER_END), ('pvalue', self._schema_id(schema)))
+        if self.syntax == 'atem':
+            return (_lit(self._param_end), _ws(), ('value', self._schema_id(schema)), _ws())
+
+        return (_lit(self._param_end), ('pvalue', self._schema_id(schema)))
 
     # values
 
@@ -880,9 +920,10 @@ class TokenMasks:
 
         elif all(st and st[-1][0] == 'pfree' for st in state):
             # inside an undeclared parameter's name: identifier tokens continue it, and nothing else can but a token
-            # with the '>' that closes it
+            # with the delimiter (`>` for function syntax, `"` for ATEM) that closes it
             out = set(self.vocab.ident_plain)
-            self._walk(state, self.vocab.text_root, out)
+            root = self.vocab.special_root if self.acc.syntax == 'atem' else self.vocab.text_root
+            self._walk(state, root, out)
 
         else:
             out = set()

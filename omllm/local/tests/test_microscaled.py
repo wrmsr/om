@@ -11,7 +11,9 @@ import typing as ta
 import numpy as np
 import pytest
 
+from ..ops.microscaled import MicroscaledMatrix
 from ..ops.microscaled import MicroscaledWeight
+from ..ops.microscaled import concat_microscaled_matrices
 from ..ops.microscaled import e2m1_pair_values
 from ..ops.microscaled import e2m1_values
 from ..ops.microscaled import e4m3_values
@@ -438,3 +440,109 @@ def test_microscaled_tiered_grouped_kernels():
         torch.cuda.synchronize()
     assert ((yg.float() - ref_bf.float()).abs().max() / ref_bf.float().abs().max()).item() < 5e-3
     assert torch.equal(hits, torch.bincount(eids.to(torch.int64), minlength=E).to(torch.int32))
+
+
+def random_microscaled_matrix(
+        rng: np.random.Generator,
+        fmt: str,
+        N: int,
+        K: int,
+        *,
+        outer: float | None = None,
+) -> MicroscaledMatrix:
+    if fmt == 'nvfp4':
+        s2 = np.asarray([outer if outer is not None else rng.uniform(0.01, 0.05)], dtype=np.float32)
+        return MicroscaledMatrix(
+            fmt,
+            rng.integers(0, 256, (N, K // 2), dtype=np.uint8),
+            ((rng.integers(5, 9, (N, K // 16)) << 3) | rng.integers(0, 8, (N, K // 16))).astype(np.uint8),
+            s2,
+            (N, K),
+        )
+    codes = (rng.integers(0, 2, (N, K)) << 7) | (rng.integers(3, 9, (N, K)) << 3) | rng.integers(0, 8, (N, K))
+    return MicroscaledMatrix(
+        fmt,
+        codes.astype(np.uint8),
+        rng.integers(122, 125, (N, K // 32), dtype=np.uint8),
+        None,
+        (N, K),
+    )
+
+
+def test_microscaled_matrix_reference():
+    rng = np.random.default_rng(7)
+    ops = NumpyOps()
+    for fmt in ('nvfp4', 'mxfp8'):
+        a = random_microscaled_matrix(rng, fmt, 12, 64, outer=0.02)
+        b = random_microscaled_matrix(rng, fmt, 20, 64, outer=0.02)
+        wa, wb = a.dequantize(), b.dequantize()
+        assert wa.shape == (12, 64) and wb.shape == (20, 64)
+
+        rows = np.asarray([5, 0, 11, 5])
+        assert np.array_equal(a.dequantize(rows), wa[rows])
+
+        fused = concat_microscaled_matrices([a, b])
+        assert fused is not None and fused.shape == (32, 64)
+        assert np.array_equal(fused.dequantize(), np.concatenate([wa, wb], 0))
+
+        # Default fallback adoption is dense
+        dense = ops.microscaled_matrix(fused, ops.dtype('f32'))
+        assert np.array_equal(dense, fused.dequantize())
+
+    # Mismatched outer scale refuses fusion cleanly (returns None)
+    x = random_microscaled_matrix(rng, 'nvfp4', 8, 64, outer=0.01)
+    y = random_microscaled_matrix(rng, 'nvfp4', 8, 64, outer=0.02)
+    assert concat_microscaled_matrices([x, y]) is None
+
+
+@triton_modes('interpret', 'compiled')
+def test_microscaled_matrix_kernels():
+    """
+    2-D microscaled linear (`mlinear`: GEMV M=1 and dual-plane tensor-core M>1) and embedding lookup
+    (`TorchMicroscaledWeight`) for NVFP4 and MXFP8, in float32 (both modes) and bfloat16 (CUDA), including the
+    `TorchOps.linear` threshold split between `mlinear` and chunked `mdequantize` + `F.linear`.
+    """
+
+    if _skip():
+        return
+
+    import torch
+
+    from ..backends.torch import TorchMicroscaledWeight
+    from ..backends.torch import TorchOps
+    from ..backends.torch_triton import mlinear
+
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    ops = TorchOps(device)
+    rng = np.random.default_rng(13)
+    dtypes = [torch.float32] + ([torch.bfloat16] if device == 'cuda' else [])
+
+    for fmt in ('nvfp4', 'mxfp8'):
+        for n, k in ((96, 256), (40, 192)):
+            mm = random_microscaled_matrix(rng, fmt, n, k)
+            w = ops.microscaled_matrix(mm, torch.float32)
+            assert isinstance(w, TorchMicroscaledWeight) and ops.nbytes(w) == mm.nbytes()
+
+            dense = torch.from_numpy(mm.dequantize()).to(device)
+
+            # Embedding gather matches dense rows exactly
+            idx = torch.tensor([[0, n - 1, 5], [3, 3, 7]], dtype=torch.long, device=device)
+            emb = ops.embedding(idx, w, torch.float32)
+            assert torch.allclose(emb, dense[idx], rtol=1e-6, atol=0), (fmt, n, k)
+
+            for m in (1, 4, 16, 40):
+                for dt in dtypes:
+                    x = torch.from_numpy(rng.standard_normal((m, k)).astype(np.float32)).to(device=device, dtype=dt)
+                    ref = x.float() @ dense.T
+                    tol = 1e-4 if dt == torch.float32 else 3e-2
+
+                    if m <= 16:
+                        y = mlinear(x, w.codes, w.scales, w.outer, w.code_table, w.scale_table, w.block, w.shape)
+                        err = ((y.float() - ref).abs().max() / ref.abs().max()).item()
+                        assert err < tol, ('mlinear', fmt, n, k, m, dt, err)
+
+                    via_ops = ops.linear(x, w)
+                    err_ops = ((via_ops.float() - ref).abs().max() / ref.abs().max()).item()
+                    assert err_ops < tol, ('ops.linear', fmt, n, k, m, dt, err_ops)
+
+    print(f'2-D microscaled linear + embedding match reference on {device}')

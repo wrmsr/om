@@ -1152,6 +1152,147 @@ def _process_dataclass__3a24a97f8525a8add2e34aff03268d390332f1b6():
 
 
 @_register(
+    installer_sha1='1569c4debb990b2b808abda6cfb774ffb4a4ed9c',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('fmt', True, True, None, True, False, False, None), 'instance', 'missing', N"
+            "one, False, False, False), (('codes', True, True, None, True, False, False, None), 'instance', 'missing', "
+            "None, False, False, False), (('scales', True, True, None, True, False, False, None), 'instance', 'missing'"
+            ", None, False, False, False), (('scales_fp8', True, True, None, True, False, False, None), 'instance', 'mi"
+            "ssing', None, False, False, False), (('outer', True, True, None, True, False, False, None), 'instance', 'm"
+            "issing', None, False, False, False), (('code_values', True, True, None, True, False, False, None), 'instan"
+            "ce', 'missing', None, False, False, False), (('scale_values', True, True, None, True, False, False, None),"
+            " 'instance', 'missing', None, False, False, False), (('code_table', True, True, None, True, False, False, "
+            "None), 'instance', 'missing', None, False, False, False), (('scale_table', True, True, None, True, False, "
+            "False, None), 'instance', 'missing', None, False, False, False), (('block', True, True, None, True, False,"
+            " False, None), 'instance', 'missing', None, False, False, False), (('shape', True, True, None, True, False"
+            ", False, None), 'instance', 'missing', None, False, False, False)), False, 0, ()), ((False,), (False,), ()"
+            ", (False,), (False, False, ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.backends.torch', 'TorchMicroscaledWeight'),
+    ),
+)
+def _process_dataclass__1569c4debb990b2b808abda6cfb774ffb4a4ed9c():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__00__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__01__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__02__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__03__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__04__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__05__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__06__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__07__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__08__annotation = __dataclass__spec.fields[8].annotation
+        __dataclass__init__fields__09__annotation = __dataclass__spec.fields[9].annotation
+        __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                fmt=self.fmt,
+                codes=self.codes,
+                scales=self.scales,
+                scales_fp8=self.scales_fp8,
+                outer=self.outer,
+                code_values=self.code_values,
+                scale_values=self.scale_values,
+                code_table=self.code_table,
+                scale_table=self.scale_table,
+                block=self.block,
+                shape=self.shape,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.fmt == other.fmt and
+                self.codes == other.codes and
+                self.scales == other.scales and
+                self.scales_fp8 == other.scales_fp8 and
+                self.outer == other.outer and
+                self.code_values == other.code_values and
+                self.scale_values == other.scale_values and
+                self.code_table == other.code_table and
+                self.scale_table == other.scale_table and
+                self.block == other.block and
+                self.shape == other.shape
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            fmt: __dataclass__init__fields__00__annotation,
+            codes: __dataclass__init__fields__01__annotation,
+            scales: __dataclass__init__fields__02__annotation,
+            scales_fp8: __dataclass__init__fields__03__annotation,
+            outer: __dataclass__init__fields__04__annotation,
+            code_values: __dataclass__init__fields__05__annotation,
+            scale_values: __dataclass__init__fields__06__annotation,
+            code_table: __dataclass__init__fields__07__annotation,
+            scale_table: __dataclass__init__fields__08__annotation,
+            block: __dataclass__init__fields__09__annotation,
+            shape: __dataclass__init__fields__10__annotation,
+        ) -> __dataclass__None:
+            self.fmt = fmt
+            self.codes = codes
+            self.scales = scales
+            self.scales_fp8 = scales_fp8
+            self.outer = outer
+            self.code_values = code_values
+            self.scale_values = scale_values
+            self.code_table = code_table
+            self.scale_table = scale_table
+            self.block = block
+            self.shape = shape
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"fmt={self.fmt!r}")
+            parts.append(f"codes={self.codes!r}")
+            parts.append(f"scales={self.scales!r}")
+            parts.append(f"scales_fp8={self.scales_fp8!r}")
+            parts.append(f"outer={self.outer!r}")
+            parts.append(f"code_values={self.code_values!r}")
+            parts.append(f"scale_values={self.scale_values!r}")
+            parts.append(f"code_table={self.code_table!r}")
+            parts.append(f"scale_table={self.scale_table!r}")
+            parts.append(f"block={self.block!r}")
+            parts.append(f"shape={self.shape!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
     installer_sha1='971d90b1116a2f9b60d8a87a9013958cf369f75b',
     spec_keys=(
         (
@@ -4858,6 +4999,7 @@ def _process_dataclass__ade290ff7f88c9889033c9c221036d238d221986():
     ),
     cls_names=(
         ('omllm.local.models.inkling.constrain.framed', 'FramedJsonConstraint'),
+        ('omllm.local.models.muse.constrain.atem', 'MuseJsonConstraint'),
     ),
 )
 def _process_dataclass__dd51e34d686c9a0eab8e741e270b6c9e11f9c0a9():
@@ -4960,6 +5102,7 @@ def _process_dataclass__dd51e34d686c9a0eab8e741e270b6c9e11f9c0a9():
     ),
     cls_names=(
         ('omllm.local.models.inkling.constrain.framed', 'FramedPlainConstraint'),
+        ('omllm.local.models.muse.constrain.atem', 'MusePlainConstraint'),
     ),
 )
 def _process_dataclass__50ae3d322305226964b82297b512afad52187da2():
@@ -5662,6 +5805,504 @@ def _process_dataclass__a2a705672ae6f091b45677b9742d6c22236c4bc1():
             parts.append(f"block={self.block!r}")
             parts.append(f"markov_rank={self.markov_rank!r}")
             parts.append(f"taps={self.taps!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='91870a640cd795b6b96b6bc24b50b03da6d78764',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, False, False, False, False, False, False, False, False, Fal"
+            "se, False, False, False), ((('start', True, True, None, True, False, False, None), 'instance', 'missing', "
+            "None, False, False, False), (('message', True, True, None, True, False, False, None), 'instance', 'missing"
+            "', None, False, False, False), (('eom', True, True, None, True, False, False, None), 'instance', 'missing'"
+            ", None, False, False, False), (('eot', True, True, None, True, False, False, None), 'instance', 'missing',"
+            " None, False, False, False), (('ends', True, True, None, True, False, False, None), 'instance', 'missing',"
+            " None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ()), ((),),"
+            " (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.models.muse.constrain.atem', 'MuseFrameTokens'),
+    ),
+)
+def _process_dataclass__91870a640cd795b6b96b6bc24b50b03da6d78764():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                start=self.start,
+                message=self.message,
+                eom=self.eom,
+                eot=self.eot,
+                ends=self.ends,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.start == other.start and
+                self.message == other.message and
+                self.eom == other.eom and
+                self.eot == other.eot and
+                self.ends == other.ends
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            'start',
+            'message',
+            'eom',
+            'eot',
+            'ends',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.start,
+                self.message,
+                self.eom,
+                self.eot,
+                self.ends,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            start: __dataclass__init__fields__0__annotation,
+            message: __dataclass__init__fields__1__annotation,
+            eom: __dataclass__init__fields__2__annotation,
+            eot: __dataclass__init__fields__3__annotation,
+            ends: __dataclass__init__fields__4__annotation,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'start', start)
+            __dataclass__object_setattr(self, 'message', message)
+            __dataclass__object_setattr(self, 'eom', eom)
+            __dataclass__object_setattr(self, 'eot', eot)
+            __dataclass__object_setattr(self, 'ends', ends)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"start={self.start!r}")
+            parts.append(f"message={self.message!r}")
+            parts.append(f"eom={self.eom!r}")
+            parts.append(f"eot={self.eot!r}")
+            parts.append(f"ends={self.ends!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='ce62ab4f8ccaac3b8f07d48741739b2a82b4affb',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('tok', True, True, None, True, False, False, None), 'instance', 'missing', N"
+            "one, False, False, False), (('frames', True, True, None, True, False, False, None), 'instance', 'missing',"
+            " None, False, False, False), (('tools', True, True, None, True, False, False, None), 'instance', 'missing'"
+            ", None, False, False, False), (('tool_choice', True, True, None, True, False, False, None), 'instance', 'v"
+            "alue', None, False, False, False), (('thinking', True, True, None, True, False, False, None), 'instance', "
+            "'value', None, False, False, False), (('max_blank', True, True, None, True, False, False, None), 'instance"
+            "', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, True, ("
+            ")), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.models.muse.constrain.atem', 'MuseToolConstraint'),
+    ),
+)
+def _process_dataclass__ce62ab4f8ccaac3b8f07d48741739b2a82b4affb():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                tok=self.tok,
+                frames=self.frames,
+                tools=self.tools,
+                tool_choice=self.tool_choice,
+                thinking=self.thinking,
+                max_blank=self.max_blank,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.tok == other.tok and
+                self.frames == other.frames and
+                self.tools == other.tools and
+                self.tool_choice == other.tool_choice and
+                self.thinking == other.thinking and
+                self.max_blank == other.max_blank
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            tok: __dataclass__init__fields__0__annotation,
+            frames: __dataclass__init__fields__1__annotation,
+            tools: __dataclass__init__fields__2__annotation,
+            tool_choice: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
+            thinking: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
+            max_blank: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
+        ) -> __dataclass__None:
+            self.tok = tok
+            self.frames = frames
+            self.tools = tools
+            self.tool_choice = tool_choice
+            self.thinking = thinking
+            self.max_blank = max_blank
+            self.__post_init__()
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"tok={self.tok!r}")
+            parts.append(f"frames={self.frames!r}")
+            parts.append(f"tools={self.tools!r}")
+            parts.append(f"tool_choice={self.tool_choice!r}")
+            parts.append(f"thinking={self.thinking!r}")
+            parts.append(f"max_blank={self.max_blank!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='8943b88867cad13c46eea2312d2970b5250333b5',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('vocab_size', True, True, None, True, False, False, None), 'instance', 'miss"
+            "ing', None, False, False, False), (('hidden_size', True, True, None, True, False, False, None), 'instance'"
+            ", 'missing', None, False, False, False), (('intermediate_size', True, True, None, True, False, False, None"
+            "), 'instance', 'value', None, False, False, False), (('num_hidden_layers', True, True, None, True, False, "
+            "False, None), 'instance', 'value', None, False, False, False), (('num_attention_heads', True, True, None, "
+            "True, False, False, None), 'instance', 'value', None, False, False, False), (('num_key_value_heads', True,"
+            " True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('head_dim', Tru"
+            "e, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('layer_types'"
+            ", True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('layer_r"
+            "ope_theta', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), "
+            "(('sliding_window', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, "
+            "False), (('rope_theta', True, True, None, True, False, False, None), 'instance', 'value', None, False, Fal"
+            "se, False), (('rms_norm_eps', True, True, None, True, False, False, None), 'instance', 'value', None, Fals"
+            "e, False, False), (('post_norm_eps', True, True, None, True, False, False, None), 'instance', 'value', Non"
+            "e, False, False, False), (('qk_scale_factor', True, True, None, True, False, False, None), 'instance', 'va"
+            "lue', None, False, False, False), (('output_multiplier', True, True, None, True, False, False, None), 'ins"
+            "tance', 'value', None, False, False, False), (('final_logit_softcapping', True, True, None, True, False, F"
+            "alse, None), 'instance', 'value', None, False, False, False), (('max_position_embeddings', True, True, Non"
+            "e, True, False, False, None), 'instance', 'value', None, False, False, False), (('bos_id', True, True, Non"
+            "e, True, False, False, None), 'instance', 'value', None, False, False, False), (('eos_ids', True, True, No"
+            "ne, True, False, False, None), 'instance', 'value', None, False, False, False), (('pad_id', True, True, No"
+            "ne, True, False, False, None), 'instance', 'value', None, False, False, False), (('tie_word_embeddings', T"
+            "rue, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('draft', Tr"
+            "ue, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('extra', Tru"
+            "e, True, None, True, False, False, None), 'instance', 'factory', None, False, False, False)), False, 0, ()"
+            "), ((False,), (False,), (), (False,), (False, False, ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.models.muse.core.config', 'MuseConfig'),
+    ),
+)
+def _process_dataclass__8943b88867cad13c46eea2312d2970b5250333b5():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__00__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__01__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__02__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__02__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__init__fields__03__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__03__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__04__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__04__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__05__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__05__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__init__fields__06__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__06__default = __dataclass__spec.fields[6].default.must()
+        __dataclass__init__fields__07__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__07__default = __dataclass__spec.fields[7].default.must()
+        __dataclass__init__fields__08__annotation = __dataclass__spec.fields[8].annotation
+        __dataclass__init__fields__08__default = __dataclass__spec.fields[8].default.must()
+        __dataclass__init__fields__09__annotation = __dataclass__spec.fields[9].annotation
+        __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
+        __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
+        __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
+        __dataclass__init__fields__11__annotation = __dataclass__spec.fields[11].annotation
+        __dataclass__init__fields__11__default = __dataclass__spec.fields[11].default.must()
+        __dataclass__init__fields__12__annotation = __dataclass__spec.fields[12].annotation
+        __dataclass__init__fields__12__default = __dataclass__spec.fields[12].default.must()
+        __dataclass__init__fields__13__annotation = __dataclass__spec.fields[13].annotation
+        __dataclass__init__fields__13__default = __dataclass__spec.fields[13].default.must()
+        __dataclass__init__fields__14__annotation = __dataclass__spec.fields[14].annotation
+        __dataclass__init__fields__14__default = __dataclass__spec.fields[14].default.must()
+        __dataclass__init__fields__15__annotation = __dataclass__spec.fields[15].annotation
+        __dataclass__init__fields__15__default = __dataclass__spec.fields[15].default.must()
+        __dataclass__init__fields__16__annotation = __dataclass__spec.fields[16].annotation
+        __dataclass__init__fields__16__default = __dataclass__spec.fields[16].default.must()
+        __dataclass__init__fields__17__annotation = __dataclass__spec.fields[17].annotation
+        __dataclass__init__fields__17__default = __dataclass__spec.fields[17].default.must()
+        __dataclass__init__fields__18__annotation = __dataclass__spec.fields[18].annotation
+        __dataclass__init__fields__18__default = __dataclass__spec.fields[18].default.must()
+        __dataclass__init__fields__19__annotation = __dataclass__spec.fields[19].annotation
+        __dataclass__init__fields__19__default = __dataclass__spec.fields[19].default.must()
+        __dataclass__init__fields__20__annotation = __dataclass__spec.fields[20].annotation
+        __dataclass__init__fields__20__default = __dataclass__spec.fields[20].default.must()
+        __dataclass__init__fields__21__annotation = __dataclass__spec.fields[21].annotation
+        __dataclass__init__fields__21__default = __dataclass__spec.fields[21].default.must()
+        __dataclass__init__fields__22__annotation = __dataclass__spec.fields[22].annotation
+        __dataclass__init__fields__22__default_factory = __dataclass__spec.fields[22].default.must().fn
+        __dataclass__HAS_DEFAULT_FACTORY = __dataclass__globals['__dataclass__HAS_DEFAULT_FACTORY']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                vocab_size=self.vocab_size,
+                hidden_size=self.hidden_size,
+                intermediate_size=self.intermediate_size,
+                num_hidden_layers=self.num_hidden_layers,
+                num_attention_heads=self.num_attention_heads,
+                num_key_value_heads=self.num_key_value_heads,
+                head_dim=self.head_dim,
+                layer_types=self.layer_types,
+                layer_rope_theta=self.layer_rope_theta,
+                sliding_window=self.sliding_window,
+                rope_theta=self.rope_theta,
+                rms_norm_eps=self.rms_norm_eps,
+                post_norm_eps=self.post_norm_eps,
+                qk_scale_factor=self.qk_scale_factor,
+                output_multiplier=self.output_multiplier,
+                final_logit_softcapping=self.final_logit_softcapping,
+                max_position_embeddings=self.max_position_embeddings,
+                bos_id=self.bos_id,
+                eos_ids=self.eos_ids,
+                pad_id=self.pad_id,
+                tie_word_embeddings=self.tie_word_embeddings,
+                draft=self.draft,
+                extra=self.extra,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.vocab_size == other.vocab_size and
+                self.hidden_size == other.hidden_size and
+                self.intermediate_size == other.intermediate_size and
+                self.num_hidden_layers == other.num_hidden_layers and
+                self.num_attention_heads == other.num_attention_heads and
+                self.num_key_value_heads == other.num_key_value_heads and
+                self.head_dim == other.head_dim and
+                self.layer_types == other.layer_types and
+                self.layer_rope_theta == other.layer_rope_theta and
+                self.sliding_window == other.sliding_window and
+                self.rope_theta == other.rope_theta and
+                self.rms_norm_eps == other.rms_norm_eps and
+                self.post_norm_eps == other.post_norm_eps and
+                self.qk_scale_factor == other.qk_scale_factor and
+                self.output_multiplier == other.output_multiplier and
+                self.final_logit_softcapping == other.final_logit_softcapping and
+                self.max_position_embeddings == other.max_position_embeddings and
+                self.bos_id == other.bos_id and
+                self.eos_ids == other.eos_ids and
+                self.pad_id == other.pad_id and
+                self.tie_word_embeddings == other.tie_word_embeddings and
+                self.draft == other.draft and
+                self.extra == other.extra
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            vocab_size: __dataclass__init__fields__00__annotation,
+            hidden_size: __dataclass__init__fields__01__annotation,
+            intermediate_size: __dataclass__init__fields__02__annotation = __dataclass__init__fields__02__default,
+            num_hidden_layers: __dataclass__init__fields__03__annotation = __dataclass__init__fields__03__default,
+            num_attention_heads: __dataclass__init__fields__04__annotation = __dataclass__init__fields__04__default,
+            num_key_value_heads: __dataclass__init__fields__05__annotation = __dataclass__init__fields__05__default,
+            head_dim: __dataclass__init__fields__06__annotation = __dataclass__init__fields__06__default,
+            layer_types: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
+            layer_rope_theta: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
+            sliding_window: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
+            rope_theta: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            rms_norm_eps: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
+            post_norm_eps: __dataclass__init__fields__12__annotation = __dataclass__init__fields__12__default,
+            qk_scale_factor: __dataclass__init__fields__13__annotation = __dataclass__init__fields__13__default,
+            output_multiplier: __dataclass__init__fields__14__annotation = __dataclass__init__fields__14__default,
+            final_logit_softcapping: __dataclass__init__fields__15__annotation = __dataclass__init__fields__15__default,
+            max_position_embeddings: __dataclass__init__fields__16__annotation = __dataclass__init__fields__16__default,
+            bos_id: __dataclass__init__fields__17__annotation = __dataclass__init__fields__17__default,
+            eos_ids: __dataclass__init__fields__18__annotation = __dataclass__init__fields__18__default,
+            pad_id: __dataclass__init__fields__19__annotation = __dataclass__init__fields__19__default,
+            tie_word_embeddings: __dataclass__init__fields__20__annotation = __dataclass__init__fields__20__default,
+            draft: __dataclass__init__fields__21__annotation = __dataclass__init__fields__21__default,
+            extra: __dataclass__init__fields__22__annotation = __dataclass__HAS_DEFAULT_FACTORY,
+        ) -> __dataclass__None:
+            if extra is __dataclass__HAS_DEFAULT_FACTORY:
+                extra = __dataclass__init__fields__22__default_factory()
+            self.vocab_size = vocab_size
+            self.hidden_size = hidden_size
+            self.intermediate_size = intermediate_size
+            self.num_hidden_layers = num_hidden_layers
+            self.num_attention_heads = num_attention_heads
+            self.num_key_value_heads = num_key_value_heads
+            self.head_dim = head_dim
+            self.layer_types = layer_types
+            self.layer_rope_theta = layer_rope_theta
+            self.sliding_window = sliding_window
+            self.rope_theta = rope_theta
+            self.rms_norm_eps = rms_norm_eps
+            self.post_norm_eps = post_norm_eps
+            self.qk_scale_factor = qk_scale_factor
+            self.output_multiplier = output_multiplier
+            self.final_logit_softcapping = final_logit_softcapping
+            self.max_position_embeddings = max_position_embeddings
+            self.bos_id = bos_id
+            self.eos_ids = eos_ids
+            self.pad_id = pad_id
+            self.tie_word_embeddings = tie_word_embeddings
+            self.draft = draft
+            self.extra = extra
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"vocab_size={self.vocab_size!r}")
+            parts.append(f"hidden_size={self.hidden_size!r}")
+            parts.append(f"intermediate_size={self.intermediate_size!r}")
+            parts.append(f"num_hidden_layers={self.num_hidden_layers!r}")
+            parts.append(f"num_attention_heads={self.num_attention_heads!r}")
+            parts.append(f"num_key_value_heads={self.num_key_value_heads!r}")
+            parts.append(f"head_dim={self.head_dim!r}")
+            parts.append(f"layer_types={self.layer_types!r}")
+            parts.append(f"layer_rope_theta={self.layer_rope_theta!r}")
+            parts.append(f"sliding_window={self.sliding_window!r}")
+            parts.append(f"rope_theta={self.rope_theta!r}")
+            parts.append(f"rms_norm_eps={self.rms_norm_eps!r}")
+            parts.append(f"post_norm_eps={self.post_norm_eps!r}")
+            parts.append(f"qk_scale_factor={self.qk_scale_factor!r}")
+            parts.append(f"output_multiplier={self.output_multiplier!r}")
+            parts.append(f"final_logit_softcapping={self.final_logit_softcapping!r}")
+            parts.append(f"max_position_embeddings={self.max_position_embeddings!r}")
+            parts.append(f"bos_id={self.bos_id!r}")
+            parts.append(f"eos_ids={self.eos_ids!r}")
+            parts.append(f"pad_id={self.pad_id!r}")
+            parts.append(f"tie_word_embeddings={self.tie_word_embeddings!r}")
+            parts.append(f"draft={self.draft!r}")
+            parts.append(f"extra={self.extra!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
@@ -6597,6 +7238,7 @@ def _process_dataclass__3b5d0a8043ba106afe9ba48e23c0e8a7a7ed173d():
         ),
     ),
     cls_names=(
+        ('omllm.local.ops.microscaled', 'MicroscaledMatrix'),
         ('omllm.local.ops.microscaled', 'MicroscaledWeight'),
     ),
 )
@@ -7931,6 +8573,207 @@ def _process_dataclass__9b4c404260e467053baf01f5efeef718d7ccdff5():
             parts.append(f"presence_penalty={self.presence_penalty!r}")
             parts.append(f"frequency_penalty={self.frequency_penalty!r}")
             parts.append(f"max_tokens={self.max_tokens!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='4ac65679c730ef009baec14762815adeaec6b6e3',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('hidden_size', True, True, None, True, False, False, None), 'instance', 'val"
+            "ue', None, False, False, False), (('intermediate_size', True, True, None, True, False, False, None), 'inst"
+            "ance', 'value', None, False, False, False), (('num_hidden_layers', True, True, None, True, False, False, N"
+            "one), 'instance', 'value', None, False, False, False), (('num_attention_heads', True, True, None, True, Fa"
+            "lse, False, None), 'instance', 'value', None, False, False, False), (('num_key_value_heads', True, True, N"
+            "one, True, False, False, None), 'instance', 'value', None, False, False, False), (('head_dim', True, True,"
+            " None, True, False, False, None), 'instance', 'value', None, False, False, False), (('rms_norm_eps', True,"
+            " True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('rope_theta', T"
+            "rue, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('sliding_wi"
+            "ndow', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('la"
+            "yer_types', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), "
+            "(('block_size', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, Fals"
+            "e), (('mask_token_id', True, True, None, True, False, False, None), 'instance', 'value', None, False, Fals"
+            "e, False), (('target_layer_ids', True, True, None, True, False, False, None), 'instance', 'value', None, F"
+            "alse, False, False), (('conv_kernel_size', True, True, None, True, False, False, None), 'instance', 'value"
+            "', None, False, False, False), (('conv_group_size', True, True, None, True, False, False, None), 'instance"
+            "', 'value', None, False, False, False), (('selector_rank', True, True, None, True, False, False, None), 'i"
+            "nstance', 'value', None, False, False, False), (('selector_top_k', True, True, None, True, False, False, N"
+            "one), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), "
+            "(False, False, ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.spec.dflash.config', 'DFlashConfig'),
+    ),
+)
+def _process_dataclass__4ac65679c730ef009baec14762815adeaec6b6e3():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__00__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__00__default = __dataclass__spec.fields[0].default.must()
+        __dataclass__init__fields__01__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__01__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__02__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__02__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__init__fields__03__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__03__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__04__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__04__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__05__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__05__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__init__fields__06__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__06__default = __dataclass__spec.fields[6].default.must()
+        __dataclass__init__fields__07__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__07__default = __dataclass__spec.fields[7].default.must()
+        __dataclass__init__fields__08__annotation = __dataclass__spec.fields[8].annotation
+        __dataclass__init__fields__08__default = __dataclass__spec.fields[8].default.must()
+        __dataclass__init__fields__09__annotation = __dataclass__spec.fields[9].annotation
+        __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
+        __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
+        __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
+        __dataclass__init__fields__11__annotation = __dataclass__spec.fields[11].annotation
+        __dataclass__init__fields__11__default = __dataclass__spec.fields[11].default.must()
+        __dataclass__init__fields__12__annotation = __dataclass__spec.fields[12].annotation
+        __dataclass__init__fields__12__default = __dataclass__spec.fields[12].default.must()
+        __dataclass__init__fields__13__annotation = __dataclass__spec.fields[13].annotation
+        __dataclass__init__fields__13__default = __dataclass__spec.fields[13].default.must()
+        __dataclass__init__fields__14__annotation = __dataclass__spec.fields[14].annotation
+        __dataclass__init__fields__14__default = __dataclass__spec.fields[14].default.must()
+        __dataclass__init__fields__15__annotation = __dataclass__spec.fields[15].annotation
+        __dataclass__init__fields__15__default = __dataclass__spec.fields[15].default.must()
+        __dataclass__init__fields__16__annotation = __dataclass__spec.fields[16].annotation
+        __dataclass__init__fields__16__default = __dataclass__spec.fields[16].default.must()
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                hidden_size=self.hidden_size,
+                intermediate_size=self.intermediate_size,
+                num_hidden_layers=self.num_hidden_layers,
+                num_attention_heads=self.num_attention_heads,
+                num_key_value_heads=self.num_key_value_heads,
+                head_dim=self.head_dim,
+                rms_norm_eps=self.rms_norm_eps,
+                rope_theta=self.rope_theta,
+                sliding_window=self.sliding_window,
+                layer_types=self.layer_types,
+                block_size=self.block_size,
+                mask_token_id=self.mask_token_id,
+                target_layer_ids=self.target_layer_ids,
+                conv_kernel_size=self.conv_kernel_size,
+                conv_group_size=self.conv_group_size,
+                selector_rank=self.selector_rank,
+                selector_top_k=self.selector_top_k,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.hidden_size == other.hidden_size and
+                self.intermediate_size == other.intermediate_size and
+                self.num_hidden_layers == other.num_hidden_layers and
+                self.num_attention_heads == other.num_attention_heads and
+                self.num_key_value_heads == other.num_key_value_heads and
+                self.head_dim == other.head_dim and
+                self.rms_norm_eps == other.rms_norm_eps and
+                self.rope_theta == other.rope_theta and
+                self.sliding_window == other.sliding_window and
+                self.layer_types == other.layer_types and
+                self.block_size == other.block_size and
+                self.mask_token_id == other.mask_token_id and
+                self.target_layer_ids == other.target_layer_ids and
+                self.conv_kernel_size == other.conv_kernel_size and
+                self.conv_group_size == other.conv_group_size and
+                self.selector_rank == other.selector_rank and
+                self.selector_top_k == other.selector_top_k
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            hidden_size: __dataclass__init__fields__00__annotation = __dataclass__init__fields__00__default,
+            intermediate_size: __dataclass__init__fields__01__annotation = __dataclass__init__fields__01__default,
+            num_hidden_layers: __dataclass__init__fields__02__annotation = __dataclass__init__fields__02__default,
+            num_attention_heads: __dataclass__init__fields__03__annotation = __dataclass__init__fields__03__default,
+            num_key_value_heads: __dataclass__init__fields__04__annotation = __dataclass__init__fields__04__default,
+            head_dim: __dataclass__init__fields__05__annotation = __dataclass__init__fields__05__default,
+            rms_norm_eps: __dataclass__init__fields__06__annotation = __dataclass__init__fields__06__default,
+            rope_theta: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
+            sliding_window: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
+            layer_types: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
+            block_size: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            mask_token_id: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
+            target_layer_ids: __dataclass__init__fields__12__annotation = __dataclass__init__fields__12__default,
+            conv_kernel_size: __dataclass__init__fields__13__annotation = __dataclass__init__fields__13__default,
+            conv_group_size: __dataclass__init__fields__14__annotation = __dataclass__init__fields__14__default,
+            selector_rank: __dataclass__init__fields__15__annotation = __dataclass__init__fields__15__default,
+            selector_top_k: __dataclass__init__fields__16__annotation = __dataclass__init__fields__16__default,
+        ) -> __dataclass__None:
+            self.hidden_size = hidden_size
+            self.intermediate_size = intermediate_size
+            self.num_hidden_layers = num_hidden_layers
+            self.num_attention_heads = num_attention_heads
+            self.num_key_value_heads = num_key_value_heads
+            self.head_dim = head_dim
+            self.rms_norm_eps = rms_norm_eps
+            self.rope_theta = rope_theta
+            self.sliding_window = sliding_window
+            self.layer_types = layer_types
+            self.block_size = block_size
+            self.mask_token_id = mask_token_id
+            self.target_layer_ids = target_layer_ids
+            self.conv_kernel_size = conv_kernel_size
+            self.conv_group_size = conv_group_size
+            self.selector_rank = selector_rank
+            self.selector_top_k = selector_top_k
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"hidden_size={self.hidden_size!r}")
+            parts.append(f"intermediate_size={self.intermediate_size!r}")
+            parts.append(f"num_hidden_layers={self.num_hidden_layers!r}")
+            parts.append(f"num_attention_heads={self.num_attention_heads!r}")
+            parts.append(f"num_key_value_heads={self.num_key_value_heads!r}")
+            parts.append(f"head_dim={self.head_dim!r}")
+            parts.append(f"rms_norm_eps={self.rms_norm_eps!r}")
+            parts.append(f"rope_theta={self.rope_theta!r}")
+            parts.append(f"sliding_window={self.sliding_window!r}")
+            parts.append(f"layer_types={self.layer_types!r}")
+            parts.append(f"block_size={self.block_size!r}")
+            parts.append(f"mask_token_id={self.mask_token_id!r}")
+            parts.append(f"target_layer_ids={self.target_layer_ids!r}")
+            parts.append(f"conv_kernel_size={self.conv_kernel_size!r}")
+            parts.append(f"conv_group_size={self.conv_group_size!r}")
+            parts.append(f"selector_rank={self.selector_rank!r}")
+            parts.append(f"selector_top_k={self.selector_top_k!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"

@@ -9,6 +9,7 @@ family claims it.
 import typing as ta
 
 from ..models.inkling.serve.protocols import INKLING2_CHAT_FAMILY
+from ..models.muse.serve.protocols import MUSE_CHAT_FAMILY
 from ..models.qwen.serve.chatml import CHATML_FAMILY
 from ..models.qwen.serve.qwen4 import QWEN4_CHAT_FAMILY
 from ..tokenizer import Tokenizer
@@ -23,6 +24,7 @@ from .protocols import ChatProtocolRegistry
 
 DEFAULT_CHAT_PROTOCOL_REGISTRY = ChatProtocolRegistry((
     INKLING2_CHAT_FAMILY,
+    MUSE_CHAT_FAMILY,
     QWEN4_CHAT_FAMILY,
     CHATML_FAMILY,
 ))

@@ -91,3 +91,25 @@ class StackedReadout(Readout, lang.Abstract):
 
     def join(self, ops: Ops, tapped: ta.Sequence[Array], x: Array) -> Array:
         return ops.concat([*(ops.cast(t, x.dtype) for t in tapped), x], -1)
+
+
+class TapReadout(Readout):
+    """
+    Selected intermediate residual stream states concatenated along the last axis, `[B, T, n * H]`, in the final
+    state's dtype (without appending the final state itself): for block drafters conditioning on target layer taps.
+    """
+
+    def __init__(self, taps: ta.Sequence[int]) -> None:
+        super().__init__()
+
+        self._taps = tuple(sorted(taps))
+
+    @property
+    def taps(self) -> ta.Sequence[int]:
+        return self._taps
+
+    def tap(self, ops: Ops, r: ta.Any) -> Array:
+        return r
+
+    def join(self, ops: Ops, tapped: ta.Sequence[Array], x: Array) -> Array:
+        return ops.concat([ops.cast(t, x.dtype) for t in tapped], -1)

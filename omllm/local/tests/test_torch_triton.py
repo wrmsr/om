@@ -585,3 +585,63 @@ def test_prompt_lengths_do_not_multiply_kernel_variants():
     qlinear(torch.randn(1, 256, device=device, dtype=torch.bfloat16), w.q, w.scale, w.bias, 4, 64, w.shape)
     assert kernel_variants('gemv') + kernel_variants('gemv_fma') == 2
     print('prompt lengths compile no new kernel variants')
+
+
+@triton_modes('interpret', 'compiled')
+def test_attn_window_kernels():
+    """
+    Sliding-window causal prefill (`attn_prefill(..., window=W)`) and rolling-buffer sliding-window decode
+    (`attn_window_decode`) in bf16/f32 and fp8 KV against the composed `Ops.sdpa_window_causal` /
+    `Ops.sdpa_window_at` references, including queries spanning the window boundary and multi-token verify (`T > 1`).
+    """
+
+    from ..backends.torch import TorchOps
+    from ..backends.torch_triton import attn_prefill
+    from ..backends.torch_triton import attn_window_decode
+
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    ops_ref = TorchOps(device, triton=False)
+    torch.manual_seed(9)
+    B, H, KV, D = 1, 6, 2, 32
+    scale = D ** -0.5
+    window = 24
+
+    # Windowed causal prefill
+    for past, T in ((0, 10), (0, 60), (20, 15), (40, 35)):
+        L = past + T
+        q = torch.randn(B, H, T, D, device=device)
+        k = torch.randn(B, KV, L, D, device=device)
+        v = torch.randn(B, KV, L, D, device=device)
+        ref = ops_ref.sdpa_window_causal(q, k, v, scale, past, window)
+        out = attn_prefill(q, k, v, scale, past, window=window)
+        e = ((out - ref).abs().max() / ref.abs().max()).item()
+        assert e < 1e-4, ('prefill_window', past, T, e)
+
+    # Rolling-buffer decode: buffer length L > slots, window starting at `base`
+    slots = window - 1 + 16
+    buf_len = slots + 20
+    kbuf = torch.randn(B, KV, buf_len, D, device=device)
+    vbuf = torch.randn(B, KV, buf_len, D, device=device)
+    ops_fp8 = TorchOps(device, triton=False, kv_dtype='fp8')
+    kq, ks = ops_fp8._fp8_quant(kbuf)  # noqa
+    vq, vs = ops_fp8._fp8_quant(vbuf)  # noqa
+    kd = ops_fp8._fp8_dequant(kq, ks, torch.float32)  # noqa
+    vd = ops_fp8._fp8_dequant(vq, vs, torch.float32)  # noqa
+
+    for T in (1, 4, 16):
+        q = torch.randn(B, H, T, D, device=device)
+        for base_i in (0, 11):
+            for p in (0, 5, window - 1, 200):
+                base = ops_ref.scalar(base_i)
+                pos = ops_ref.scalar(p)
+                ref = ops_ref.sdpa_window_at(q, (kbuf, vbuf), base, slots, pos, scale=scale, window=window)
+                out = attn_window_decode(q, kbuf, vbuf, base, slots, pos, scale, window, splits=4)
+                e = ((out - ref).abs().max() / ref.abs().max()).item()
+                assert e < 1e-4, ('decode_window', T, base_i, p, e)
+
+                ref_fp8 = ops_ref.sdpa_window_at(q, (kd, vd), base, slots, pos, scale=scale, window=window)
+                out_fp8 = attn_window_decode(q, kq, vq, base, slots, pos, scale, window, splits=4, ks=ks, vs=vs)
+                e_fp8 = ((out_fp8 - ref_fp8).abs().max() / ref_fp8.abs().max()).item()
+                assert e_fp8 < 1e-4, ('decode_window_fp8', T, base_i, p, e_fp8)
+
+    print('sliding-window prefill and rolling decode kernels match composed references')

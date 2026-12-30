@@ -29,6 +29,7 @@ import typing as ta
 from omcore import lang
 
 from .microscaled import BlockFp8Weight
+from .microscaled import MicroscaledMatrix
 from .microscaled import MicroscaledWeight
 from .quant import QExperts
 from .quant import QWeight
@@ -552,6 +553,14 @@ class Ops(lang.Abstract):
 
         return self.weight(mw.dequantize(), dtype, name)
 
+    def microscaled_matrix(self, mm: MicroscaledMatrix, dtype: ta.Any, name: str | None = None) -> Weight:
+        """
+        Adopt a single 2-D matrix stored in a microscaled float format (ops/microscaled.py) as a weight for `linear`
+        and `embedding`. Default: decoded once, dense in `dtype` -- the reference.
+        """
+
+        return self.weight(mm.dequantize(), dtype, name)
+
     def block_fp8_experts(
             self,
             bw: BlockFp8Weight,
@@ -653,13 +662,14 @@ class Ops(lang.Abstract):
 
         dims = cos.shape[-1]
         xr = x[..., :dims]
-        xp = x[..., dims:]
         half = dims // 2
         x1 = xr[..., :half]
         x2 = xr[..., half:]
         rot = self.concat([-x2, x1], axis=-1)
         xr = xr * cos[None, None] + rot * sin[None, None]
-        return self.concat([xr, xp], axis=-1)
+        if dims == x.shape[-1]:
+            return xr
+        return self.concat([xr, x[..., dims:]], axis=-1)
 
     def sdpa(self, q: Array, k: Array, v: Array, scale: float, past: int) -> Array:
         """
@@ -1064,6 +1074,86 @@ class Ops(lang.Abstract):
         """Elementwise maximum of two arrays of a shape (composed: a + relu(b - a))."""
 
         return a + self.maximum(b - a, 0.)
+
+    def sdpa_window_causal(
+            self,
+            q: Array,
+            k: Array,
+            v: Array,
+            scale: float,
+            past: int,
+            window: int,
+    ) -> Array:
+        """
+        Causal sliding-window attention for prefill: q [B, H, T, D] at offsets past..past+T-1 inside k, v
+        [B, KV, past + T, D]. Query i sees keys j with past + i - window < j <= past + i. Composed reference tiles
+        queries to keep mask memory bounded.
+        """
+
+        B, H, T, _ = q.shape
+        N = k.shape[2]
+        f32 = self.dtype('f32')
+        tile = max(1, min(T, 256))
+        outs: list[Array] = []
+        for a in range(0, T, tile):
+            b = min(a + tile, T)
+            lo = max(0, past + a - (window - 1))
+            hi = min(N, past + b)
+            qt = q[:, :, a:b]
+            kt = k[:, :, lo:hi]
+            vt = v[:, :, lo:hi]
+            qpos = self.array(np.arange(past + a, past + b, dtype=np.int32))
+            kpos = self.array(np.arange(lo, hi, dtype=np.int32))
+            delta = qpos[:, None] - kpos[None, :]
+            keep = self.cast(delta >= 0, f32) * self.cast(delta < window, f32)
+            keep = self.repeat(keep[None], B, 0)
+            outs.append(self.sdpa_masked(qt, kt, vt, scale, keep))
+        return outs[0] if len(outs) == 1 else self.concat(outs, 2)
+
+    def sdpa_window(
+            self,
+            q: Array,
+            k: Array,
+            v: Array,
+            pos: Array,
+            *,
+            scale: float,
+            window: int,
+    ) -> Array:
+        """
+        Plain sliding-window attention for static decode/verify: q [B, H, T, D] at positions pos..pos+T-1 against
+        k, v [B, KV, N, D] where slot j stands for position pos + T - N + j (negative positions are padding and masked
+        out). Query t sees keys with 0 <= delta < window and kpos >= 0.
+        """
+
+        B, _, T, _ = q.shape
+        N = k.shape[2]
+        f32 = self.dtype('f32')
+        qpos = self.reshape(pos, (1,)) + self.arange(T)
+        kpos = (self.reshape(pos, (1,)) + (T - N)) + self.arange(N)
+        delta = qpos[:, None] - kpos[None, :]
+        keep = self.cast(delta >= 0, f32) * self.cast(delta < window, f32) * self.cast(kpos >= 0, f32)[None, :]
+        keep = self.repeat(keep[None], B, 0)
+        return self.sdpa_masked(q, k, v, scale, keep)
+
+    def sdpa_window_at(
+            self,
+            q: Array,
+            state: tuple[Array, ...],
+            base: Array,
+            slots: int,
+            pos: Array,
+            *,
+            scale: float,
+            window: int,
+    ) -> Array:
+        """
+        `sdpa_window` over `slots` consecutive entries of KV `state` starting at 0-d device int `base`, slot j standing
+        for position pos + T - slots + j. Composed reference gathers those slots; CUDA Triton reads them in place.
+        """
+
+        k, v = self.kv_gather(state, self.reshape(base, (1,)) + self.arange(slots), q.dtype)
+        return self.sdpa_window(q, k[None], v[None], pos, scale=scale, window=window)
 
     def sdpa_window_rel(
             self,

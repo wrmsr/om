@@ -415,6 +415,218 @@ def _attn_decode_splits(
     return m, l, o
 
 
+def _attn_window_decode_kernel(
+        q_ptr,
+        k_ptr,
+        v_ptr,
+        ks_ptr,
+        vs_ptr,
+        base_ptr,
+        pos_ptr,
+        m_ptr,
+        l_ptr,
+        o_ptr,
+        stride_qb,
+        stride_qh,
+        stride_qt,
+        stride_kb,
+        stride_kh,
+        stride_kl,
+        stride_ob,
+        stride_oh,
+        stride_os,
+        stride_om,
+        stride_mb,
+        stride_mh,
+        stride_ms,
+        stride_sb,
+        stride_sh,
+        T,
+        G,
+        KV,
+        RB,
+        SLOTS,
+        BLOCK_M: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        D: tl.constexpr,
+        SPLITS: tl.constexpr,
+        WINDOW: tl.constexpr,
+        IEEE: tl.constexpr,
+        SCALE: tl.constexpr,
+        FP8: tl.constexpr,
+):
+    """
+    Sliding-window flash-decoding kernel for plain GQA (no relative bias or sink): `SLOTS` consecutive keys/values
+    starting at device offset `base_ptr`, slot j representing logical position `pos + T - SLOTS + j`. Skips leading
+    padding slots before sequence start (position 0) and outside the `WINDOW` span, so work grows with active keys
+    up to `WINDOW`. Supports both plain (BF16/F16/F32) and FP8 KV buffers.
+    """
+
+    pid = tl.program_id(0)
+    s = tl.program_id(1)
+    bk = pid // RB
+    b = bk // KV
+    kvh = bk % KV
+    rm = (pid % RB) * BLOCK_M + tl.arange(0, BLOCK_M)
+    rd = tl.arange(0, D)
+    g_of = rm // T
+    t_of = rm % T
+    row_ok = rm < G * T
+    q_off = b * stride_qb + (kvh * G + g_of)[:, None] * stride_qh + t_of[:, None] * stride_qt + rd[None, :]
+    q = tl.load(q_ptr + q_off, mask=row_ok[:, None], other=0.0)
+
+    pos = tl.load(pos_ptr)
+    base = tl.load(base_ptr)
+    s_lo = tl.maximum(0, tl.maximum(SLOTS - T - pos, SLOTS - T - WINDOW + 1))
+    n_active = tl.maximum(0, SLOTS - s_lo)
+    n_blocks = (n_active + BLOCK_N - 1) // BLOCK_N
+    per = (n_blocks + SPLITS - 1) // SPLITS
+    blk_lo = s * per
+    blk_hi = tl.minimum(blk_lo + per, n_blocks)
+
+    m_i = tl.full([BLOCK_M], float('-inf'), tl.float32)
+    l_i = tl.zeros([BLOCK_M], tl.float32)
+    acc = tl.zeros([BLOCK_M, D], tl.float32)
+    kv_base = b * stride_kb + kvh * stride_kh
+    for blk in range(blk_lo, blk_hi):
+        j = s_lo + blk * BLOCK_N + tl.arange(0, BLOCK_N)
+        kmask = j < SLOTS
+        buf_j = base + j
+        kv_off = kv_base + buf_j[:, None] * stride_kl + rd[None, :]
+        k = tl.load(k_ptr + kv_off, mask=kmask[:, None], other=0.0)
+        if FP8:
+            k = k.to(q.dtype)
+        if IEEE:
+            sc = tl.dot(q, tl.trans(k), input_precision='ieee') * SCALE
+        else:
+            sc = tl.dot(q, tl.trans(k)) * SCALE
+        if FP8:
+            ksc = tl.load(ks_ptr + b * stride_sb + kvh * stride_sh + buf_j, mask=kmask, other=0.0)
+            sc = sc * ksc[None, :]
+        kpos = pos + T - SLOTS + j
+        delta = (SLOTS - T + t_of)[:, None] - j[None, :]
+        allowed = kmask[None, :] & (kpos[None, :] >= 0) & (delta >= 0) & (delta < WINDOW)
+        sc = tl.where(allowed, sc, float('-inf'))
+        m_new = tl.maximum(m_i, tl.max(sc, 1))
+        m_safe = tl.where(m_new == float('-inf'), 0.0, m_new)
+        alpha = tl.exp(m_i - m_safe)
+        p = tl.exp(sc - m_safe[:, None])
+        l_i = l_i * alpha + tl.sum(p, 1)
+        v = tl.load(v_ptr + kv_off, mask=kmask[:, None], other=0.0)
+        if FP8:
+            vsc = tl.load(vs_ptr + b * stride_sb + kvh * stride_sh + buf_j, mask=kmask, other=0.0)
+            v = (v.to(tl.float32) * vsc[:, None]).to(q.dtype)
+        if IEEE:
+            acc = acc * alpha[:, None] + tl.dot(p.to(v.dtype), v, input_precision='ieee')
+        else:
+            acc = acc * alpha[:, None] + tl.dot(p.to(v.dtype), v)
+        m_i = m_new
+
+    mo = b * stride_mb + kvh * stride_mh + s * stride_ms + rm
+    tl.store(m_ptr + mo, m_i)
+    tl.store(l_ptr + mo, l_i)
+    oo = b * stride_ob + kvh * stride_oh + s * stride_os + rm[:, None] * stride_om + rd[None, :]
+    tl.store(o_ptr + oo, acc)
+
+
+def attn_window_decode(
+        q: torch.Tensor,
+        kbuf: torch.Tensor,
+        vbuf: torch.Tensor,
+        base: torch.Tensor,
+        slots: int,
+        pos: torch.Tensor,
+        scale: float,
+        window: int,
+        splits: int = 8,
+        num_warps: int = 4,
+        ks: torch.Tensor | None = None,
+        vs: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """
+    Plain sliding-window flash-decoding over `slots` entries of `kbuf` / `vbuf` starting at 0-d device int `base`,
+    for `q [B, H, T, D]` at positions `pos .. pos + T - 1`. Supports plain and FP8 KV buffers.
+    """
+
+    B, H, T, D = q.shape
+    KV = kbuf.shape[1]
+    G = H // KV
+    if D & (D - 1):
+        raise ValueError(f'head_dim {D} must be a power of two')
+    fp8 = ks is not None
+    if fp8:
+        ks = check.not_none(ks)
+        vs = check.not_none(vs)
+    else:
+        ks = vs = q
+    ensure_kernels()
+    bm = 32
+    rb = triton.cdiv(G * T, bm)
+    rows = rb * bm
+    m = torch.empty((B, KV, splits, rows), dtype=torch.float32, device=q.device)
+    l = torch.empty((B, KV, splits, rows), dtype=torch.float32, device=q.device)
+    o = torch.empty((B, KV, splits, rows, D), dtype=torch.float32, device=q.device)
+    base_i32 = base if base.dtype == torch.int32 else base.to(torch.int32)
+    pos_i32 = pos if pos.dtype == torch.int32 else pos.to(torch.int32)
+
+    def launch(block_m_: int, block_n_: int, num_stages: int) -> None:
+        _attn_window_decode_jit[(B * KV * rb, splits)](
+            q,
+            kbuf,
+            vbuf,
+            ks,
+            vs,
+            base_i32,
+            pos_i32,
+            m,
+            l,
+            o,
+            q.stride(0),
+            q.stride(1),
+            q.stride(2),
+            kbuf.stride(0),
+            kbuf.stride(1),
+            kbuf.stride(2),
+            o.stride(0),
+            o.stride(1),
+            o.stride(2),
+            o.stride(3),
+            m.stride(0),
+            m.stride(1),
+            m.stride(2),
+            ks.stride(0) if fp8 else 0,
+            ks.stride(1) if fp8 else 0,
+            T,
+            G,
+            KV,
+            rb,
+            slots,
+            BLOCK_M=block_m_,
+            BLOCK_N=block_n_,
+            D=D,
+            SPLITS=splits,
+            WINDOW=window,
+            IEEE=(q.dtype == torch.float32),
+            SCALE=float(scale),
+            FP8=fp8,
+            num_warps=num_warps,
+            num_stages=num_stages,
+        )
+
+    cfg = _ATTN_CFG.get(('decode', D, q.dtype, fp8))
+    if cfg is None:
+        _resolve_attn('decode', (D, q.dtype, fp8), launch)
+    else:
+        launch(*cfg)
+
+    mx = m.amax(2, keepdim=True)
+    w = torch.exp(m - mx)
+    lsum = (w * l).sum(2)
+    out = (w[..., None] * o).sum(2) / lsum[..., None]
+    out = out[:, :, :G * T].reshape(B, KV, G, T, D).reshape(B, H, T, D)
+    return out.to(q.dtype)
+
+
 def _attn_prefill_kernel(
         q_ptr,
         k_ptr,
@@ -438,13 +650,14 @@ def _attn_prefill_kernel(
         IEEE: tl.constexpr,
         SCALE: tl.constexpr,
         FP8: tl.constexpr,
+        WINDOW: tl.constexpr,
 ):
     """
     Prefill attention (flash-attention forward) for T new queries against past + T keys, causal with the offset: query i
-    sees keys j <= past + i. One program per (batch*head, block of BLOCK_M queries); it walks the key blocks up to its
-    diagonal with an online softmax and never touches the blocks above it, so a chunk of a long prompt costs O(T * (past
-    + T)) reads and no [T, L] mask is ever materialised. Batch and head are one folded axis (the wrapper passes
-    strides); head h reads kv head h // G.
+    sees keys j <= past + i (and with WINDOW > 0, j > past + i - WINDOW). One program per (batch*head, block of BLOCK_M
+    queries); it walks only the key blocks overlapping its window with an online softmax and never touches blocks above
+    the diagonal or before the window, so a chunk of a long prompt never materialises a [T, L] mask. Batch and head are
+    one folded axis (the wrapper passes strides); head h reads kv head h // G.
     """
 
     pid_m = tl.program_id(0)
@@ -458,7 +671,13 @@ def _attn_prefill_kernel(
     l_i = tl.zeros([BLOCK_M], tl.float32)
     acc = tl.zeros([BLOCK_M, D], tl.float32)
     n_keys = past + tl.minimum((pid_m + 1) * BLOCK_M, T)  # the last query of this block sees keys < n_keys
-    for start in range(0, n_keys, BLOCK_N):
+    if WINDOW > 0:
+        q_first = past + pid_m * BLOCK_M
+        start_lo = tl.maximum(0, q_first - (WINDOW - 1))
+        start_lo = (start_lo // BLOCK_N) * BLOCK_N
+    else:
+        start_lo = 0
+    for start in range(start_lo, n_keys, BLOCK_N):
         j = start + tl.arange(0, BLOCK_N)
         kmask = j < n_keys
         kv_off = bkv * stride_kh + j[:, None] * stride_kl + rd[None, :]
@@ -472,7 +691,11 @@ def _attn_prefill_kernel(
         if FP8:
             ksc = tl.load(ks_ptr + bkv * stride_sh + j, mask=kmask, other=0.0)
             sc = sc * ksc[None, :]
-        allowed = (j[None, :] <= (past + rm)[:, None]) & kmask[None, :]
+        if WINDOW > 0:
+            qpos = (past + rm)[:, None]
+            allowed = (j[None, :] <= qpos) & (j[None, :] > qpos - WINDOW) & kmask[None, :]
+        else:
+            allowed = (j[None, :] <= (past + rm)[:, None]) & kmask[None, :]
         sc = tl.where(allowed, sc, float('-inf'))
         m_new = tl.maximum(m_i, tl.max(sc, 1))
         m_safe = tl.where(m_new == float('-inf'), 0.0, m_new)
@@ -511,13 +734,15 @@ def attn_prefill(
         num_warps: int = 4,
         ks: torch.Tensor | None = None,
         vs: torch.Tensor | None = None,
+        window: int = 0,
 ) -> torch.Tensor:
     """
     Ops.sdpa for prefill on the flash-attention kernel: q [B, H, T, D], k / v [B, KV, past + T, D] -> [B, H, T, D],
-    query i attending keys <= past + i. Requires D a power of two (<= 256). With ks / vs ([B, KV, past + T] float32)
-    k / v are fp8 e4m3 codes with per-position scales. k / v (and ks / vs) are read where they are when they are the
-    first past + T positions of larger buffers (a prefill into reserved KV: Ops.kv_reserve) -- the kernel takes the
-    head and position strides -- and copied only when their layout is something else.
+    query i attending keys <= past + i (and with window > 0, > past + i - window). Requires D a power of two (<= 256).
+    With ks / vs ([B, KV, past + T] float32) k / v are fp8 e4m3 codes with per-position scales. k / v (and ks / vs) are
+    read where they are when they are the first past + T positions of larger buffers (a prefill into reserved KV:
+    Ops.kv_reserve) -- the kernel takes the head and position strides -- and copied only when their layout is something
+    else.
     """
 
     B, H, T, D = q.shape
@@ -567,6 +792,7 @@ def attn_prefill(
             IEEE=(q.dtype == torch.float32),
             SCALE=float(scale),
             FP8=fp8,
+            WINDOW=window,
             num_warps=num_warps,
             num_stages=num_stages,
         )
@@ -585,6 +811,8 @@ def attn_prefill(
 # calls when it is constructed with Triton on, so importing this module still imports neither triton nor torch.
 _qlinear_jit: ta.Any = None
 _fma_jit: ta.Any = None
+_mlinear_jit: ta.Any = None
+_mgemv_jit: ta.Any = None
 _experts_jit: ta.Any = None
 _fp8_experts_jit: ta.Any = None
 _mexperts_jit: ta.Any = None
@@ -595,6 +823,7 @@ _dequant_jit: ta.Any = None
 _fp8_dequant_jit: ta.Any = None
 _mdequant_jit: ta.Any = None
 _attn_jit: ta.Any = None
+_attn_window_decode_jit: ta.Any = None
 _attn_prefill_jit: ta.Any = None
 
 
@@ -606,8 +835,9 @@ def ensure_kernels() -> None:
     point.
     """
 
-    global _qlinear_jit, _fma_jit, _experts_jit, _fp8_experts_jit, _dequant_jit, _fp8_dequant_jit
-    global _attn_jit, _attn_prefill_jit
+    global _qlinear_jit, _fma_jit, _mlinear_jit, _mgemv_jit
+    global _experts_jit, _fp8_experts_jit, _dequant_jit, _fp8_dequant_jit
+    global _attn_jit, _attn_window_decode_jit, _attn_prefill_jit
     global _mexperts_jit, _mexperts_tiered_jit, _pack_expert_groups_jit, _mexperts_tiered_grouped_jit, _mdequant_jit
 
     if _qlinear_jit is not None:
@@ -624,6 +854,8 @@ def ensure_kernels() -> None:
     # the DeltaNet's token count (their "is 1" variant is the decode step's, compiled by any warm-up), none at all for
     # the prefill attention's.
     _fma_jit = triton.jit(_qgemv_fma_kernel, do_not_specialize_on_alignment=['M'])
+    _mlinear_jit = triton.jit(_mlinear_kernel, do_not_specialize_on_alignment=['M'])
+    _mgemv_jit = triton.jit(_mgemv_linear_kernel)
     _experts_jit = triton.jit(_qgemv_experts_kernel)
     _fp8_experts_jit = triton.jit(_fp8_block_gemv_experts_kernel)
     _mexperts_jit = triton.jit(_mgemv_experts_kernel)
@@ -633,6 +865,10 @@ def ensure_kernels() -> None:
     _mdequant_jit = triton.jit(_mdequant_kernel, do_not_specialize_on_alignment=['N'])
     _fp8_dequant_jit = triton.jit(_fp8_block_dequant_kernel, do_not_specialize_on_alignment=['N'])
     _attn_jit = triton.jit(_attn_decode_kernel, do_not_specialize_on_alignment=['T', 'RB'])
+    _attn_window_decode_jit = triton.jit(
+        _attn_window_decode_kernel,
+        do_not_specialize_on_alignment=['T', 'RB', 'SLOTS'],
+    )
     _attn_prefill_jit = triton.jit(_attn_prefill_kernel, do_not_specialize=['stride_sh', 'T', 'past'])
     _dequant_jit = triton.jit(_dequant_kernel, do_not_specialize_on_alignment=['N'])
     _qlinear_jit = triton.jit(  # last: it is the "built" flag
@@ -663,6 +899,8 @@ def kernel_variants(name: str) -> int:
     jit = {
         'gemv': _qlinear_jit,
         'gemv_fma': _fma_jit,
+        'gemv_microscaled': _mgemv_jit,
+        'linear_microscaled': _mlinear_jit,
         'gemv_experts': _experts_jit,
         'gemv_fp8_block_experts': _fp8_experts_jit,
         'gemv_microscaled_experts': _mexperts_jit,
@@ -672,6 +910,7 @@ def kernel_variants(name: str) -> int:
         'dequant_fp8_block': _fp8_dequant_jit,
         'dequant_microscaled': _mdequant_jit,
         'attn_decode': _attn_jit,
+        'attn_window_decode': _attn_window_decode_jit,
         'attn_prefill': _attn_prefill_jit,
     }[name]
     return sum(len(caches[0]) for caches in getattr(jit, 'device_caches', {}).values())
@@ -1127,6 +1366,330 @@ def fp8_block_dequantize(
         num_warps=4,
     )
     return w if is_3d else w[0]
+
+
+def _mgemv_linear_kernel(
+        x_ptr,
+        c_ptr,
+        s_ptr,
+        o_ptr,
+        cv_ptr,
+        sv_ptr,
+        y_ptr,
+        N,
+        K,
+        NIBBLES: tl.constexpr,
+        FP8_SCALE: tl.constexpr,
+        BLOCK: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        SPLIT_K: tl.constexpr,
+):
+    """
+    Single-row (M == 1) GEMV y [N] = x [K] @ dequant(w).T for a 2-D microscaled matrix (NVFP4 or MXFP8), with split-K
+    parallelism across SMs. Loads x contiguously, decodes NVFP4 E2M1 nibbles in registers via compact IEEE-754 bit
+    construction, reduces each `BLOCK`-element scale group before applying the FP8 E4M3 scale to keep register
+    pressure low, and marks streaming weight loads `evict_first` so x stays hot in cache.
+    """
+
+    pid_n = tl.program_id(0)
+    pid_s = tl.program_id(1)
+    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    n_mask = rn < N
+    n_blocks = K // BLOCK
+    k_per = tl.cdiv(K // BLOCK_K, SPLIT_K) * BLOCK_K
+    k_lo = pid_s * k_per
+    k_hi = tl.minimum(k_lo + k_per, K)
+    G: tl.constexpr = BLOCK_K // BLOCK
+    rg = tl.arange(0, G)
+    rk0 = tl.arange(0, BLOCK_K)
+    acc = tl.zeros((BLOCK_N,), dtype=tl.float32)
+
+    if NIBBLES:
+        KB: tl.constexpr = BLOCK_K // 2
+        GB: tl.constexpr = BLOCK // 2
+        rb = tl.arange(0, KB)
+        for k0 in range(k_lo, k_hi, BLOCK_K):
+            kb = k0 // 2 + rb
+            gcol = k0 // BLOCK + rg
+            c = tl.load(
+                c_ptr + rn[:, None].to(tl.int64) * (K // 2) + kb[None, :],
+                mask=n_mask[:, None],
+                other=0,
+                eviction_policy='evict_first',
+            )
+            if FP8_SCALE:
+                sc = tl.load(
+                    s_ptr + rn[:, None].to(tl.int64) * n_blocks + gcol[None, :],
+                    mask=n_mask[:, None],
+                    other=0.0,
+                    eviction_policy='evict_first',
+                )
+                sv = sc.to(tl.float32)
+            else:
+                sc = tl.load(
+                    s_ptr + rn[:, None].to(tl.int64) * n_blocks + gcol[None, :],
+                    mask=n_mask[:, None],
+                    other=0,
+                    eviction_policy='evict_first',
+                )
+                sv = tl.load(sv_ptr + sc.to(tl.int32))
+            xv = tl.load(x_ptr + k0 + rk0).to(tl.float32)
+            xe, xo = tl.split(tl.reshape(xv, (KB, 2)))
+            u0 = (c & 0xF).to(tl.uint32)
+            m0 = u0 & 7
+            b0 = tl.where(m0 < 2, m0 * 0x3F000000, (m0 << 22) + 0x3F000000) | ((u0 & 8) << 28)
+            w0 = b0.to(tl.float32, bitcast=True)
+            u1 = (c >> 4).to(tl.uint32)
+            m1 = u1 & 7
+            b1 = tl.where(m1 < 2, m1 * 0x3F000000, (m1 << 22) + 0x3F000000) | ((u1 & 8) << 28)
+            w1 = b1.to(tl.float32, bitcast=True)
+            dot = w0 * xe[None, :] + w1 * xo[None, :]
+            grp = tl.sum(tl.reshape(dot, (BLOCK_N, G, GB)), axis=2)
+            acc += tl.sum(grp * sv, axis=1)
+        acc = acc * tl.load(o_ptr)
+    else:
+        for k0 in range(k_lo, k_hi, BLOCK_K):
+            rk = k0 + rk0
+            gcol = k0 // BLOCK + rg
+            c = tl.load(
+                c_ptr + rn[:, None].to(tl.int64) * K + rk[None, :],
+                mask=n_mask[:, None],
+                other=0,
+                eviction_policy='evict_first',
+            )
+            sc = tl.load(
+                s_ptr + rn[:, None].to(tl.int64) * n_blocks + gcol[None, :],
+                mask=n_mask[:, None],
+                other=0,
+                eviction_policy='evict_first',
+            )
+            sv = tl.load(sv_ptr + sc.to(tl.int32))
+            xt = tl.load(x_ptr + rk).to(tl.float32)
+            w = tl.load(cv_ptr + c.to(tl.int32)) * xt[None, :]
+            grp = tl.sum(tl.reshape(w, (BLOCK_N, G, BLOCK)), axis=2)
+            acc += tl.sum(grp * sv, axis=1)
+    tl.store(y_ptr + pid_s * N + rn, acc.to(y_ptr.dtype.element_ty), mask=n_mask)
+
+
+def _mlinear_kernel(
+        x_ptr,
+        c_ptr,
+        s_ptr,
+        o_ptr,
+        cv_ptr,
+        sv_ptr,
+        y_ptr,
+        M,
+        N,
+        K,
+        stride_xm,
+        stride_ym,
+        NIBBLES: tl.constexpr,
+        FP8_SCALE: tl.constexpr,
+        BLOCK: tl.constexpr,
+        BLOCK_M: tl.constexpr,
+        BLOCK_N: tl.constexpr,
+        BLOCK_K: tl.constexpr,
+        SPLIT_K: tl.constexpr,
+        IEEE: tl.constexpr,
+):
+    """
+    Multi-row (M = 1..16+) tensor-core linear y [M, N] = x [M, K] @ dequant(w).T for a 2-D microscaled matrix (NVFP4 or
+    MXFP8), with split-K parallelism. For NVFP4, loads x contiguously, splits even/odd planes, decodes E2M1 nibbles in
+    registers, and issues two `tl.dot` calls per K tile, applying the per-matrix outer scale once at the end.
+    """
+
+    pid_n = tl.program_id(0)
+    pid_m = tl.program_id(1)
+    pid_s = tl.program_id(2)
+    rm = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
+    rn = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    m_mask = rm < M
+    n_mask = rn < N
+    n_blocks = K // BLOCK
+    k_per = tl.cdiv(K // BLOCK_K, SPLIT_K) * BLOCK_K
+    k_lo = pid_s * k_per
+    k_hi = tl.minimum(k_lo + k_per, K)
+    G: tl.constexpr = BLOCK_K // BLOCK
+    rg = tl.arange(0, G)
+    rk0 = tl.arange(0, BLOCK_K)
+    acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
+
+    if NIBBLES:
+        KB: tl.constexpr = BLOCK_K // 2
+        GB: tl.constexpr = BLOCK // 2
+        rb = tl.arange(0, KB)
+        for k0 in range(k_lo, k_hi, BLOCK_K):
+            kb = k0 // 2 + rb
+            gcol = k0 // BLOCK + rg
+            c = tl.load(
+                c_ptr + rn[:, None].to(tl.int64) * (K // 2) + kb[None, :],
+                mask=n_mask[:, None],
+                other=0,
+                eviction_policy='evict_first',
+            )
+            if FP8_SCALE:
+                sc = tl.load(
+                    s_ptr + rn[:, None].to(tl.int64) * n_blocks + gcol[None, :],
+                    mask=n_mask[:, None],
+                    other=0.0,
+                    eviction_policy='evict_first',
+                )
+                sv = sc.to(tl.float32)[:, :, None]
+            else:
+                sc = tl.load(
+                    s_ptr + rn[:, None].to(tl.int64) * n_blocks + gcol[None, :],
+                    mask=n_mask[:, None],
+                    other=0,
+                    eviction_policy='evict_first',
+                )
+                sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+            xv = tl.load(x_ptr + rm[:, None] * stride_xm + (k0 + rk0)[None, :], mask=m_mask[:, None], other=0.0)
+            xe, xo = tl.split(tl.reshape(xv, (BLOCK_M, KB, 2)))
+            u0 = (c & 0xF).to(tl.uint32)
+            m0 = u0 & 7
+            b0 = tl.where(m0 < 2, m0 * 0x3F000000, (m0 << 22) + 0x3F000000) | ((u0 & 8) << 28)
+            f0 = b0.to(tl.float32, bitcast=True)
+            w0 = tl.reshape(tl.reshape(f0, (BLOCK_N, G, GB)) * sv, (BLOCK_N, KB)).to(xe.dtype)
+            u1 = (c >> 4).to(tl.uint32)
+            m1 = u1 & 7
+            b1 = tl.where(m1 < 2, m1 * 0x3F000000, (m1 << 22) + 0x3F000000) | ((u1 & 8) << 28)
+            f1 = b1.to(tl.float32, bitcast=True)
+            w1 = tl.reshape(tl.reshape(f1, (BLOCK_N, G, GB)) * sv, (BLOCK_N, KB)).to(xo.dtype)
+            if IEEE:
+                acc += tl.dot(xe, tl.trans(w0), input_precision='ieee')
+                acc += tl.dot(xo, tl.trans(w1), input_precision='ieee')
+            else:
+                acc += tl.dot(xe, tl.trans(w0))
+                acc += tl.dot(xo, tl.trans(w1))
+        acc = acc * tl.load(o_ptr)
+    else:
+        for k0 in range(k_lo, k_hi, BLOCK_K):
+            rk = k0 + rk0
+            gcol = k0 // BLOCK + rg
+            c = tl.load(
+                c_ptr + rn[:, None].to(tl.int64) * K + rk[None, :],
+                mask=n_mask[:, None],
+                other=0,
+                eviction_policy='evict_first',
+            )
+            sc = tl.load(
+                s_ptr + rn[:, None].to(tl.int64) * n_blocks + gcol[None, :],
+                mask=n_mask[:, None],
+                other=0,
+                eviction_policy='evict_first',
+            )
+            sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
+            xt = tl.load(x_ptr + rm[:, None] * stride_xm + rk[None, :], mask=m_mask[:, None], other=0.0)
+            w_raw = tl.load(cv_ptr + c.to(tl.int32))
+            w = tl.reshape(tl.reshape(w_raw, (BLOCK_N, G, BLOCK)) * sv, (BLOCK_N, BLOCK_K)).to(xt.dtype)
+            if IEEE:
+                acc += tl.dot(xt, tl.trans(w), input_precision='ieee')
+            else:
+                acc += tl.dot(xt, tl.trans(w))
+
+    y = acc.to(y_ptr.dtype.element_ty)
+    y_base = y_ptr + pid_s * M * stride_ym
+    tl.store(y_base + rm[:, None] * stride_ym + rn[None, :], y, mask=m_mask[:, None] & n_mask[None, :])
+
+
+def mlinear(
+        x: torch.Tensor,
+        codes: torch.Tensor,
+        scales: torch.Tensor,
+        outer: torch.Tensor | None,
+        code_values: torch.Tensor,
+        scale_values: torch.Tensor,
+        block: int,
+        shape: tuple[int, int],
+        *,
+        scales_fp8: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """
+    y [..., N] = x [..., K] @ dequant(w).T for a 2-D microscaled matrix (NVFP4 or MXFP8), keeping packed weights in
+    HBM and dequantizing in registers. Deterministic launch parameters from (N, K, block) require no shared lookup
+    table on traced steps.
+    """
+
+    ensure_kernels()
+    n, k = shape
+    x2 = x.reshape(-1, k)
+    if x2.stride(1) != 1:
+        x2 = x2.contiguous()
+    m = x2.shape[0]
+    nibbles = outer is not None
+    fp8_scale = nibbles and scales_fp8 is not None and x2.is_cuda and not os.environ.get('TRITON_INTERPRET')
+    s_arg = scales_fp8 if fp8_scale else scales
+    o_arg = outer if outer is not None else scale_values
+
+    if m == 1:
+        if nibbles and k % 512 == 0:
+            bk = 512
+        elif nibbles and k % 256 == 0:
+            bk = 256
+        else:
+            bk = _microscaled_block_k(k, block)
+        bn = 8 if nibbles else 16
+        if nibbles and n <= 8192 and k <= 4096:
+            bn = 4
+        split = 8 if (k >= 16384 and n <= 16384 and k // bk >= 8) else 1
+        y = torch.empty((split, n), dtype=torch.float32 if split > 1 else x.dtype, device=x.device)
+        _mgemv_jit[(triton.cdiv(n, bn), split)](
+            x2,
+            codes,
+            s_arg,
+            o_arg,
+            code_values,
+            scale_values,
+            y,
+            n,
+            k,
+            NIBBLES=nibbles,
+            FP8_SCALE=fp8_scale,
+            BLOCK=block,
+            BLOCK_N=bn,
+            BLOCK_K=bk,
+            SPLIT_K=split,
+            num_warps=4,
+            num_stages=2,
+        )
+        out = y.sum(0).to(x.dtype) if split > 1 else y[0]
+        return out.reshape(*x.shape[:-1], n)
+
+    if nibbles and n <= 16384 and k <= 8192 and k % 256 == 0:
+        bk = 256
+    else:
+        bk = _microscaled_block_k(k, block)
+    bn = 64 if n > 65536 else 32
+    split = 4 if (n <= 65536 and n * k >= 100_000_000 and k // bk >= 4) else 1
+    y = torch.empty((split, m, n), dtype=torch.float32 if split > 1 else x.dtype, device=x.device)
+    _mlinear_jit[(triton.cdiv(n, bn), triton.cdiv(m, 16), split)](
+        x2,
+        codes,
+        s_arg,
+        o_arg,
+        code_values,
+        scale_values,
+        y,
+        m,
+        n,
+        k,
+        x2.stride(0),
+        y.stride(1),
+        NIBBLES=nibbles,
+        FP8_SCALE=fp8_scale,
+        BLOCK=block,
+        BLOCK_M=16,
+        BLOCK_N=bn,
+        BLOCK_K=bk,
+        SPLIT_K=split,
+        IEEE=(x.dtype == torch.float32),
+        num_warps=4,
+        num_stages=2 if x.dtype == torch.float32 else 3,
+    )
+    out = y.sum(0).to(x.dtype) if split > 1 else y[0]
+    return out.reshape(*x.shape[:-1], n)
 
 
 def _mgemv_experts_kernel(

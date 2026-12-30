@@ -12,6 +12,8 @@ from ..models.inkling.core.dspark.drafter import DsparkDrafter
 from ..models.inkling.spec.dspark import DsparkDraftSource
 from ..models.qwen.core.mtp import MtpHead
 from ..models.qwen.spec.mtp import MtpDraftSource
+from .dflash.drafter import DFlashDrafter
+from .dflash.source import DFlashDraftSource
 from .heads import DraftRequest
 from .heads import DraftSourceEntry
 from .heads import DraftSourceRegistry
@@ -41,9 +43,20 @@ def make_dspark_draft_source(req: DraftRequest) -> DraftSource:
     )
 
 
+def make_dflash_draft_source(req: DraftRequest) -> DraftSource:
+    if req.draft_vocab or req.confidence is not None:
+        raise ValueError('a DFlash drafter takes no draft vocabulary or confidence')
+    return DFlashDraftSource(
+        model=req.model,
+        sampler=req.sampler,
+        k=req.k,
+    )
+
+
 DEFAULT_DRAFT_SOURCE_REGISTRY = DraftSourceRegistry((
     DraftSourceEntry(MtpHead, make_mtp_draft_source),
     DraftSourceEntry(DsparkDrafter, make_dspark_draft_source),
+    DraftSourceEntry(DFlashDrafter, make_dflash_draft_source),
 ))
 
 

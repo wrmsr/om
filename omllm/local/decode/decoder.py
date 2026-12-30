@@ -334,6 +334,7 @@ class Decoder(TargetDecoder):
         ops = self.ops
 
         self.ensure_capacity(self.seq_len + 1)
+        self._make_room(1)
 
         ids = np.asarray([tok] if isinstance(tok, int) else tok, dtype=np.int32).reshape(-1, 1)
         toks = ops.array(ids)
@@ -353,6 +354,8 @@ class Decoder(TargetDecoder):
         self.hidden_last = out[1][:, -1:]  # [B, 1, H]
 
         self.seq_len += 1
+        if self._room is not None:
+            self._room -= 1
         return out[0][:, 0]
 
     def export_cache(self) -> Cache:

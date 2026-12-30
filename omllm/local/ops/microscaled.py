@@ -145,6 +145,85 @@ class MicroscaledWeight:
 
 
 @dc.dataclass(frozen=True)
+class MicroscaledMatrix:
+    """
+    A single 2-D matrix [N, K] stored in a microscaled float format: `codes` uint8 [N, K / 2] (nvfp4) or [N, K]
+    (mxfp8); `scales` uint8 [N, K / block]; `outer` float32 [1] (nvfp4) or None.
+    """
+
+    fmt: str
+    codes: np.ndarray
+    scales: np.ndarray
+    outer: np.ndarray | None
+    shape: tuple[int, int]  # (N, K)
+
+    def __post_init__(self) -> None:
+        N, K = self.shape
+        block = MICROSCALED_BLOCKS[self.fmt]
+        per_byte = 2 if self.fmt == 'nvfp4' else 1
+        check.state(K % block == 0, f'{self.shape=} is not whole blocks of {block}')
+        check.state(tuple(self.codes.shape) == (N, K // per_byte), f'{self.codes.shape=} for {self.shape=}')
+        check.state(tuple(self.scales.shape) == (N, K // block), f'{self.scales.shape=} for {self.shape=}')
+        check.state((self.outer is not None) == (self.fmt == 'nvfp4'))
+        if self.outer is not None:
+            check.state(tuple(self.outer.shape) == (1,), f'{self.outer.shape=} must be (1,)')
+
+    @property
+    def block(self) -> int:
+        return MICROSCALED_BLOCKS[self.fmt]
+
+    def nbytes(self) -> int:
+        return self.codes.nbytes + self.scales.nbytes + (self.outer.nbytes if self.outer is not None else 0)
+
+    def dequantize(self, rows: slice | np.ndarray | None = None) -> np.ndarray:
+        """float32 [rows, K]: the weights, decoded."""
+
+        codes = self.codes if rows is None else self.codes[rows]
+        scales = self.scales if rows is None else self.scales[rows]
+        N, K = int(codes.shape[0]), self.shape[1]
+
+        if self.fmt == 'nvfp4':
+            x = e2m1_pair_values()[codes].reshape(N, K)
+            s = e4m3_values()[scales] * np.float32(check.not_none(self.outer)[0])
+        else:
+            x = e4m3_values()[codes]
+            s = pow2_scale_values()[scales]
+
+        x = x.reshape(N, K // self.block, self.block) * s[..., None]
+        return np.ascontiguousarray(x.reshape(N, K), dtype=np.float32)
+
+
+def concat_microscaled_matrices(parts: ta.Sequence[MicroscaledMatrix]) -> MicroscaledMatrix | None:
+    """
+    Stack several 2-D microscaled matrices along the output row axis when they share format, input width, and outer
+    scale; returns None if their scales or formats are incompatible for fusion.
+    """
+
+    if not parts:
+        return None
+    if len(parts) == 1:
+        return parts[0]
+
+    first = parts[0]
+    fmt = first.fmt
+    k = first.shape[1]
+    for p in parts[1:]:
+        if p.fmt != fmt or p.shape[1] != k:
+            return None
+        if first.outer is not None:
+            if p.outer is None or not np.array_equal(first.outer, p.outer):
+                return None
+
+    return MicroscaledMatrix(
+        fmt=fmt,
+        codes=np.ascontiguousarray(np.concatenate([p.codes for p in parts], axis=0)),
+        scales=np.ascontiguousarray(np.concatenate([p.scales for p in parts], axis=0)),
+        outer=first.outer.copy() if first.outer is not None else None,
+        shape=(sum(p.shape[0] for p in parts), k),
+    )
+
+
+@dc.dataclass(frozen=True)
 class BlockFp8Weight:
     """
     A stack of E matrices [N, K] in 2-D block-scaled FP8 E4M3 (`codes` uint8 [E, N, K], `scale_inv` float32
