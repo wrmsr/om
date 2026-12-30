@@ -1009,21 +1009,22 @@ class OffloadedMicroscaledExperts:
         self.staging = staging
         self.name = name
 
-        nvfp4 = mw.fmt == 'nvfp4'
-        scale_values = e4m3_values() if nvfp4 else pow2_scale_values()
+        fp4 = mw.fmt in ('nvfp4', 'mxfp4')
+        e4m3_scale = mw.fmt == 'nvfp4'
+        scale_values = e4m3_values() if e4m3_scale else pow2_scale_values()
         self.gpu_outer: torch.Tensor | None = (
             torch.from_numpy(np.ascontiguousarray(mw.outer, dtype=np.float32)).to(device)
             if mw.outer is not None else
             None
         )
         self.code_values: torch.Tensor = torch.from_numpy(
-            np.ascontiguousarray(e2m1_pair_values() if nvfp4 else e4m3_values()[:, None], dtype=np.float32),
+            np.ascontiguousarray(e2m1_pair_values() if fp4 else e4m3_values()[:, None], dtype=np.float32),
         ).to(device)
         self.scale_values: torch.Tensor = torch.from_numpy(
             np.ascontiguousarray(scale_values[:, None], dtype=np.float32),
         ).to(device)
         self.code_table: torch.Tensor = torch.from_numpy(
-            np.ascontiguousarray(e2m1_values() if nvfp4 else e4m3_values(), dtype=np.float32),
+            np.ascontiguousarray(e2m1_values() if fp4 else e4m3_values(), dtype=np.float32),
         ).to(device)
         self.scale_table: torch.Tensor = torch.from_numpy(
             np.ascontiguousarray(scale_values, dtype=np.float32),

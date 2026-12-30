@@ -6,6 +6,8 @@ import typing as ta
 from ..core.config import ModelConfig
 from ..models.inkling.arch.inkling2 import Inkling2Architecture
 from ..models.inkling.core.config import Inkling2Config
+from ..models.mistral.arch.mistral5 import Mistral5Architecture
+from ..models.mistral.core.config import Mistral5Config
 from ..models.muse.arch.muse import MuseArchitecture
 from ..models.muse.core.config import MuseConfig
 from ..models.qwen.arch.qwen4exp import Qwen4ExpArchitecture
@@ -25,6 +27,7 @@ DEFAULT_ARCHITECTURE_ENTRIES: tuple[ArchitectureEntry, ...] = (
     ArchitectureEntry(Qwen4ExpConfig, Qwen4ExpArchitecture),
     ArchitectureEntry(Inkling2Config, Inkling2Architecture),
     ArchitectureEntry(MuseConfig, MuseArchitecture),
+    ArchitectureEntry(Mistral5Config, Mistral5Architecture),
 )
 
 DEFAULT_ARCHITECTURE_REGISTRY = ArchitectureRegistry(DEFAULT_ARCHITECTURE_ENTRIES)

@@ -8,6 +8,8 @@ Matches llama.cpp's `LLAMA_VOCAB_PRE_TYPE_QWEN35` / `QWEN2` pre-tokenizers and Q
 import base64
 import functools
 import heapq
+import json
+import typing as ta
 
 import regex
 
@@ -144,6 +146,13 @@ class Tokenizer:
                 spec.get('tokenizer_config'),
                 spec.get('eos_id'),
                 pre=spec.get('pre'),
+                chat_template=spec.get('chat_template'),
+            )
+        if kind == 'tekken':
+            src = spec['tekken_json'] if spec.get('tekken_json') is not None else spec['tekken_path']
+            return cls.from_tekken(
+                src,
+                eos_id=spec.get('eos_id'),
                 chat_template=spec.get('chat_template'),
             )
         return cls.from_hf(
@@ -335,6 +344,86 @@ class Tokenizer:
             pre_pattern=pre_pattern,
             tiktoken_ranks=tiktoken_ranks,
             tokenizer_class=cfg.get('tokenizer_class'),
+        )
+
+    @classmethod
+    def from_tekken(
+            cls,
+            source: str | dict[str, ta.Any],
+            *,
+            eos_id: int | None = None,
+            chat_template: str | None = None,
+    ) -> Tokenizer:
+        """
+        Build from a Mistral Tekken JSON file (`tekken.json`) or parsed dict: `default_num_special_tokens` special
+        slots at ids `0..num_special-1` followed by byte-level Tiktoken BPE ranks shifted by `num_special`.
+        """
+
+        if isinstance(source, str):
+            with open(source) as f:
+                tk = json.load(f)
+        else:
+            tk = source
+
+        cfg = tk['config']
+        num_special = int(cfg.get('default_num_special_tokens', 1000))
+        vocab_size = int(cfg.get('default_vocab_size', cfg.get('num_vocab_tokens', 0)))
+        max_vocab = max(0, vocab_size - num_special) if vocab_size else len(tk['vocab'])
+
+        b2u_tbl = _latin1_to_b2u_table()
+        total = max(vocab_size, num_special + min(len(tk['vocab']), max_vocab))
+        tokens = [''] * total
+        special: dict[str, int] = {}
+
+        for st in tk.get('special_tokens', ()):
+            rank = int(st['rank'])
+            if rank >= num_special:
+                continue
+            s = str(st['token_str'])
+            if rank >= len(tokens):
+                tokens.extend([''] * (rank + 1 - len(tokens)))
+            tokens[rank] = s
+            special[s] = rank
+
+        tiktoken_ranks: dict[bytes, int] = {}
+        for entry in tk['vocab']:
+            rank = int(entry['rank'])
+            if rank >= max_vocab:
+                continue
+            tid = num_special + rank
+            raw = base64.b64decode(entry['token_bytes'])
+            tiktoken_ranks[raw] = tid
+            if tid >= len(tokens):
+                tokens.extend([''] * (tid + 1 - len(tokens)))
+            tokens[tid] = raw.decode('latin1').translate(b2u_tbl)
+
+        pat = cfg.get('pattern')
+        pre = 'qwen35'
+        pre_pattern: str | None = None
+        if isinstance(pat, str) and pat:
+            matched = next((k for k, v in PRE_REGEX.items() if v == pat), None)
+            if matched is not None:
+                pre = matched
+            else:
+                pre_pattern = pat
+
+        if eos_id is None:
+            eos_id = special.get('</s>')
+        bos_id = special.get('<s>')
+
+        return cls(
+            tokens,
+            [],
+            special,
+            pre=pre,
+            eos_id=eos_id,
+            bos_id=bos_id,
+            add_bos=False,
+            chat_template=chat_template,
+            ignore_merges=True,
+            pre_pattern=pre_pattern,
+            tiktoken_ranks=tiktoken_ranks,
+            tokenizer_class=f"tekken:{cfg.get('version', '')}",
         )
 
     # BPE core

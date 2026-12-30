@@ -1379,6 +1379,7 @@ def _mgemv_linear_kernel(
         N,
         K,
         NIBBLES: tl.constexpr,
+        HAS_OUTER: tl.constexpr,
         FP8_SCALE: tl.constexpr,
         BLOCK: tl.constexpr,
         BLOCK_N: tl.constexpr,
@@ -1447,7 +1448,8 @@ def _mgemv_linear_kernel(
             dot = w0 * xe[None, :] + w1 * xo[None, :]
             grp = tl.sum(tl.reshape(dot, (BLOCK_N, G, GB)), axis=2)
             acc += tl.sum(grp * sv, axis=1)
-        acc = acc * tl.load(o_ptr)
+        if HAS_OUTER:
+            acc = acc * tl.load(o_ptr)
     else:
         for k0 in range(k_lo, k_hi, BLOCK_K):
             rk = k0 + rk0
@@ -1486,6 +1488,7 @@ def _mlinear_kernel(
         stride_xm,
         stride_ym,
         NIBBLES: tl.constexpr,
+        HAS_OUTER: tl.constexpr,
         FP8_SCALE: tl.constexpr,
         BLOCK: tl.constexpr,
         BLOCK_M: tl.constexpr,
@@ -1563,7 +1566,8 @@ def _mlinear_kernel(
             else:
                 acc += tl.dot(xe, tl.trans(w0))
                 acc += tl.dot(xo, tl.trans(w1))
-        acc = acc * tl.load(o_ptr)
+        if HAS_OUTER:
+            acc = acc * tl.load(o_ptr)
     else:
         for k0 in range(k_lo, k_hi, BLOCK_K):
             rk = k0 + rk0
@@ -1618,8 +1622,9 @@ def mlinear(
     if x2.stride(1) != 1:
         x2 = x2.contiguous()
     m = x2.shape[0]
-    nibbles = outer is not None
-    fp8_scale = nibbles and scales_fp8 is not None and x2.is_cuda and not os.environ.get('TRITON_INTERPRET')
+    nibbles = codes.shape[-1] == k // 2
+    has_outer = outer is not None
+    fp8_scale = has_outer and scales_fp8 is not None and x2.is_cuda and not os.environ.get('TRITON_INTERPRET')
     s_arg = scales_fp8 if fp8_scale else scales
     o_arg = outer if outer is not None else scale_values
 
@@ -1646,6 +1651,7 @@ def mlinear(
             n,
             k,
             NIBBLES=nibbles,
+            HAS_OUTER=has_outer,
             FP8_SCALE=fp8_scale,
             BLOCK=block,
             BLOCK_N=bn,
@@ -1678,6 +1684,7 @@ def mlinear(
         x2.stride(0),
         y.stride(1),
         NIBBLES=nibbles,
+        HAS_OUTER=has_outer,
         FP8_SCALE=fp8_scale,
         BLOCK=block,
         BLOCK_M=16,
@@ -1708,6 +1715,7 @@ def _mgemv_experts_kernel(
         stride_ce,
         stride_se,
         NIBBLES: tl.constexpr,
+        HAS_OUTER: tl.constexpr,
         BLOCK: tl.constexpr,
         X_DIV: tl.constexpr,
         BLOCK_N: tl.constexpr,
@@ -1759,7 +1767,9 @@ def _mgemv_experts_kernel(
             lo = tl.load(cv_ptr + (c & 0xF).to(tl.int32)) * xe[None, :]
             hi = tl.load(cv_ptr + (c >> 4).to(tl.int32)) * xo[None, :]
             acc2 += tl.reshape(tl.reshape(lo + hi, (BLOCK_N, G, GB)) * sv, (BLOCK_N, KB))
-        acc = tl.sum(acc2, 1) * tl.load(o_ptr + e)
+        acc = tl.sum(acc2, 1)
+        if HAS_OUTER:
+            acc = acc * tl.load(o_ptr + e)
     else:
         rk0 = tl.arange(0, BLOCK_K)
         acc1 = tl.zeros((BLOCK_N, BLOCK_K), dtype=tl.float32)
@@ -1827,7 +1837,8 @@ def mgemv_experts(
         y.stride(0),
         codes.stride(0),
         scales.stride(0),
-        NIBBLES=outer is not None,
+        NIBBLES=codes.shape[-1] == k // 2,
+        HAS_OUTER=outer is not None,
         BLOCK=block,
         X_DIV=x_div,
         BLOCK_N=block_n,
@@ -1856,6 +1867,7 @@ def _mgemv_experts_tiered_kernel(
         stride_ce,
         stride_se,
         NIBBLES: tl.constexpr,
+        HAS_OUTER: tl.constexpr,
         BLOCK: tl.constexpr,
         X_DIV: tl.constexpr,
         BLOCK_N: tl.constexpr,
@@ -1929,7 +1941,9 @@ def _mgemv_experts_tiered_kernel(
                 lo = tl.load(cv_ptr + (c & 0xF).to(tl.int32)) * xe[None, :]
                 hi = tl.load(cv_ptr + (c >> 4).to(tl.int32)) * xo[None, :]
                 acc2 += tl.reshape(tl.reshape(lo + hi, (BLOCK_N, G, GB)) * sv, (BLOCK_N, KB))
-            acc = tl.sum(acc2, 1) * tl.load(o_ptr + e)
+            acc = tl.sum(acc2, 1)
+            if HAS_OUTER:
+                acc = acc * tl.load(o_ptr + e)
         else:
             rk0 = tl.arange(0, BLOCK_K)
             acc1 = tl.zeros((BLOCK_N, BLOCK_K), dtype=tl.float32)
@@ -2008,7 +2022,9 @@ def _mgemv_experts_tiered_kernel(
                 lo = tl.load(cv_ptr + (c & 0xF).to(tl.int32)) * xe[None, :]
                 hi = tl.load(cv_ptr + (c >> 4).to(tl.int32)) * xo[None, :]
                 acc2 += tl.reshape(tl.reshape(lo + hi, (BLOCK_N, G, GB)) * sv, (BLOCK_N, KB))
-            acc = tl.sum(acc2, 1) * tl.load(o_ptr + e)
+            acc = tl.sum(acc2, 1)
+            if HAS_OUTER:
+                acc = acc * tl.load(o_ptr + e)
         else:
             rk0 = tl.arange(0, BLOCK_K)
             acc1 = tl.zeros((BLOCK_N, BLOCK_K), dtype=tl.float32)
@@ -2107,6 +2123,7 @@ def _mgemv_experts_tiered_grouped_kernel(
         stride_ce,
         stride_se,
         NIBBLES: tl.constexpr,
+        HAS_OUTER: tl.constexpr,
         BLOCK: tl.constexpr,
         X_DIV: tl.constexpr,
         BLOCK_N: tl.constexpr,
@@ -2151,7 +2168,8 @@ def _mgemv_experts_tiered_grouped_kernel(
         sb = ss_ptr + slot * stride_se
         if NIBBLES:
             rb = tl.arange(0, KB)
-            ov = tl.load(o_ptr + e)
+            if HAS_OUTER:
+                ov = tl.load(o_ptr + e)
             for m0 in range(0, glen, MAX_M):
                 chunk = tl.minimum(glen - m0, MAX_M)
                 acc = tl.zeros((BLOCK_N, MAX_M), dtype=tl.float32)
@@ -2200,7 +2218,8 @@ def _mgemv_experts_tiered_grouped_kernel(
                             tl.load(xrow + ke + 1).to(tl.float32)
                         )
                         acc += tl.where(rm[None, :] == mi, tl.sum(w_hi * xo[None, :], 1)[:, None], 0.0)
-                acc = acc * ov
+                if HAS_OUTER:
+                    acc = acc * ov
                 mm = rm < chunk
                 rows_m = tl.load(order_ptr + gstart + m0 + rm, mask=mm, other=0).to(tl.int64)
                 tl.store(
@@ -2258,7 +2277,8 @@ def _mgemv_experts_tiered_grouped_kernel(
         sb = hs_ptr + e * stride_se
         if NIBBLES:
             rb = tl.arange(0, KB)
-            ov = tl.load(o_ptr + e)
+            if HAS_OUTER:
+                ov = tl.load(o_ptr + e)
             for m0 in range(0, glen, MAX_M):
                 chunk = tl.minimum(glen - m0, MAX_M)
                 acc = tl.zeros((BLOCK_N, MAX_M), dtype=tl.float32)
@@ -2319,7 +2339,8 @@ def _mgemv_experts_tiered_grouped_kernel(
                             tl.load(xrow + ke + 1).to(tl.float32)
                         )
                         acc += tl.where(rm[None, :] == mi, tl.sum(w_hi * xo[None, :], 1)[:, None], 0.0)
-                acc = acc * ov
+                if HAS_OUTER:
+                    acc = acc * ov
                 mm = rm < chunk
                 rows_m = tl.load(order_ptr + gstart + m0 + rm, mask=mm, other=0).to(tl.int64)
                 tl.store(
@@ -2415,19 +2436,21 @@ def mgemv_experts_tiered(
     n, k = shape
     x2 = x if x.stride(-1) == 1 else x.contiguous()
     r = eids.shape[0]
+    nibbles = slot_codes.shape[-1] == k // 2
+    has_outer = outer is not None
     if block_k is not None:
         bk = block_k
         mask_k = (k % bk) != 0
         bn = (16 if r <= 16 else 32) if block_n is None else block_n
         nw = (8 if bk >= 256 else 4) if num_warps is None else num_warps
-    elif outer is not None and k % 512 == 0 and 512 % block == 0:
+    elif nibbles and k % 512 == 0 and 512 % block == 0:
         # 256B contiguous PCIe bursts + high CTA count saturate PCIe 4.0 x16 (20-22+ GB/s) on cold experts while
         # keeping all-hot HBM latency down to ~13.6 us (10x [1280, 2560]).
         bk = 512
         mask_k = False
         bn = 16 if block_n is None else block_n
         nw = 4 if num_warps is None else num_warps
-    elif outer is not None and k > 256 and k % block == 0:
+    elif nibbles and k > 256 and k % block == 0:
         # 128B PCIe bursts with BN=32, nw=4 hit ~20.9 GB/s cold and ~8.9 us hot on down [2560, 640].
         bk = 256
         mask_k = (k % bk) != 0
@@ -2441,7 +2464,7 @@ def mgemv_experts_tiered(
     y = torch.empty((r, n), dtype=x.dtype, device=x.device)
     use_grouped = (16 <= r <= 2048) if grouped is None else (grouped and 1 <= r <= 2048)
     if use_grouped:
-        if num_warps is None and outer is not None and k <= 1024 and bn >= 32:
+        if num_warps is None and nibbles and k <= 1024 and bn >= 32:
             nw = 8
         order = torch.argsort(eids).to(torch.int32)
         se = eids.index_select(0, order.to(torch.int64))
@@ -2459,7 +2482,7 @@ def mgemv_experts_tiered(
             e2s,
             slot_codes,
             slot_scales,
-            outer if outer is not None else scale_values,  # (unread without NIBBLES)
+            outer if outer is not None else scale_values,  # (unread without HAS_OUTER)
             host_ptrs,
             hits if hits is not None else e2s,  # (unread without RECORD_HITS)
             code_values,
@@ -2471,7 +2494,8 @@ def mgemv_experts_tiered(
             y.stride(0),
             slot_codes.stride(0),
             slot_scales.stride(0),
-            NIBBLES=outer is not None,
+            NIBBLES=nibbles,
+            HAS_OUTER=has_outer,
             BLOCK=block,
             X_DIV=x_div,
             BLOCK_N=bn,
@@ -2488,7 +2512,7 @@ def mgemv_experts_tiered(
         e2s,
         slot_codes,
         slot_scales,
-        outer if outer is not None else scale_values,  # (unread without NIBBLES)
+        outer if outer is not None else scale_values,  # (unread without HAS_OUTER)
         host_ptrs,
         hits if hits is not None else e2s,  # (unread without RECORD_HITS)
         code_values,
@@ -2500,7 +2524,8 @@ def mgemv_experts_tiered(
         y.stride(0),
         slot_codes.stride(0),
         slot_scales.stride(0),
-        NIBBLES=outer is not None,
+        NIBBLES=nibbles,
+        HAS_OUTER=has_outer,
         BLOCK=block,
         X_DIV=x_div,
         BLOCK_N=bn,
@@ -2523,13 +2548,14 @@ def _mdequant_kernel(
         K,
         PER,
         NIBBLES: tl.constexpr,
+        HAS_OUTER: tl.constexpr,
         BLOCK: tl.constexpr,
         BLOCK_N: tl.constexpr,
         BLOCK_K: tl.constexpr,
 ):
     """
     Microscaled matrices written out dense, one pass: a program stores a [BLOCK_N, BLOCK_K] tile of code value *
-    scale value (* with NIBBLES the factor at o_ptr of the matrix the row is in, every PER rows another's),
+    scale value (* with HAS_OUTER the factor at o_ptr of the matrix the row is in, every PER rows another's),
     computed in float32, in the output's dtype. What a prefill's matmul against an expert needs (`_dequant_kernel`,
     for these formats) -- for one, or for a run of them stacked along the rows.
     """
@@ -2544,7 +2570,8 @@ def _mdequant_kernel(
     sv = tl.load(sv_ptr + sc.to(tl.int32))[:, :, None]
     w_row = w_ptr + rn[:, None].to(tl.int64) * K
     if NIBBLES:
-        sv = sv * tl.load(o_ptr + rn // PER, mask=n_mask, other=0.0)[:, None, None]
+        if HAS_OUTER:
+            sv = sv * tl.load(o_ptr + rn // PER, mask=n_mask, other=0.0)[:, None, None]
         KB: tl.constexpr = BLOCK_K // 2
         GB: tl.constexpr = BLOCK // 2
         rb = tl.arange(0, KB)
@@ -2575,9 +2602,7 @@ def mdequantize(
 ) -> torch.Tensor:
     """
     The dense weight of microscaled matrices, in `dtype` (see _mdequant_kernel): [N, K] for one (codes [N, K / 2]
-    with `outer` [1], or [N, K] without; scales [N, K / block]), or [E, N, K] for a stack of E, in one launch (codes
-    [E, N, K / 2] with `outer` [E], or [E, N, K]; scales [E, N, K / block]) -- a prefill decodes a layer's experts
-    so, a run of them at a time.
+    for 4-bit formats or [N, K] for 8-bit; scales [N, K / block]; optional `outer`), or [E, N, K] for a stack of E.
     """
 
     ensure_kernels()
@@ -2588,14 +2613,15 @@ def mdequantize(
     _mdequant_jit[(triton.cdiv(stack * n, block_n), k // bk)](
         codes,
         scales,
-        outer if outer is not None else scale_values,  # (unread without NIBBLES)
+        outer if outer is not None else scale_values,  # (unread without HAS_OUTER)
         code_values,
         scale_values,
         w,
         stack * n,
         k,
         n,
-        NIBBLES=outer is not None,
+        NIBBLES=codes.shape[-1] == k // 2,
+        HAS_OUTER=outer is not None,
         BLOCK=block,
         BLOCK_N=block_n,
         BLOCK_K=bk,

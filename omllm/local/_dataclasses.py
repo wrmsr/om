@@ -5817,6 +5817,547 @@ def _process_dataclass__a2a705672ae6f091b45677b9742d6c22236c4bc1():
 
 
 @_register(
+    installer_sha1='ff54438fd837c4768ff864a38e1ad0e0d7bbf6dc',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('vocab_size', True, True, None, True, False, False, None), 'instance', 'miss"
+            "ing', None, False, False, False), (('hidden_size', True, True, None, True, False, False, None), 'instance'"
+            ", 'missing', None, False, False, False), (('num_layers', True, True, None, True, False, False, None), 'ins"
+            "tance', 'value', None, False, False, False), (('hybrid_layer_pattern', True, True, None, True, False, Fals"
+            "e, None), 'instance', 'value', None, False, False, False), (('head_dim', True, True, None, True, False, Fa"
+            "lse, None), 'instance', 'value', None, False, False, False), (('intermediate_size', True, True, None, True"
+            ", False, False, None), 'instance', 'value', None, False, False, False), (('num_heads', True, True, None, T"
+            "rue, False, False, None), 'instance', 'value', None, False, False, False), (('num_kv_heads', True, True, N"
+            "one, True, False, False, None), 'instance', 'value', None, False, False, False), (('rms_eps', True, True, "
+            "None, True, False, False, None), 'instance', 'value', None, False, False, False), (('tied_embeddings', Tru"
+            "e, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('max_position"
+            "_embeddings', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False)"
+            ", (('ffn_type', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, Fals"
+            "e), (('squared_relu_tanh_clamp_scale', True, True, None, True, False, False, None), 'instance', 'value', N"
+            "one, False, False, False), (('num_residuals', True, True, None, True, False, False, None), 'instance', 'va"
+            "lue', None, False, False, False), (('wide_embedding', True, True, None, True, False, False, None), 'instan"
+            "ce', 'value', None, False, False, False), (('write_init_scale', True, True, None, True, False, False, None"
+            "), 'instance', 'value', None, False, False, False), (('retention_max_forget', True, True, None, True, Fals"
+            "e, False, None), 'instance', 'value', None, False, False, False), (('gdp_qk_heads', True, True, None, True"
+            ", False, False, None), 'instance', 'value', None, False, False, False), (('gdp_v_heads', True, True, None,"
+            " True, False, False, None), 'instance', 'value', None, False, False, False), (('gdp_qk_head_dim', True, Tr"
+            "ue, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('gdp_v_head_dim', "
+            "True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('gdp_conv_"
+            "kernel', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('"
+            "gdp_num_householder', True, True, None, True, False, False, None), 'instance', 'value', None, False, False"
+            ", False), (('gdp_output_gate', True, True, None, True, False, False, None), 'instance', 'value', None, Fal"
+            "se, False, False), (('dsa_topk', True, True, None, True, False, False, None), 'instance', 'value', None, F"
+            "alse, False, False), (('dsa_heads', True, True, None, True, False, False, None), 'instance', 'value', None"
+            ", False, False, False), (('dsa_head_dim', True, True, None, True, False, False, None), 'instance', 'value'"
+            ", None, False, False, False), (('dsa_norm_eps', True, True, None, True, False, False, None), 'instance', '"
+            "value', None, False, False, False), (('num_experts', True, True, None, True, False, False, None), 'instanc"
+            "e', 'value', None, False, False, False), (('num_experts_per_tok', True, True, None, True, False, False, No"
+            "ne), 'instance', 'value', None, False, False, False), (('routed_scale', True, True, None, True, False, Fal"
+            "se, None), 'instance', 'value', None, False, False, False), (('expert_hidden_dim', True, True, None, True,"
+            " False, False, None), 'instance', 'value', None, False, False, False), (('expert_latent_dim', True, True, "
+            "None, True, False, False, None), 'instance', 'value', None, False, False, False), (('expert_latent_rms_nor"
+            "m', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, False), (('num_s"
+            "hared_experts', True, True, None, True, False, False, None), 'instance', 'value', None, False, False, Fals"
+            "e), (('shortcut_moe_pos1', True, True, None, True, False, False, None), 'instance', 'value', None, False, "
+            "False, False), (('renorm_strategy', True, True, None, True, False, False, None), 'instance', 'value', None"
+            ", False, False, False), (('use_load_balancing_bias', True, True, None, True, False, False, None), 'instanc"
+            "e', 'value', None, False, False, False), (('router_bias_space', True, True, None, True, False, False, None"
+            "), 'instance', 'value', None, False, False, False), (('bos_id', True, True, None, True, False, False, None"
+            "), 'instance', 'value', None, False, False, False), (('eos_id', True, True, None, True, False, False, None"
+            "), 'instance', 'value', None, False, False, False), (('mtp', True, True, None, True, False, False, None), "
+            "'instance', 'value', None, False, False, False), (('extra', True, True, None, True, False, False, None), '"
+            "instance', 'factory', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (Fals"
+            "e, True, ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.models.mistral.core.config', 'Mistral5Config'),
+    ),
+)
+def _process_dataclass__ff54438fd837c4768ff864a38e1ad0e0d7bbf6dc():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__00__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__01__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__02__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__02__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__init__fields__03__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__03__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__04__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__04__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__05__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__05__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__init__fields__06__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__06__default = __dataclass__spec.fields[6].default.must()
+        __dataclass__init__fields__07__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__07__default = __dataclass__spec.fields[7].default.must()
+        __dataclass__init__fields__08__annotation = __dataclass__spec.fields[8].annotation
+        __dataclass__init__fields__08__default = __dataclass__spec.fields[8].default.must()
+        __dataclass__init__fields__09__annotation = __dataclass__spec.fields[9].annotation
+        __dataclass__init__fields__09__default = __dataclass__spec.fields[9].default.must()
+        __dataclass__init__fields__10__annotation = __dataclass__spec.fields[10].annotation
+        __dataclass__init__fields__10__default = __dataclass__spec.fields[10].default.must()
+        __dataclass__init__fields__11__annotation = __dataclass__spec.fields[11].annotation
+        __dataclass__init__fields__11__default = __dataclass__spec.fields[11].default.must()
+        __dataclass__init__fields__12__annotation = __dataclass__spec.fields[12].annotation
+        __dataclass__init__fields__12__default = __dataclass__spec.fields[12].default.must()
+        __dataclass__init__fields__13__annotation = __dataclass__spec.fields[13].annotation
+        __dataclass__init__fields__13__default = __dataclass__spec.fields[13].default.must()
+        __dataclass__init__fields__14__annotation = __dataclass__spec.fields[14].annotation
+        __dataclass__init__fields__14__default = __dataclass__spec.fields[14].default.must()
+        __dataclass__init__fields__15__annotation = __dataclass__spec.fields[15].annotation
+        __dataclass__init__fields__15__default = __dataclass__spec.fields[15].default.must()
+        __dataclass__init__fields__16__annotation = __dataclass__spec.fields[16].annotation
+        __dataclass__init__fields__16__default = __dataclass__spec.fields[16].default.must()
+        __dataclass__init__fields__17__annotation = __dataclass__spec.fields[17].annotation
+        __dataclass__init__fields__17__default = __dataclass__spec.fields[17].default.must()
+        __dataclass__init__fields__18__annotation = __dataclass__spec.fields[18].annotation
+        __dataclass__init__fields__18__default = __dataclass__spec.fields[18].default.must()
+        __dataclass__init__fields__19__annotation = __dataclass__spec.fields[19].annotation
+        __dataclass__init__fields__19__default = __dataclass__spec.fields[19].default.must()
+        __dataclass__init__fields__20__annotation = __dataclass__spec.fields[20].annotation
+        __dataclass__init__fields__20__default = __dataclass__spec.fields[20].default.must()
+        __dataclass__init__fields__21__annotation = __dataclass__spec.fields[21].annotation
+        __dataclass__init__fields__21__default = __dataclass__spec.fields[21].default.must()
+        __dataclass__init__fields__22__annotation = __dataclass__spec.fields[22].annotation
+        __dataclass__init__fields__22__default = __dataclass__spec.fields[22].default.must()
+        __dataclass__init__fields__23__annotation = __dataclass__spec.fields[23].annotation
+        __dataclass__init__fields__23__default = __dataclass__spec.fields[23].default.must()
+        __dataclass__init__fields__24__annotation = __dataclass__spec.fields[24].annotation
+        __dataclass__init__fields__24__default = __dataclass__spec.fields[24].default.must()
+        __dataclass__init__fields__25__annotation = __dataclass__spec.fields[25].annotation
+        __dataclass__init__fields__25__default = __dataclass__spec.fields[25].default.must()
+        __dataclass__init__fields__26__annotation = __dataclass__spec.fields[26].annotation
+        __dataclass__init__fields__26__default = __dataclass__spec.fields[26].default.must()
+        __dataclass__init__fields__27__annotation = __dataclass__spec.fields[27].annotation
+        __dataclass__init__fields__27__default = __dataclass__spec.fields[27].default.must()
+        __dataclass__init__fields__28__annotation = __dataclass__spec.fields[28].annotation
+        __dataclass__init__fields__28__default = __dataclass__spec.fields[28].default.must()
+        __dataclass__init__fields__29__annotation = __dataclass__spec.fields[29].annotation
+        __dataclass__init__fields__29__default = __dataclass__spec.fields[29].default.must()
+        __dataclass__init__fields__30__annotation = __dataclass__spec.fields[30].annotation
+        __dataclass__init__fields__30__default = __dataclass__spec.fields[30].default.must()
+        __dataclass__init__fields__31__annotation = __dataclass__spec.fields[31].annotation
+        __dataclass__init__fields__31__default = __dataclass__spec.fields[31].default.must()
+        __dataclass__init__fields__32__annotation = __dataclass__spec.fields[32].annotation
+        __dataclass__init__fields__32__default = __dataclass__spec.fields[32].default.must()
+        __dataclass__init__fields__33__annotation = __dataclass__spec.fields[33].annotation
+        __dataclass__init__fields__33__default = __dataclass__spec.fields[33].default.must()
+        __dataclass__init__fields__34__annotation = __dataclass__spec.fields[34].annotation
+        __dataclass__init__fields__34__default = __dataclass__spec.fields[34].default.must()
+        __dataclass__init__fields__35__annotation = __dataclass__spec.fields[35].annotation
+        __dataclass__init__fields__35__default = __dataclass__spec.fields[35].default.must()
+        __dataclass__init__fields__36__annotation = __dataclass__spec.fields[36].annotation
+        __dataclass__init__fields__36__default = __dataclass__spec.fields[36].default.must()
+        __dataclass__init__fields__37__annotation = __dataclass__spec.fields[37].annotation
+        __dataclass__init__fields__37__default = __dataclass__spec.fields[37].default.must()
+        __dataclass__init__fields__38__annotation = __dataclass__spec.fields[38].annotation
+        __dataclass__init__fields__38__default = __dataclass__spec.fields[38].default.must()
+        __dataclass__init__fields__39__annotation = __dataclass__spec.fields[39].annotation
+        __dataclass__init__fields__39__default = __dataclass__spec.fields[39].default.must()
+        __dataclass__init__fields__40__annotation = __dataclass__spec.fields[40].annotation
+        __dataclass__init__fields__40__default = __dataclass__spec.fields[40].default.must()
+        __dataclass__init__fields__41__annotation = __dataclass__spec.fields[41].annotation
+        __dataclass__init__fields__41__default = __dataclass__spec.fields[41].default.must()
+        __dataclass__init__fields__42__annotation = __dataclass__spec.fields[42].annotation
+        __dataclass__init__fields__42__default_factory = __dataclass__spec.fields[42].default.must().fn
+        __dataclass__HAS_DEFAULT_FACTORY = __dataclass__globals['__dataclass__HAS_DEFAULT_FACTORY']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                vocab_size=self.vocab_size,
+                hidden_size=self.hidden_size,
+                num_layers=self.num_layers,
+                hybrid_layer_pattern=self.hybrid_layer_pattern,
+                head_dim=self.head_dim,
+                intermediate_size=self.intermediate_size,
+                num_heads=self.num_heads,
+                num_kv_heads=self.num_kv_heads,
+                rms_eps=self.rms_eps,
+                tied_embeddings=self.tied_embeddings,
+                max_position_embeddings=self.max_position_embeddings,
+                ffn_type=self.ffn_type,
+                squared_relu_tanh_clamp_scale=self.squared_relu_tanh_clamp_scale,
+                num_residuals=self.num_residuals,
+                wide_embedding=self.wide_embedding,
+                write_init_scale=self.write_init_scale,
+                retention_max_forget=self.retention_max_forget,
+                gdp_qk_heads=self.gdp_qk_heads,
+                gdp_v_heads=self.gdp_v_heads,
+                gdp_qk_head_dim=self.gdp_qk_head_dim,
+                gdp_v_head_dim=self.gdp_v_head_dim,
+                gdp_conv_kernel=self.gdp_conv_kernel,
+                gdp_num_householder=self.gdp_num_householder,
+                gdp_output_gate=self.gdp_output_gate,
+                dsa_topk=self.dsa_topk,
+                dsa_heads=self.dsa_heads,
+                dsa_head_dim=self.dsa_head_dim,
+                dsa_norm_eps=self.dsa_norm_eps,
+                num_experts=self.num_experts,
+                num_experts_per_tok=self.num_experts_per_tok,
+                routed_scale=self.routed_scale,
+                expert_hidden_dim=self.expert_hidden_dim,
+                expert_latent_dim=self.expert_latent_dim,
+                expert_latent_rms_norm=self.expert_latent_rms_norm,
+                num_shared_experts=self.num_shared_experts,
+                shortcut_moe_pos1=self.shortcut_moe_pos1,
+                renorm_strategy=self.renorm_strategy,
+                use_load_balancing_bias=self.use_load_balancing_bias,
+                router_bias_space=self.router_bias_space,
+                bos_id=self.bos_id,
+                eos_id=self.eos_id,
+                mtp=self.mtp,
+                extra=self.extra,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.vocab_size == other.vocab_size and
+                self.hidden_size == other.hidden_size and
+                self.num_layers == other.num_layers and
+                self.hybrid_layer_pattern == other.hybrid_layer_pattern and
+                self.head_dim == other.head_dim and
+                self.intermediate_size == other.intermediate_size and
+                self.num_heads == other.num_heads and
+                self.num_kv_heads == other.num_kv_heads and
+                self.rms_eps == other.rms_eps and
+                self.tied_embeddings == other.tied_embeddings and
+                self.max_position_embeddings == other.max_position_embeddings and
+                self.ffn_type == other.ffn_type and
+                self.squared_relu_tanh_clamp_scale == other.squared_relu_tanh_clamp_scale and
+                self.num_residuals == other.num_residuals and
+                self.wide_embedding == other.wide_embedding and
+                self.write_init_scale == other.write_init_scale and
+                self.retention_max_forget == other.retention_max_forget and
+                self.gdp_qk_heads == other.gdp_qk_heads and
+                self.gdp_v_heads == other.gdp_v_heads and
+                self.gdp_qk_head_dim == other.gdp_qk_head_dim and
+                self.gdp_v_head_dim == other.gdp_v_head_dim and
+                self.gdp_conv_kernel == other.gdp_conv_kernel and
+                self.gdp_num_householder == other.gdp_num_householder and
+                self.gdp_output_gate == other.gdp_output_gate and
+                self.dsa_topk == other.dsa_topk and
+                self.dsa_heads == other.dsa_heads and
+                self.dsa_head_dim == other.dsa_head_dim and
+                self.dsa_norm_eps == other.dsa_norm_eps and
+                self.num_experts == other.num_experts and
+                self.num_experts_per_tok == other.num_experts_per_tok and
+                self.routed_scale == other.routed_scale and
+                self.expert_hidden_dim == other.expert_hidden_dim and
+                self.expert_latent_dim == other.expert_latent_dim and
+                self.expert_latent_rms_norm == other.expert_latent_rms_norm and
+                self.num_shared_experts == other.num_shared_experts and
+                self.shortcut_moe_pos1 == other.shortcut_moe_pos1 and
+                self.renorm_strategy == other.renorm_strategy and
+                self.use_load_balancing_bias == other.use_load_balancing_bias and
+                self.router_bias_space == other.router_bias_space and
+                self.bos_id == other.bos_id and
+                self.eos_id == other.eos_id and
+                self.mtp == other.mtp and
+                self.extra == other.extra
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            vocab_size: __dataclass__init__fields__00__annotation,
+            hidden_size: __dataclass__init__fields__01__annotation,
+            num_layers: __dataclass__init__fields__02__annotation = __dataclass__init__fields__02__default,
+            hybrid_layer_pattern: __dataclass__init__fields__03__annotation = __dataclass__init__fields__03__default,
+            head_dim: __dataclass__init__fields__04__annotation = __dataclass__init__fields__04__default,
+            intermediate_size: __dataclass__init__fields__05__annotation = __dataclass__init__fields__05__default,
+            num_heads: __dataclass__init__fields__06__annotation = __dataclass__init__fields__06__default,
+            num_kv_heads: __dataclass__init__fields__07__annotation = __dataclass__init__fields__07__default,
+            rms_eps: __dataclass__init__fields__08__annotation = __dataclass__init__fields__08__default,
+            tied_embeddings: __dataclass__init__fields__09__annotation = __dataclass__init__fields__09__default,
+            max_position_embeddings: __dataclass__init__fields__10__annotation = __dataclass__init__fields__10__default,
+            ffn_type: __dataclass__init__fields__11__annotation = __dataclass__init__fields__11__default,
+            squared_relu_tanh_clamp_scale: __dataclass__init__fields__12__annotation = __dataclass__init__fields__12__default,
+            num_residuals: __dataclass__init__fields__13__annotation = __dataclass__init__fields__13__default,
+            wide_embedding: __dataclass__init__fields__14__annotation = __dataclass__init__fields__14__default,
+            write_init_scale: __dataclass__init__fields__15__annotation = __dataclass__init__fields__15__default,
+            retention_max_forget: __dataclass__init__fields__16__annotation = __dataclass__init__fields__16__default,
+            gdp_qk_heads: __dataclass__init__fields__17__annotation = __dataclass__init__fields__17__default,
+            gdp_v_heads: __dataclass__init__fields__18__annotation = __dataclass__init__fields__18__default,
+            gdp_qk_head_dim: __dataclass__init__fields__19__annotation = __dataclass__init__fields__19__default,
+            gdp_v_head_dim: __dataclass__init__fields__20__annotation = __dataclass__init__fields__20__default,
+            gdp_conv_kernel: __dataclass__init__fields__21__annotation = __dataclass__init__fields__21__default,
+            gdp_num_householder: __dataclass__init__fields__22__annotation = __dataclass__init__fields__22__default,
+            gdp_output_gate: __dataclass__init__fields__23__annotation = __dataclass__init__fields__23__default,
+            dsa_topk: __dataclass__init__fields__24__annotation = __dataclass__init__fields__24__default,
+            dsa_heads: __dataclass__init__fields__25__annotation = __dataclass__init__fields__25__default,
+            dsa_head_dim: __dataclass__init__fields__26__annotation = __dataclass__init__fields__26__default,
+            dsa_norm_eps: __dataclass__init__fields__27__annotation = __dataclass__init__fields__27__default,
+            num_experts: __dataclass__init__fields__28__annotation = __dataclass__init__fields__28__default,
+            num_experts_per_tok: __dataclass__init__fields__29__annotation = __dataclass__init__fields__29__default,
+            routed_scale: __dataclass__init__fields__30__annotation = __dataclass__init__fields__30__default,
+            expert_hidden_dim: __dataclass__init__fields__31__annotation = __dataclass__init__fields__31__default,
+            expert_latent_dim: __dataclass__init__fields__32__annotation = __dataclass__init__fields__32__default,
+            expert_latent_rms_norm: __dataclass__init__fields__33__annotation = __dataclass__init__fields__33__default,
+            num_shared_experts: __dataclass__init__fields__34__annotation = __dataclass__init__fields__34__default,
+            shortcut_moe_pos1: __dataclass__init__fields__35__annotation = __dataclass__init__fields__35__default,
+            renorm_strategy: __dataclass__init__fields__36__annotation = __dataclass__init__fields__36__default,
+            use_load_balancing_bias: __dataclass__init__fields__37__annotation = __dataclass__init__fields__37__default,
+            router_bias_space: __dataclass__init__fields__38__annotation = __dataclass__init__fields__38__default,
+            bos_id: __dataclass__init__fields__39__annotation = __dataclass__init__fields__39__default,
+            eos_id: __dataclass__init__fields__40__annotation = __dataclass__init__fields__40__default,
+            mtp: __dataclass__init__fields__41__annotation = __dataclass__init__fields__41__default,
+            extra: __dataclass__init__fields__42__annotation = __dataclass__HAS_DEFAULT_FACTORY,
+        ) -> __dataclass__None:
+            if extra is __dataclass__HAS_DEFAULT_FACTORY:
+                extra = __dataclass__init__fields__42__default_factory()
+            self.vocab_size = vocab_size
+            self.hidden_size = hidden_size
+            self.num_layers = num_layers
+            self.hybrid_layer_pattern = hybrid_layer_pattern
+            self.head_dim = head_dim
+            self.intermediate_size = intermediate_size
+            self.num_heads = num_heads
+            self.num_kv_heads = num_kv_heads
+            self.rms_eps = rms_eps
+            self.tied_embeddings = tied_embeddings
+            self.max_position_embeddings = max_position_embeddings
+            self.ffn_type = ffn_type
+            self.squared_relu_tanh_clamp_scale = squared_relu_tanh_clamp_scale
+            self.num_residuals = num_residuals
+            self.wide_embedding = wide_embedding
+            self.write_init_scale = write_init_scale
+            self.retention_max_forget = retention_max_forget
+            self.gdp_qk_heads = gdp_qk_heads
+            self.gdp_v_heads = gdp_v_heads
+            self.gdp_qk_head_dim = gdp_qk_head_dim
+            self.gdp_v_head_dim = gdp_v_head_dim
+            self.gdp_conv_kernel = gdp_conv_kernel
+            self.gdp_num_householder = gdp_num_householder
+            self.gdp_output_gate = gdp_output_gate
+            self.dsa_topk = dsa_topk
+            self.dsa_heads = dsa_heads
+            self.dsa_head_dim = dsa_head_dim
+            self.dsa_norm_eps = dsa_norm_eps
+            self.num_experts = num_experts
+            self.num_experts_per_tok = num_experts_per_tok
+            self.routed_scale = routed_scale
+            self.expert_hidden_dim = expert_hidden_dim
+            self.expert_latent_dim = expert_latent_dim
+            self.expert_latent_rms_norm = expert_latent_rms_norm
+            self.num_shared_experts = num_shared_experts
+            self.shortcut_moe_pos1 = shortcut_moe_pos1
+            self.renorm_strategy = renorm_strategy
+            self.use_load_balancing_bias = use_load_balancing_bias
+            self.router_bias_space = router_bias_space
+            self.bos_id = bos_id
+            self.eos_id = eos_id
+            self.mtp = mtp
+            self.extra = extra
+            self.__post_init__()
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"vocab_size={self.vocab_size!r}")
+            parts.append(f"hidden_size={self.hidden_size!r}")
+            parts.append(f"num_layers={self.num_layers!r}")
+            parts.append(f"hybrid_layer_pattern={self.hybrid_layer_pattern!r}")
+            parts.append(f"head_dim={self.head_dim!r}")
+            parts.append(f"intermediate_size={self.intermediate_size!r}")
+            parts.append(f"num_heads={self.num_heads!r}")
+            parts.append(f"num_kv_heads={self.num_kv_heads!r}")
+            parts.append(f"rms_eps={self.rms_eps!r}")
+            parts.append(f"tied_embeddings={self.tied_embeddings!r}")
+            parts.append(f"max_position_embeddings={self.max_position_embeddings!r}")
+            parts.append(f"ffn_type={self.ffn_type!r}")
+            parts.append(f"squared_relu_tanh_clamp_scale={self.squared_relu_tanh_clamp_scale!r}")
+            parts.append(f"num_residuals={self.num_residuals!r}")
+            parts.append(f"wide_embedding={self.wide_embedding!r}")
+            parts.append(f"write_init_scale={self.write_init_scale!r}")
+            parts.append(f"retention_max_forget={self.retention_max_forget!r}")
+            parts.append(f"gdp_qk_heads={self.gdp_qk_heads!r}")
+            parts.append(f"gdp_v_heads={self.gdp_v_heads!r}")
+            parts.append(f"gdp_qk_head_dim={self.gdp_qk_head_dim!r}")
+            parts.append(f"gdp_v_head_dim={self.gdp_v_head_dim!r}")
+            parts.append(f"gdp_conv_kernel={self.gdp_conv_kernel!r}")
+            parts.append(f"gdp_num_householder={self.gdp_num_householder!r}")
+            parts.append(f"gdp_output_gate={self.gdp_output_gate!r}")
+            parts.append(f"dsa_topk={self.dsa_topk!r}")
+            parts.append(f"dsa_heads={self.dsa_heads!r}")
+            parts.append(f"dsa_head_dim={self.dsa_head_dim!r}")
+            parts.append(f"dsa_norm_eps={self.dsa_norm_eps!r}")
+            parts.append(f"num_experts={self.num_experts!r}")
+            parts.append(f"num_experts_per_tok={self.num_experts_per_tok!r}")
+            parts.append(f"routed_scale={self.routed_scale!r}")
+            parts.append(f"expert_hidden_dim={self.expert_hidden_dim!r}")
+            parts.append(f"expert_latent_dim={self.expert_latent_dim!r}")
+            parts.append(f"expert_latent_rms_norm={self.expert_latent_rms_norm!r}")
+            parts.append(f"num_shared_experts={self.num_shared_experts!r}")
+            parts.append(f"shortcut_moe_pos1={self.shortcut_moe_pos1!r}")
+            parts.append(f"renorm_strategy={self.renorm_strategy!r}")
+            parts.append(f"use_load_balancing_bias={self.use_load_balancing_bias!r}")
+            parts.append(f"router_bias_space={self.router_bias_space!r}")
+            parts.append(f"bos_id={self.bos_id!r}")
+            parts.append(f"eos_id={self.eos_id!r}")
+            parts.append(f"mtp={self.mtp!r}")
+            parts.append(f"extra={self.extra!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='1d943898160d2e2ae9f8a41611010815f15dab3d',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('num_layers', True, True, None, True, False, False, None), 'instance', 'valu"
+            "e', None, False, False, False), (('depth', True, True, None, True, False, False, None), 'instance', 'value"
+            "', None, False, False, False), (('is_moe', True, True, None, True, False, False, None), 'instance', 'value"
+            "', None, False, False, False), (('shortcut_moe', True, True, None, True, False, False, None), 'instance', "
+            "'value', None, False, False, False), (('dsa_topk', True, True, None, True, False, False, None), 'instance'"
+            ", 'value', None, False, False, False), (('dsa_heads', True, True, None, True, False, False, None), 'instan"
+            "ce', 'value', None, False, False, False), (('dsa_head_dim', True, True, None, True, False, False, None), '"
+            "instance', 'value', None, False, False, False), (('dsa_norm_eps', True, True, None, True, False, False, No"
+            "ne), 'instance', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), ("
+            "False, False, ()), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.models.mistral.core.config', 'Mistral5MtpConfig'),
+    ),
+)
+def _process_dataclass__1d943898160d2e2ae9f8a41611010815f15dab3d():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__0__default = __dataclass__spec.fields[0].default.must()
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__1__default = __dataclass__spec.fields[1].default.must()
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__2__default = __dataclass__spec.fields[2].default.must()
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__init__fields__6__annotation = __dataclass__spec.fields[6].annotation
+        __dataclass__init__fields__6__default = __dataclass__spec.fields[6].default.must()
+        __dataclass__init__fields__7__annotation = __dataclass__spec.fields[7].annotation
+        __dataclass__init__fields__7__default = __dataclass__spec.fields[7].default.must()
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                num_layers=self.num_layers,
+                depth=self.depth,
+                is_moe=self.is_moe,
+                shortcut_moe=self.shortcut_moe,
+                dsa_topk=self.dsa_topk,
+                dsa_heads=self.dsa_heads,
+                dsa_head_dim=self.dsa_head_dim,
+                dsa_norm_eps=self.dsa_norm_eps,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.num_layers == other.num_layers and
+                self.depth == other.depth and
+                self.is_moe == other.is_moe and
+                self.shortcut_moe == other.shortcut_moe and
+                self.dsa_topk == other.dsa_topk and
+                self.dsa_heads == other.dsa_heads and
+                self.dsa_head_dim == other.dsa_head_dim and
+                self.dsa_norm_eps == other.dsa_norm_eps
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            num_layers: __dataclass__init__fields__0__annotation = __dataclass__init__fields__0__default,
+            depth: __dataclass__init__fields__1__annotation = __dataclass__init__fields__1__default,
+            is_moe: __dataclass__init__fields__2__annotation = __dataclass__init__fields__2__default,
+            shortcut_moe: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
+            dsa_topk: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
+            dsa_heads: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
+            dsa_head_dim: __dataclass__init__fields__6__annotation = __dataclass__init__fields__6__default,
+            dsa_norm_eps: __dataclass__init__fields__7__annotation = __dataclass__init__fields__7__default,
+        ) -> __dataclass__None:
+            self.num_layers = num_layers
+            self.depth = depth
+            self.is_moe = is_moe
+            self.shortcut_moe = shortcut_moe
+            self.dsa_topk = dsa_topk
+            self.dsa_heads = dsa_heads
+            self.dsa_head_dim = dsa_head_dim
+            self.dsa_norm_eps = dsa_norm_eps
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"num_layers={self.num_layers!r}")
+            parts.append(f"depth={self.depth!r}")
+            parts.append(f"is_moe={self.is_moe!r}")
+            parts.append(f"shortcut_moe={self.shortcut_moe!r}")
+            parts.append(f"dsa_topk={self.dsa_topk!r}")
+            parts.append(f"dsa_heads={self.dsa_heads!r}")
+            parts.append(f"dsa_head_dim={self.dsa_head_dim!r}")
+            parts.append(f"dsa_norm_eps={self.dsa_norm_eps!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
     installer_sha1='91870a640cd795b6b96b6bc24b50b03da6d78764',
     spec_keys=(
         (

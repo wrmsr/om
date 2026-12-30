@@ -13,6 +13,8 @@ from ..models.inkling.load.checkpoints import INKLING2_HF_MODEL_TYPES
 from ..models.inkling.load.checkpoints import Inkling2HFSource
 from ..models.inkling.load.ggufs import INKLING2_GGUF_ARCHITECTURE
 from ..models.inkling.load.ggufs import Inkling2GgufSource
+from ..models.mistral.load.sources import MISTRAL5_HF_MODEL_TYPES
+from ..models.mistral.load.sources import Mistral5Source
 from ..models.muse.load.sources import MUSE_HF_MODEL_TYPES
 from ..models.muse.load.sources import MuseHFSource
 from ..models.qwen.load.sources import GGUFSource
@@ -36,6 +38,7 @@ DEFAULT_SOURCE_REGISTRY = SourceRegistry(
     hf_sources=(
         HfSourceEntry(factory=Inkling2HFSource, model_types=INKLING2_HF_MODEL_TYPES),
         HfSourceEntry(factory=MuseHFSource, model_types=MUSE_HF_MODEL_TYPES),
+        HfSourceEntry(factory=Mistral5Source, model_types=MISTRAL5_HF_MODEL_TYPES),
         HfSourceEntry(factory=HFSource, default=True),
     ),
     gguf_sources=(

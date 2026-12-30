@@ -1515,11 +1515,12 @@ class TorchOps(Ops):
             return
         self._expert_caches_ready = True
 
-        # Pair matrices sharing `<prefix>.gate_up` and `<prefix>.down` so each layer pays one host sync & H2D DMA.
+        # Pair matrices sharing `<prefix>.gate_up`/`.down` or `<prefix>.w1`/`.w2` so each layer pays one host sync &
+        # H2D DMA.
         by_prefix: dict[str, list[OffloadedMicroscaledExperts]] = {}
         ungrouped: list[OffloadedMicroscaledExperts] = []
         for w in self._offloaded_experts:
-            if w.name and (w.name.endswith('.gate_up') or w.name.endswith('.down')):
+            if w.name and w.name.endswith(('.gate_up', '.down', '.w1', '.w2')):
                 prefix = w.name.rsplit('.', 1)[0]
                 by_prefix.setdefault(prefix, []).append(w)
             else:
@@ -1936,19 +1937,20 @@ class TorchOps(Ops):
 
     def microscaled_matrix(self, mm: MicroscaledMatrix, dtype, name=None):
         f32 = torch.float32
-        nvfp4 = mm.fmt == 'nvfp4'
-        scale_values = e4m3_values() if nvfp4 else pow2_scale_values()
+        fp4 = mm.fmt in ('nvfp4', 'mxfp4')
+        e4m3_scale = mm.fmt == 'nvfp4'
+        scale_values = e4m3_values() if e4m3_scale else pow2_scale_values()
         scales_u8 = self.array(mm.scales)
-        scales_fp8 = scales_u8.view(self.FP8) if nvfp4 else None
+        scales_fp8 = scales_u8.view(self.FP8) if e4m3_scale else None
         return TorchMicroscaledWeight(
             fmt=mm.fmt,
             codes=self.array(mm.codes),
             scales=scales_u8,
             scales_fp8=scales_fp8,
             outer=self.array(mm.outer, f32) if mm.outer is not None else None,
-            code_values=self.array(e2m1_pair_values() if nvfp4 else e4m3_values()[:, None], f32),
+            code_values=self.array(e2m1_pair_values() if fp4 else e4m3_values()[:, None], f32),
             scale_values=self.array(scale_values[:, None], f32),
-            code_table=self.array(e2m1_values() if nvfp4 else e4m3_values(), f32),
+            code_table=self.array(e2m1_values() if fp4 else e4m3_values(), f32),
             scale_table=self.array(scale_values, f32),
             block=mm.block,
             shape=mm.shape,
@@ -1962,16 +1964,17 @@ class TorchOps(Ops):
             return w
 
         f32 = torch.float32
-        nvfp4 = mw.fmt == 'nvfp4'
-        scale_values = e4m3_values() if nvfp4 else pow2_scale_values()
+        fp4 = mw.fmt in ('nvfp4', 'mxfp4')
+        e4m3_scale = mw.fmt == 'nvfp4'
+        scale_values = e4m3_values() if e4m3_scale else pow2_scale_values()
         return TorchMicroscaledExperts(
             fmt=mw.fmt,
             codes=self.array(mw.codes),
             scales=self.array(mw.scales),
             outer=self.array(mw.outer, f32) if mw.outer is not None else None,
-            code_values=self.array(e2m1_pair_values() if nvfp4 else e4m3_values()[:, None], f32),
+            code_values=self.array(e2m1_pair_values() if fp4 else e4m3_values()[:, None], f32),
             scale_values=self.array(scale_values[:, None], f32),
-            code_table=self.array(e2m1_values() if nvfp4 else e4m3_values(), f32),
+            code_table=self.array(e2m1_values() if fp4 else e4m3_values(), f32),
             scale_table=self.array(scale_values, f32),
             block=mw.block,
             shape=(mw.shape[1], mw.shape[2]),

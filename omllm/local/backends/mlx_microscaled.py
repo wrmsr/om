@@ -91,15 +91,16 @@ def mlx_microscaled_experts(
     in the dtype it has (MlxOps.array; a test's is numpy's own).
     """
 
-    nvfp4 = mw.fmt == 'nvfp4'
-    scale_values = e4m3_values() if nvfp4 else pow2_scale_values()
+    fp4 = mw.fmt in ('nvfp4', 'mxfp4')
+    e4m3_scale = mw.fmt == 'nvfp4'
+    scale_values = e4m3_values() if e4m3_scale else pow2_scale_values()
 
     return MlxMicroscaledExperts(
         fmt=mw.fmt,
         codes=array(mw.codes),
         scales=array(mw.scales),
         outer=array(np.asarray(mw.outer, dtype=np.float32)) if mw.outer is not None else None,
-        code_values=array(e2m1_pair_values() if nvfp4 else e4m3_values()[:, None]),
+        code_values=array(e2m1_pair_values() if fp4 else e4m3_values()[:, None]),
         scale_values=array(scale_values[:, None]),
         block=mw.block,
         shape=(mw.shape[1], mw.shape[2]),

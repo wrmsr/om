@@ -33,6 +33,7 @@ else:
 
 MICROSCALED_BLOCKS: ta.Mapping[str, int] = {
     'nvfp4': 16,
+    'mxfp4': 32,
     'mxfp8': 32,
 }
 
@@ -99,7 +100,7 @@ class MicroscaledWeight:
     def __post_init__(self) -> None:
         E, N, K = self.shape
         block = MICROSCALED_BLOCKS[self.fmt]
-        per_byte = 2 if self.fmt == 'nvfp4' else 1
+        per_byte = 2 if self.fmt in ('nvfp4', 'mxfp4') else 1
         check.state(K % block == 0, f'{self.shape=} is not whole blocks of {block}')
         check.state(tuple(self.codes.shape) == (E, N, K // per_byte), f'{self.codes.shape=} for {self.shape=}')
         check.state(tuple(self.scales.shape) == (E, N, K // block), f'{self.scales.shape=} for {self.shape=}')
@@ -136,6 +137,9 @@ class MicroscaledWeight:
         if self.fmt == 'nvfp4':
             x = e2m1_pair_values()[codes].reshape(E, N, K)
             s = e4m3_values()[scales] * np.asarray(check.not_none(outer), dtype=np.float32).reshape(E, 1, 1)
+        elif self.fmt == 'mxfp4':
+            x = e2m1_pair_values()[codes].reshape(E, N, K)
+            s = pow2_scale_values()[scales]
         else:
             x = e4m3_values()[codes]
             s = pow2_scale_values()[scales]
@@ -160,7 +164,7 @@ class MicroscaledMatrix:
     def __post_init__(self) -> None:
         N, K = self.shape
         block = MICROSCALED_BLOCKS[self.fmt]
-        per_byte = 2 if self.fmt == 'nvfp4' else 1
+        per_byte = 2 if self.fmt in ('nvfp4', 'mxfp4') else 1
         check.state(K % block == 0, f'{self.shape=} is not whole blocks of {block}')
         check.state(tuple(self.codes.shape) == (N, K // per_byte), f'{self.codes.shape=} for {self.shape=}')
         check.state(tuple(self.scales.shape) == (N, K // block), f'{self.scales.shape=} for {self.shape=}')
@@ -185,6 +189,9 @@ class MicroscaledMatrix:
         if self.fmt == 'nvfp4':
             x = e2m1_pair_values()[codes].reshape(N, K)
             s = e4m3_values()[scales] * np.float32(check.not_none(self.outer)[0])
+        elif self.fmt == 'mxfp4':
+            x = e2m1_pair_values()[codes].reshape(N, K)
+            s = pow2_scale_values()[scales]
         else:
             x = e4m3_values()[codes]
             s = pow2_scale_values()[scales]

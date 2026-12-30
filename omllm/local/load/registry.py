@@ -126,10 +126,21 @@ class SourceRegistry:
         return self._unread_ggufs
 
     def open_hf(self, path: str) -> TensorSource:
-        """The source for the checkpoint directory `path` (the one holding config.json)."""
+        """The source for the checkpoint directory `path` (holding config.json or Mistral's params.json)."""
 
-        with open(os.path.join(path, 'config.json')) as f:
-            model_type = str(json.load(f).get('model_type', ''))
+        cfg_path = os.path.join(path, 'config.json')
+        params_path = os.path.join(path, 'params.json')
+        if os.path.exists(cfg_path):
+            with open(cfg_path) as f:
+                model_type = str(json.load(f).get('model_type', ''))
+        elif os.path.exists(params_path):
+            with open(params_path) as f:
+                params = json.load(f)
+            model_type = str(params.get('model_type', ''))
+            if not model_type and params.get('hybrid_layer_pattern') and params.get('gdp'):
+                model_type = 'mistral5'
+        else:
+            raise FileNotFoundError(f'{path}: neither config.json nor params.json found')
 
         factory = self._hf_sources.get(model_type, self._hf_default)
         if factory is None:

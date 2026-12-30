@@ -37,6 +37,15 @@ def random_microscaled(rng: np.random.Generator, fmt: str, E: int, N: int, K: in
             (E, N, K),
         )
 
+    if fmt == 'mxfp4':
+        return MicroscaledWeight(
+            fmt,
+            rng.integers(0, 256, (E, N, K // 2), dtype=np.uint8),
+            rng.integers(120, 125, (E, N, K // 32), dtype=np.uint8),
+            None,
+            (E, N, K),
+        )
+
     codes = (rng.integers(0, 2, (E, N, K)) << 7) | (rng.integers(3, 9, (E, N, K)) << 3) | rng.integers(0, 8, (E, N, K))
     return MicroscaledWeight(
         fmt,
@@ -73,7 +82,7 @@ def test_code_tables():
 def test_reference_decode():
     rng = np.random.default_rng(0)
 
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         mw = random_microscaled(rng, fmt, 3, 5, 64)
         w = mw.dequantize()
         assert w.shape == (3, 5, 64) and w.dtype == np.float32
@@ -85,6 +94,10 @@ def test_reference_decode():
                 code = (byte >> 4) if k % 2 else (byte & 0xF)
                 scale = e4m3_values()[mw.scales[e, n, k // 16]]
                 want = e2m1_values()[code] * scale * mw.outer[e]  # type: ignore[index]
+            elif fmt == 'mxfp4':
+                byte = int(mw.codes[e, n, k // 2])
+                code = (byte >> 4) if k % 2 else (byte & 0xF)
+                want = e2m1_values()[code] * np.float32(2.) ** (int(mw.scales[e, n, k // 32]) - 127)
             else:
                 want = e4m3_values()[mw.codes[e, n, k]] * np.float32(2.) ** (int(mw.scales[e, n, k // 32]) - 127)
             assert abs(float(w[e, n, k]) - float(want)) <= 1e-6 * abs(float(want)), (fmt, e, n, k)
@@ -133,7 +146,7 @@ def test_tinygrad_container():
     rng = np.random.default_rng(2)
     f32 = ops.dtype('f32')
     E, N, K = 6, 8, 64
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         mw = random_microscaled(rng, fmt, E, N, K)
         want = mw.dequantize()
 
@@ -164,7 +177,7 @@ def test_mlx_container_on_numpy():
 
     rng = np.random.default_rng(3)
     E, N, K = 6, 8, 64
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         mw = random_microscaled(rng, fmt, E, N, K)
         want = mw.dequantize()
 
@@ -204,7 +217,7 @@ def test_mlx_container():
     rng = np.random.default_rng(2)
     f32 = ops.dtype('f32')
     E, N, K = 6, 8, 64
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         mw = random_microscaled(rng, fmt, E, N, K)
         want = mw.dequantize()
 
@@ -276,7 +289,7 @@ def test_microscaled_kernels():
     rng = np.random.default_rng(1)
     E = 6
 
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         for n, k in ((96, 256), (40, 192), (70, 32)):  # K tiles of 128, 64 and 32
             mw = random_microscaled(rng, fmt, E, n, k)
             w = ops.microscaled(mw, torch.float32)
@@ -356,7 +369,7 @@ def test_microscaled_tiered_grouped_kernels():
     rng = np.random.default_rng(29)
     E = 12
 
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         for n, k in ((48, 512), (40, 640), (36, 192)):
             mw = random_microscaled(rng, fmt, E, n, k)
             w = OffloadedMicroscaledExperts(mw, dev)
@@ -459,6 +472,14 @@ def random_microscaled_matrix(
             s2,
             (N, K),
         )
+    if fmt == 'mxfp4':
+        return MicroscaledMatrix(
+            fmt,
+            rng.integers(0, 256, (N, K // 2), dtype=np.uint8),
+            rng.integers(120, 125, (N, K // 32), dtype=np.uint8),
+            None,
+            (N, K),
+        )
     codes = (rng.integers(0, 2, (N, K)) << 7) | (rng.integers(3, 9, (N, K)) << 3) | rng.integers(0, 8, (N, K))
     return MicroscaledMatrix(
         fmt,
@@ -472,7 +493,7 @@ def random_microscaled_matrix(
 def test_microscaled_matrix_reference():
     rng = np.random.default_rng(7)
     ops = NumpyOps()
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         a = random_microscaled_matrix(rng, fmt, 12, 64, outer=0.02)
         b = random_microscaled_matrix(rng, fmt, 20, 64, outer=0.02)
         wa, wb = a.dequantize(), b.dequantize()
@@ -517,7 +538,7 @@ def test_microscaled_matrix_kernels():
     rng = np.random.default_rng(13)
     dtypes = [torch.float32] + ([torch.bfloat16] if device == 'cuda' else [])
 
-    for fmt in ('nvfp4', 'mxfp8'):
+    for fmt in ('nvfp4', 'mxfp4', 'mxfp8'):
         for n, k in ((96, 256), (40, 192)):
             mm = random_microscaled_matrix(rng, fmt, n, k)
             w = ops.microscaled_matrix(mm, torch.float32)

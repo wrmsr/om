@@ -18,6 +18,7 @@ from ..decode.inject import bind_decode
 from ..load.inject import LoadConfig
 from ..load.inject import bind_load
 from ..models.inkling.inject import bind_inkling_family
+from ..models.mistral.inject import bind_mistral_family
 from ..models.muse.inject import bind_muse_family
 from ..models.qwen.inject import bind_qwen_family
 from ..prefix.inject import PrefixConfig
@@ -42,6 +43,7 @@ def default_families() -> tuple[inj.Elements, ...]:
         bind_qwen_family(),
         bind_inkling_family(),
         bind_muse_family(),
+        bind_mistral_family(),
     )
 
 

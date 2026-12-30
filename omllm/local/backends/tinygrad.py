@@ -461,11 +461,11 @@ class TinyMicroscaledExperts:
         scales = self.scales[experts]
         r = codes.shape[0]
 
-        if self.fmt == 'nvfp4':
+        if self.fmt in ('nvfp4', 'mxfp4'):
             words = k // 8
             u = (codes.reshape(r, n, words, 1).expand(r, n, words, 8) >> self.shifts) & 0xF
             x = _tg_e2m1(u.reshape(r, n, k))
-            s = _tg_e4m3(scales)
+            s = _tg_e4m3(scales) if self.fmt == 'nvfp4' else _tg_pow2(scales)
             if self.outer is not None:
                 s = s * self.outer[experts].reshape(r, 1, 1)
         else:
@@ -493,7 +493,7 @@ class TinyMicroscaledExperts:
         cw = self.codes[eids]
         raw_s = self.scales[eids]
 
-        if self.fmt == 'nvfp4':
+        if self.fmt in ('nvfp4', 'mxfp4'):
             per = 8
             words = k // 8
             wpg = self.block // 8
@@ -502,7 +502,8 @@ class TinyMicroscaledExperts:
                 xf = xf.reshape(m, 1, words, per).expand(m, x_div, words, per).reshape(r, 1, words, per)
             else:
                 xf = xf.reshape(r, 1, words, per)
-            sc = _tg_e4m3(raw_s).unsqueeze(-1).expand(r, n, ng, wpg).reshape(r, n, words)
+            s_fn = _tg_e4m3 if self.fmt == 'nvfp4' else _tg_pow2
+            sc = s_fn(raw_s).unsqueeze(-1).expand(r, n, ng, wpg).reshape(r, n, words)
             acc = _tg_e2m1(cw & 0xF) * xf[..., 0]
             for i in range(1, 8):
                 acc = acc + _tg_e2m1((cw >> (i * 4)) & 0xF) * xf[..., i]
@@ -1871,7 +1872,7 @@ class TinygradOps(Ops):
         return x @ w.T
 
     def microscaled(self, mw: MicroscaledWeight, dtype, name=None):
-        bits = 4 if mw.fmt == 'nvfp4' else 8
+        bits = 4 if mw.fmt in ('nvfp4', 'mxfp4') else 8
         words = np.ascontiguousarray(mw.codes, dtype=np.uint8).view(np.uint32)
         return TinyMicroscaledExperts(
             fmt=mw.fmt,

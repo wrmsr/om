@@ -280,28 +280,34 @@ class TensorSource:
         return None
 
 
+_HF_CONFIG_FILES = ('config.json', 'params.json')
+
+
 def find_hf_checkpoint(p: str | os.PathLike[str]) -> str:
     """
-    The directory holding config.json under `p`: `p` itself, the Hugging Face cache layout
+    The directory holding config.json (or Mistral's params.json) under `p`: `p` itself, the Hugging Face cache layout
     (models--org--name/snapshots/<hash>/), or a single checkpoint directory one level down.
     """
 
     root = os.fspath(p)
-    if os.path.exists(os.path.join(root, 'config.json')):
+    if any(os.path.exists(os.path.join(root, fn)) for fn in _HF_CONFIG_FILES):
         return root
-    cands = sorted(glob.glob(os.path.join(root, 'snapshots', '*', 'config.json')))
-    cands += sorted(glob.glob(os.path.join(root, '*', 'snapshots', '*', 'config.json')))
-    cands += sorted(glob.glob(os.path.join(root, '*', 'config.json')))
+    cands: list[str] = []
+    for fn in _HF_CONFIG_FILES:
+        cands += sorted(glob.glob(os.path.join(root, 'snapshots', '*', fn)))
+        cands += sorted(glob.glob(os.path.join(root, '*', 'snapshots', '*', fn)))
+        cands += sorted(glob.glob(os.path.join(root, '*', fn)))
     if cands:
         parents = {os.path.dirname(c) for c in cands}
         if len(parents) > 1:
             raise FileNotFoundError(
-                f'{root}: several checkpoints under it ({", ".join(os.path.dirname(c) for c in cands)}); point at one',
+                f'{root}: several checkpoints under it ({", ".join(sorted(parents))}); point at one',
             )
         return os.path.dirname(cands[0])
     raise FileNotFoundError(
-        f'{root} is a directory without a config.json (a Hugging Face checkpoint has config.json, tokenizer.json '
-        f'and *.safetensors); pass the checkpoint directory itself, a .gguf, or an Ollama model name',
+        f'{root} is a directory without a config.json or params.json (a Hugging Face checkpoint has config.json/'
+        f'params.json, tokenizer files and *.safetensors); pass the checkpoint directory itself, a .gguf, or an '
+        f'Ollama model name',
     )
 
 
