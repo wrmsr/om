@@ -934,19 +934,25 @@ class TokenMasks:
         return res
 
     def _walk(self, state: State, node: dict, out: set[int]) -> None:
-        for b, child in node.items():
-            if b == -1:
-                continue
+        # Iterative traversal so vocabularies with very long BPE tokens (e.g. Tekken v15's 1024-byte whitespace token)
+        # cannot exceed Python's recursion limit.
+        stack: list[tuple[State, dict]] = [(state, node)]
+        while stack:
+            cur_state, cur_node = stack.pop()
+            for b, child in cur_node.items():
+                if b == -1:
+                    continue
 
-            nst = self.acc.advance(state, b)
-            if not nst:
-                continue
+                nst = self.acc.advance(cur_state, b)
+                if not nst:
+                    continue
 
-            tid = child.get(-1)
-            if tid is not None:
-                out.add(tid)
+                tid = child.get(-1)
+                if tid is not None:
+                    out.add(tid)
 
-            self._walk(nst, child, out)
+                if len(child) > (1 if tid is not None else 0):
+                    stack.append((nst, child))
 
 
 ##

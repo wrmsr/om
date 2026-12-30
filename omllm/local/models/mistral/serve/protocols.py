@@ -27,6 +27,10 @@ from ....serve.protocols import ChatProtocolFamily
 from ....serve.protocols import ChatReader
 from ....serve.protocols import Parsed
 from ....tokenizer import Tokenizer
+from ..constrain.mistral import MistralFrameTokens
+from ..constrain.mistral import MistralJsonConstraint
+from ..constrain.mistral import MistralPlainConstraint
+from ..constrain.mistral import MistralToolConstraint
 
 
 ##
@@ -423,6 +427,13 @@ class MistralChatProtocol(ChatProtocol):
         self._reasoning_effort = reasoning_effort
         self._eos_id = tok.special[MISTRAL_EOS]
         self._eos = frozenset(i for i in (self._eos_id, tok.eos_id) if i is not None)
+        self._frames = MistralFrameTokens(
+            think=tok.special[MISTRAL_THINK],
+            think_end=tok.special[MISTRAL_THINK_END],
+            tool_calls=tok.special[MISTRAL_TOOL_CALLS],
+            args=tok.special[MISTRAL_ARGS],
+            ends=self._eos,
+        )
 
     @property
     def name(self) -> str:
@@ -495,16 +506,63 @@ class MistralChatProtocol(ChatProtocol):
             *,
             enable_thinking: bool = True,
     ) -> ta.Any:
-        return None
+        """
+        Tekken v15 grammar constraint for Mistral 5:
+        - With `tools` (unless `tool_choice='none'` alongside JSON `response_format`): constrains every
+          `[TOOL_CALLS]<name>[ARGS]<json>` call to declared tools and JSON schemas, enforcing `tool_choice` (`'auto'`,
+          `'none'`, `'required'`, or a named function).
+        - With `response_format` (`json_object` / `json_schema`): holds the answer after optional `[THINK]...[/THINK]`
+          to one JSON value matching the schema, then `</s>`.
+        - Otherwise: forbids undeclared `[TOOL_CALLS]` / stray control tokens, and with `enable_thinking=False`
+          forbids `[THINK]` / `[/THINK]`.
+        """
+
+        schema = response_format_schema(response_format)
+        if tools and tool_choice != 'none':
+            return MistralToolConstraint(
+                self._tok,
+                self._frames,
+                tools,
+                tool_choice or 'auto',
+                thinking=enable_thinking,
+            )
+        if schema is not None:
+            return MistralJsonConstraint(
+                self._tok,
+                self._frames,
+                schema,
+                thinking=enable_thinking,
+            )
+        if tools:
+            return MistralToolConstraint(
+                self._tok,
+                self._frames,
+                tools,
+                'none',
+                thinking=enable_thinking,
+            )
+        return MistralPlainConstraint(
+            self._tok,
+            self._frames,
+            thinking=enable_thinking,
+        )
 
     def check(self, tools: ta.Sequence[dict] | None, tool_choice: ta.Any, response_format: ta.Any) -> None:
         only = tool_choice_function(tool_choice)
         if tool_choice not in (None, 'auto', 'none', 'required') and only is None:
             raise ValueError(f'unsupported tool_choice: {tool_choice!r}')
-        if tool_choice == 'required' or only is not None:
-            raise ValueError('Mistral 5 constrained tool_choice is not yet implemented')
-        if response_format_schema(response_format) is not None:
-            raise ValueError('Mistral 5 constrained JSON response_format is not yet implemented')
+        if tool_choice == 'required' and not tools:
+            raise ValueError('tool_choice="required" requires tools')
+        if only is not None:
+            declared = {str(t.get('function', t).get('name')) for t in (tools or ())}
+            if only not in declared:
+                raise ValueError(f'tool_choice {only!r} is not declared in tools')
+        if response_format is not None:
+            if not isinstance(response_format, ta.Mapping):
+                raise ValueError(f'unsupported response_format: {response_format!r}')  # noqa: TRY004
+            rtype = response_format.get('type')
+            if rtype not in (None, 'text', 'json_object', 'json_schema'):
+                raise ValueError(f'unsupported response_format type: {rtype!r}')
 
     def answer_segment(self, msg: dict) -> str:
         return render_mistral_assistant(msg, close=True)

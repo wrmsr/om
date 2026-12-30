@@ -237,8 +237,12 @@ def test_reader_streaming_and_batch_parity():
     assert json.loads(p_leg.tool_calls[0]['function']['arguments']) == {'city': 'Lyon'}
 
     # Check validation
-    proto.check(None, 'auto', None)
-    with pytest.raises(ValueError, match='constrained'):
-        proto.check(None, 'required', None)
-    with pytest.raises(ValueError, match='constrained'):
-        proto.check(None, None, {'type': 'json_object'})
+    tools = [{'type': 'function', 'function': {'name': 'get_weather', 'parameters': {'type': 'object'}}}]
+    proto.check(tools, 'auto', None)
+    proto.check(tools, 'required', None)
+    proto.check(tools, {'type': 'function', 'function': {'name': 'get_weather'}}, None)
+    proto.check(None, None, {'type': 'json_object'})
+    with pytest.raises(ValueError, match='not declared'):
+        proto.check(tools, {'type': 'function', 'function': {'name': 'unknown_fn'}}, None)
+    with pytest.raises(ValueError, match='unsupported response_format'):
+        proto.check(None, None, {'type': 'xml'})

@@ -4999,6 +4999,7 @@ def _process_dataclass__ade290ff7f88c9889033c9c221036d238d221986():
     ),
     cls_names=(
         ('omllm.local.models.inkling.constrain.framed', 'FramedJsonConstraint'),
+        ('omllm.local.models.mistral.constrain.mistral', 'MistralJsonConstraint'),
         ('omllm.local.models.muse.constrain.atem', 'MuseJsonConstraint'),
     ),
 )
@@ -5102,6 +5103,7 @@ def _process_dataclass__dd51e34d686c9a0eab8e741e270b6c9e11f9c0a9():
     ),
     cls_names=(
         ('omllm.local.models.inkling.constrain.framed', 'FramedPlainConstraint'),
+        ('omllm.local.models.mistral.constrain.mistral', 'MistralPlainConstraint'),
         ('omllm.local.models.muse.constrain.atem', 'MusePlainConstraint'),
     ),
 )
@@ -5817,6 +5819,255 @@ def _process_dataclass__a2a705672ae6f091b45677b9742d6c22236c4bc1():
 
 
 @_register(
+    installer_sha1='61e297988a819b71ba1000a7282a0d7e0307ff08',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, True, True, False, False, False, False, False, False, False, False, Fal"
+            "se, False, False, False), ((('think', True, True, None, True, False, False, None), 'instance', 'missing', "
+            "None, False, False, False), (('think_end', True, True, None, True, False, False, None), 'instance', 'missi"
+            "ng', None, False, False, False), (('tool_calls', True, True, None, True, False, False, None), 'instance', "
+            "'missing', None, False, False, False), (('args', True, True, None, True, False, False, None), 'instance', "
+            "'missing', None, False, False, False), (('ends', True, True, None, True, False, False, None), 'instance', "
+            "'missing', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, False, ("
+            ")), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.models.mistral.constrain.mistral', 'MistralFrameTokens'),
+    ),
+)
+def _process_dataclass__61e297988a819b71ba1000a7282a0d7e0307ff08():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__FrozenInstanceError = __dataclass__globals['__dataclass__FrozenInstanceError']
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__object_setattr = __dataclass__globals['__dataclass__object_setattr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                think=self.think,
+                think_end=self.think_end,
+                tool_calls=self.tool_calls,
+                args=self.args,
+                ends=self.ends,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.think == other.think and
+                self.think_end == other.think_end and
+                self.tool_calls == other.tool_calls and
+                self.args == other.args and
+                self.ends == other.ends
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass___frozen_fields = {
+            'think',
+            'think_end',
+            'tool_calls',
+            'args',
+            'ends',
+        }
+
+        def __setattr__(self, name, value):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot assign to field {name!r}")
+            super(__class__, self).__setattr__(name, value)
+
+        __dataclass__set_cls_attr(__class__, '__setattr__', __setattr__, 'raise', set_qualname=True)
+
+        def __delattr__(self, name):
+            if (
+                type(self) is __class__
+                or name in __dataclass___frozen_fields
+            ):
+                raise __dataclass__FrozenInstanceError(f"cannot delete field {name!r}")
+            super(__class__, self).__delattr__(name)
+
+        __dataclass__set_cls_attr(__class__, '__delattr__', __delattr__, 'raise', set_qualname=True)
+
+        def __hash__(self):
+            return hash((
+                self.think,
+                self.think_end,
+                self.tool_calls,
+                self.args,
+                self.ends,
+            ))
+
+        __dataclass__set_cls_attr(__class__, '__hash__', __hash__, 'replace', set_qualname=True)
+
+        def __init__(
+            self,
+            think: __dataclass__init__fields__0__annotation,
+            think_end: __dataclass__init__fields__1__annotation,
+            tool_calls: __dataclass__init__fields__2__annotation,
+            args: __dataclass__init__fields__3__annotation,
+            ends: __dataclass__init__fields__4__annotation,
+        ) -> __dataclass__None:
+            __dataclass__object_setattr(self, 'think', think)
+            __dataclass__object_setattr(self, 'think_end', think_end)
+            __dataclass__object_setattr(self, 'tool_calls', tool_calls)
+            __dataclass__object_setattr(self, 'args', args)
+            __dataclass__object_setattr(self, 'ends', ends)
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"think={self.think!r}")
+            parts.append(f"think_end={self.think_end!r}")
+            parts.append(f"tool_calls={self.tool_calls!r}")
+            parts.append(f"args={self.args!r}")
+            parts.append(f"ends={self.ends!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
+    installer_sha1='ce62ab4f8ccaac3b8f07d48741739b2a82b4affb',
+    spec_keys=(
+        (
+            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
+            "lse, False, False, False), ((('tok', True, True, None, True, False, False, None), 'instance', 'missing', N"
+            "one, False, False, False), (('frames', True, True, None, True, False, False, None), 'instance', 'missing',"
+            " None, False, False, False), (('tools', True, True, None, True, False, False, None), 'instance', 'missing'"
+            ", None, False, False, False), (('tool_choice', True, True, None, True, False, False, None), 'instance', 'v"
+            "alue', None, False, False, False), (('thinking', True, True, None, True, False, False, None), 'instance', "
+            "'value', None, False, False, False), (('max_blank', True, True, None, True, False, False, None), 'instance"
+            "', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, True, ("
+            ")), ((),), (), (False,)))"
+        ),
+    ),
+    cls_names=(
+        ('omllm.local.models.mistral.constrain.mistral', 'MistralToolConstraint'),
+        ('omllm.local.models.muse.constrain.atem', 'MuseToolConstraint'),
+    ),
+)
+def _process_dataclass__ce62ab4f8ccaac3b8f07d48741739b2a82b4affb():
+    def _process_dataclass(
+        __class__,
+        __dataclass__spec,
+        __dataclass__ctx,
+        __dataclass__globals,
+    ):
+        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
+        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
+        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
+        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
+        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
+        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
+        __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
+        __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
+        __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
+        __dataclass__None = __dataclass__globals['__dataclass__None']
+        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
+        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
+
+        def __copy__(self):
+            if self.__class__ is not __class__:
+                raise TypeError(self)
+            return __class__(  # noqa
+                tok=self.tok,
+                frames=self.frames,
+                tools=self.tools,
+                tool_choice=self.tool_choice,
+                thinking=self.thinking,
+                max_blank=self.max_blank,
+            )
+
+        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
+
+        def __eq__(self, other):
+            if self is other:
+                return True
+            if self.__class__ is not other.__class__:
+                return NotImplemented
+            return (
+                self.tok == other.tok and
+                self.frames == other.frames and
+                self.tools == other.tools and
+                self.tool_choice == other.tool_choice and
+                self.thinking == other.thinking and
+                self.max_blank == other.max_blank
+            )
+
+        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
+
+        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
+
+        def __init__(
+            self,
+            tok: __dataclass__init__fields__0__annotation,
+            frames: __dataclass__init__fields__1__annotation,
+            tools: __dataclass__init__fields__2__annotation,
+            tool_choice: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
+            thinking: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
+            max_blank: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
+        ) -> __dataclass__None:
+            self.tok = tok
+            self.frames = frames
+            self.tools = tools
+            self.tool_choice = tool_choice
+            self.thinking = thinking
+            self.max_blank = max_blank
+            self.__post_init__()
+
+        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
+
+        @__dataclass___recursive_repr()
+        def __repr__(self):
+            parts = []
+            parts.append(f"tok={self.tok!r}")
+            parts.append(f"frames={self.frames!r}")
+            parts.append(f"tools={self.tools!r}")
+            parts.append(f"tool_choice={self.tool_choice!r}")
+            parts.append(f"thinking={self.thinking!r}")
+            parts.append(f"max_blank={self.max_blank!r}")
+            return (
+                f"{self.__class__.__qualname__}("
+                f"{', '.join(parts)}"
+                f")"
+            )
+
+        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
+
+    return _process_dataclass
+
+
+@_register(
     installer_sha1='ff54438fd837c4768ff864a38e1ad0e0d7bbf6dc',
     spec_keys=(
         (
@@ -6484,116 +6735,6 @@ def _process_dataclass__91870a640cd795b6b96b6bc24b50b03da6d78764():
             parts.append(f"eom={self.eom!r}")
             parts.append(f"eot={self.eot!r}")
             parts.append(f"ends={self.ends!r}")
-            return (
-                f"{self.__class__.__qualname__}("
-                f"{', '.join(parts)}"
-                f")"
-            )
-
-        __dataclass__set_cls_attr(__class__, '__repr__', __repr__, 'raise', set_qualname=True)
-
-    return _process_dataclass
-
-
-@_register(
-    installer_sha1='ce62ab4f8ccaac3b8f07d48741739b2a82b4affb',
-    spec_keys=(
-        (
-            "(((True, True, True, False, False, False, True, False, False, False, False, False, False, False, False, Fa"
-            "lse, False, False, False), ((('tok', True, True, None, True, False, False, None), 'instance', 'missing', N"
-            "one, False, False, False), (('frames', True, True, None, True, False, False, None), 'instance', 'missing',"
-            " None, False, False, False), (('tools', True, True, None, True, False, False, None), 'instance', 'missing'"
-            ", None, False, False, False), (('tool_choice', True, True, None, True, False, False, None), 'instance', 'v"
-            "alue', None, False, False, False), (('thinking', True, True, None, True, False, False, None), 'instance', "
-            "'value', None, False, False, False), (('max_blank', True, True, None, True, False, False, None), 'instance"
-            "', 'value', None, False, False, False)), False, 0, ()), ((False,), (False,), (), (False,), (False, True, ("
-            ")), ((),), (), (False,)))"
-        ),
-    ),
-    cls_names=(
-        ('omllm.local.models.muse.constrain.atem', 'MuseToolConstraint'),
-    ),
-)
-def _process_dataclass__ce62ab4f8ccaac3b8f07d48741739b2a82b4affb():
-    def _process_dataclass(
-        __class__,
-        __dataclass__spec,
-        __dataclass__ctx,
-        __dataclass__globals,
-    ):
-        __dataclass__init__fields__0__annotation = __dataclass__spec.fields[0].annotation
-        __dataclass__init__fields__1__annotation = __dataclass__spec.fields[1].annotation
-        __dataclass__init__fields__2__annotation = __dataclass__spec.fields[2].annotation
-        __dataclass__init__fields__3__annotation = __dataclass__spec.fields[3].annotation
-        __dataclass__init__fields__3__default = __dataclass__spec.fields[3].default.must()
-        __dataclass__init__fields__4__annotation = __dataclass__spec.fields[4].annotation
-        __dataclass__init__fields__4__default = __dataclass__spec.fields[4].default.must()
-        __dataclass__init__fields__5__annotation = __dataclass__spec.fields[5].annotation
-        __dataclass__init__fields__5__default = __dataclass__spec.fields[5].default.must()
-        __dataclass__None = __dataclass__globals['__dataclass__None']
-        __dataclass___recursive_repr = __dataclass__globals['__dataclass___recursive_repr']
-        __dataclass__set_cls_attr = __dataclass__globals['__dataclass__set_cls_attr']
-
-        def __copy__(self):
-            if self.__class__ is not __class__:
-                raise TypeError(self)
-            return __class__(  # noqa
-                tok=self.tok,
-                frames=self.frames,
-                tools=self.tools,
-                tool_choice=self.tool_choice,
-                thinking=self.thinking,
-                max_blank=self.max_blank,
-            )
-
-        __dataclass__set_cls_attr(__class__, '__copy__', __copy__, 'raise', set_qualname=True)
-
-        def __eq__(self, other):
-            if self is other:
-                return True
-            if self.__class__ is not other.__class__:
-                return NotImplemented
-            return (
-                self.tok == other.tok and
-                self.frames == other.frames and
-                self.tools == other.tools and
-                self.tool_choice == other.tool_choice and
-                self.thinking == other.thinking and
-                self.max_blank == other.max_blank
-            )
-
-        __dataclass__set_cls_attr(__class__, '__eq__', __eq__, 'raise', set_qualname=True)
-
-        __dataclass__set_cls_attr(__class__, '__hash__', None, 'replace')
-
-        def __init__(
-            self,
-            tok: __dataclass__init__fields__0__annotation,
-            frames: __dataclass__init__fields__1__annotation,
-            tools: __dataclass__init__fields__2__annotation,
-            tool_choice: __dataclass__init__fields__3__annotation = __dataclass__init__fields__3__default,
-            thinking: __dataclass__init__fields__4__annotation = __dataclass__init__fields__4__default,
-            max_blank: __dataclass__init__fields__5__annotation = __dataclass__init__fields__5__default,
-        ) -> __dataclass__None:
-            self.tok = tok
-            self.frames = frames
-            self.tools = tools
-            self.tool_choice = tool_choice
-            self.thinking = thinking
-            self.max_blank = max_blank
-            self.__post_init__()
-
-        __dataclass__set_cls_attr(__class__, '__init__', __init__, 'raise', set_qualname=True)
-
-        @__dataclass___recursive_repr()
-        def __repr__(self):
-            parts = []
-            parts.append(f"tok={self.tok!r}")
-            parts.append(f"frames={self.frames!r}")
-            parts.append(f"tools={self.tools!r}")
-            parts.append(f"tool_choice={self.tool_choice!r}")
-            parts.append(f"thinking={self.thinking!r}")
-            parts.append(f"max_blank={self.max_blank!r}")
             return (
                 f"{self.__class__.__qualname__}("
                 f"{', '.join(parts)}"
