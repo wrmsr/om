@@ -8,19 +8,36 @@ from ...arch.base import ArchitectureEntry
 from ...arch.inject import architecture_entries_binder
 from ...backends.inject import OpsExtensionEntry
 from ...backends.inject import ops_extensions_binder
+from ...decode.drafts import DraftSource
 from ...load.inject import hf_sources_binder
 from ...load.registry import HfSourceEntry
 from ...serve.inject import chat_protocol_families_binder
+from ...spec.heads import DraftRequest
+from ...spec.heads import DraftSourceEntry
+from ...spec.inject import draft_source_entries_binder
 from .arch.mistral5 import Mistral5Architecture
 from .core.config import Mistral5Config
+from .core.mtp import Mistral5MtpHead
 from .load.sources import MISTRAL5_HF_MODEL_TYPES
 from .load.sources import Mistral5Source
 from .ops.base import MistralOps
 from .ops.torch import TorchMistralOps
 from .serve.protocols import MISTRAL_CHAT_FAMILY
+from .spec.mtp import Mistral5MtpDraftSource
 
 
 ##
+
+
+def _make_mistral5_mtp_draft_source(req: DraftRequest) -> DraftSource:
+    return Mistral5MtpDraftSource(
+        model=req.model,
+        sampler=req.sampler,
+        processor=req.processor,
+        k=req.k,
+        draft_vocab=req.draft_vocab,
+        confidence=req.confidence,
+    )
 
 
 def bind_mistral_family() -> inj.Elements:
@@ -38,5 +55,8 @@ def bind_mistral_family() -> inj.Elements:
         ),
         ops_extensions_binder().bind_item_consts(
             OpsExtensionEntry(MistralOps, TorchMistralOps),
+        ),
+        draft_source_entries_binder().bind_item_consts(
+            DraftSourceEntry(Mistral5MtpHead, _make_mistral5_mtp_draft_source),
         ),
     )

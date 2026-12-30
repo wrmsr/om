@@ -29,6 +29,8 @@ from ..core.dsa import DsaAttention
 from ..core.gdp import GatedDeltaProduct
 from ..core.mlp import SquaredReluMLP
 from ..core.moe import ShortcutLatentMoE
+from ..core.mtp import Mistral5MtpHead
+from ..core.residual import ShortcutBlock
 from ..core.residual import WideResidualConnection
 from ..core.residual import WideResidualReader
 from ..core.residual import WideResidualStream
@@ -59,6 +61,8 @@ MISTRAL5_LAYOUT = LayoutRules(
     keep_f32=(
         'norm.weight',
         'norm.bias',
+        'norm_e.weight',
+        'norm_h.weight',
         'read_logit',
         'write_logit',
         'retention_logit',
@@ -158,6 +162,49 @@ def mistral5_param_names(cfg: Mistral5Config) -> list[str]:
     return names
 
 
+def mistral5_mtp_param_names(cfg: Mistral5Config) -> list[str]:
+    if cfg.mtp is None or cfg.mtp.num_layers < 1:
+        raise ValueError('this Mistral 5 source has no MTP head')
+    if cfg.mtp.num_layers != 1:
+        raise ValueError(f'unsupported Mistral 5 MTP layer count: {cfg.mtp.num_layers}')
+    if not cfg.mtp.is_moe:
+        raise ValueError('non-MoE Mistral 5 MTP head is not supported')
+
+    q = 'mtp_layers.0.'
+    names = [
+        'mtp_linear.weight',
+        'mtp_norm.weight',
+        'mtp_norm_e.weight',
+        'mtp_norm_h.weight',
+        q + 'attention_norm.weight',
+        q + 'attention.wq.weight',
+        q + 'attention.wk.weight',
+        q + 'attention.wv.weight',
+        q + 'attention.wo.weight',
+        q + 'attention.indexer.q_input_norm.weight',
+        q + 'attention.indexer.q_input_norm.bias',
+        q + 'attention.indexer.wq_b.weight',
+        q + 'attention.indexer.wk.weight',
+        q + 'attention.indexer.k_norm.weight',
+        q + 'attention.indexer.k_norm.bias',
+        q + 'attention.indexer.weights_proj.weight',
+        q + 'ffn_norm.weight',
+        q + 'gate.weight',
+        q + 'router_biases',
+        q + 'routed_expert_down_proj.weight',
+        q + 'routed_expert_up_proj.weight',
+        q + 'shared_experts.w1.weight',
+        q + 'shared_experts.w2.weight',
+        q + 'experts.w1',
+        q + 'experts.w2',
+    ]
+    if cfg.mtp.shortcut_moe:
+        names.append(q + 'shortcut_moe_pre_norm.weight')
+    if cfg.expert_latent_rms_norm:
+        names.append(q + 'routed_expert_norm.weight')
+    return names
+
+
 class Mistral5Architecture(Architecture):
     @property
     def layout(self) -> LayoutRules:
@@ -165,6 +212,9 @@ class Mistral5Architecture(Architecture):
 
     def param_names(self, cfg: Mistral5Config) -> list[str]:
         return mistral5_param_names(cfg)
+
+    def draft_param_names(self, cfg: Mistral5Config) -> list[str]:
+        return mistral5_mtp_param_names(cfg)
 
     def _wide_conn(
             self,
@@ -217,7 +267,17 @@ class Mistral5Architecture(Architecture):
             wo=params[ap + 'wo.weight'],
         )
 
-    def _dsa(self, cfg: Mistral5Config, params: ta.Mapping[str, Weight], q: str) -> DsaAttention:
+    def _dsa(
+            self,
+            cfg: Mistral5Config,
+            params: ta.Mapping[str, Weight],
+            q: str,
+            *,
+            topk: int | None = None,
+            idx_heads: int | None = None,
+            idx_head_dim: int | None = None,
+            idx_norm_eps: float | None = None,
+    ) -> DsaAttention:
         ap = q + 'attention.'
         ip = ap + 'indexer.'
         return DsaAttention(
@@ -234,6 +294,10 @@ class Mistral5Architecture(Architecture):
             k_norm_w=params[ip + 'k_norm.weight'],
             k_norm_b=params[ip + 'k_norm.bias'],
             idx_weights_proj=params[ip + 'weights_proj.weight'],
+            topk=topk,
+            idx_heads=idx_heads,
+            idx_head_dim=idx_head_dim,
+            idx_norm_eps=idx_norm_eps,
         )
 
     def _moe(self, cfg: Mistral5Config, params: ta.Mapping[str, Weight], q: str) -> ShortcutLatentMoE:
@@ -325,6 +389,42 @@ class Mistral5Architecture(Architecture):
                 eps=cfg.rms_eps,
             )
 
+        mtp: Mistral5MtpHead | None = None
+        if 'mtp_linear.weight' in params and cfg.mtp is not None:
+            mq = 'mtp_layers.0.'
+            with tail_ops.device_scope():
+                mtp_dsa = self._dsa(
+                    cfg,
+                    params,
+                    mq,
+                    topk=cfg.mtp.dsa_topk,
+                    idx_heads=cfg.mtp.dsa_heads,
+                    idx_head_dim=cfg.mtp.dsa_head_dim,
+                    idx_norm_eps=cfg.mtp.dsa_norm_eps,
+                )
+                mtp_blk = ShortcutBlock(
+                    index=cfg.num_layers,
+                    mixer=mtp_dsa,
+                    mixer_norm=params[mq + 'attention_norm.weight'],
+                    ffn_norm=params[mq + 'ffn_norm.weight'],
+                    shortcut_norm=params.get(mq + 'shortcut_moe_pre_norm.weight') if cfg.mtp.shortcut_moe else None,
+                    moe=self._moe(cfg, params, mq),
+                    eps=cfg.rms_eps,
+                )
+                mtp = Mistral5MtpHead(
+                    cfg=cfg,
+                    ops=ops,
+                    head_ops=tail_ops,
+                    dtype=dtype,
+                    embed=embed,
+                    lm_head=lm_head,
+                    fc=params['mtp_linear.weight'],
+                    enorm=params['mtp_norm_e.weight'],
+                    hnorm=params['mtp_norm_h.weight'],
+                    out_norm=params['mtp_norm.weight'],
+                    block=mtp_blk,
+                )
+
         return Qwen35(
             cfg=cfg,
             ops=ops,
@@ -334,6 +434,7 @@ class Mistral5Architecture(Architecture):
             blocks=layers,
             residual=residual,
             positions=PlainStepPositions(),
+            mtp=mtp,
             nbytes=sum(ops.nbytes(p) for p in params.values()),
             stage_ops=stage_ops,
             tail_ops=tail_ops if stage_ops is not None else None,
@@ -353,8 +454,10 @@ class Mistral5Architecture(Architecture):
         cfg = src.config
         if not isinstance(cfg, Mistral5Config):
             raise TypeError(cfg)
+
+        names = self.param_names(cfg)
         if mtp:
-            raise ValueError('Mistral 5 MTP speculative draft loading is not yet implemented')
+            names = [*names, *self.draft_param_names(cfg)]
 
         active = cfg.active_layer_indices()
         ckpt_to_pos = {ckpt_i: pos_i for pos_i, ckpt_i in enumerate(active)}
@@ -384,7 +487,7 @@ class Mistral5Architecture(Architecture):
             ops_for=ops_for,
         )
         specs = loader.plan(
-            self.param_names(cfg),
+            names,
             optional=['lm_head.weight'] if cfg.tied_embeddings else (),
         )
         params = loader.materialize(specs, on_progress=on_progress)

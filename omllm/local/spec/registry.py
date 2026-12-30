@@ -10,6 +10,8 @@ from ..decode.processors import LogitProcessor
 from ..decode.sampling import Sampler
 from ..models.inkling.core.dspark.drafter import DsparkDrafter
 from ..models.inkling.spec.dspark import DsparkDraftSource
+from ..models.mistral.core.mtp import Mistral5MtpHead
+from ..models.mistral.spec.mtp import Mistral5MtpDraftSource
 from ..models.qwen.core.mtp import MtpHead
 from ..models.qwen.spec.mtp import MtpDraftSource
 from .dflash.drafter import DFlashDrafter
@@ -53,8 +55,20 @@ def make_dflash_draft_source(req: DraftRequest) -> DraftSource:
     )
 
 
+def make_mistral5_mtp_draft_source(req: DraftRequest) -> DraftSource:
+    return Mistral5MtpDraftSource(
+        model=req.model,
+        sampler=req.sampler,
+        processor=req.processor,
+        k=req.k,
+        draft_vocab=req.draft_vocab,
+        confidence=req.confidence,
+    )
+
+
 DEFAULT_DRAFT_SOURCE_REGISTRY = DraftSourceRegistry((
     DraftSourceEntry(MtpHead, make_mtp_draft_source),
+    DraftSourceEntry(Mistral5MtpHead, make_mistral5_mtp_draft_source),
     DraftSourceEntry(DsparkDrafter, make_dspark_draft_source),
     DraftSourceEntry(DFlashDrafter, make_dflash_draft_source),
 ))

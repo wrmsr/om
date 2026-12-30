@@ -205,3 +205,72 @@ class WideShortcutBlock(Layer):
 
         ops.materialize(r_out, *state)
         return r_out, state
+
+
+class ShortcutBlock(Layer):
+    """
+    Single-stream residual block with a Shortcut Latent MoE (used by Mistral 5's built-in MTP draft layer):
+
+      1. `r_post = r_pre + mixer(rms_norm(r_pre, mixer_norm))`
+      2. `x_sh = rms_norm(r_post, ffn_norm)`
+      3. `x_rt = rms_norm(r_pre, shortcut_norm)` (or `x_sh` if `shortcut_norm is None`)
+      4. `r_out = r_post + moe.forward_pair(x_sh, x_rt)`
+    """
+
+    def __init__(
+            self,
+            *,
+            index: int,
+            mixer: Mixer,
+            mixer_norm: Array,
+            ffn_norm: Array,
+            shortcut_norm: Array | None,
+            moe: ShortcutLatentMoE,
+            eps: float,
+    ) -> None:
+        super().__init__()
+
+        self.index = index
+        self.mixer = mixer
+        self.mixer_norm = mixer_norm
+        self.ffn_norm = ffn_norm
+        self.shortcut_norm = shortcut_norm
+        self.moe = moe
+        self.eps = eps
+
+    @property
+    def state(self) -> StateLayout:
+        return self.mixer.state
+
+    def __call__(
+            self,
+            ops: Ops,
+            r: Array,
+            pos: int,
+            state: ta.Any,
+            ids: ta.Any = None,
+    ) -> tuple[Array, ta.Any]:
+        r_pre = r
+        h_m = ops.rms_norm(r_pre, self.mixer_norm, self.eps)
+        y_m, state = self.mixer(ops, h_m, pos, state)
+        r_post = r_pre + y_m
+
+        x_sh = ops.rms_norm(r_post, self.ffn_norm, self.eps)
+        x_rt = ops.rms_norm(r_pre, self.shortcut_norm, self.eps) if self.shortcut_norm is not None else x_sh
+        r_out = r_post + self.moe.forward_pair(ops, x_sh, x_rt)
+
+        ops.materialize(r_out, *state)
+        return r_out, state
+
+    def step(self, ops: Ops, r: Array, ctx: StepContext, state: ta.Any) -> tuple[Array, ta.Any]:
+        r_pre = r
+        h_m = ops.rms_norm(r_pre, self.mixer_norm, self.eps)
+        y_m, state = self.mixer.step(ops, h_m, ctx, state)
+        r_post = r_pre + y_m
+
+        x_sh = ops.rms_norm(r_post, self.ffn_norm, self.eps)
+        x_rt = ops.rms_norm(r_pre, self.shortcut_norm, self.eps) if self.shortcut_norm is not None else x_sh
+        r_out = r_post + self.moe.forward_pair(ops, x_sh, x_rt)
+
+        ops.materialize(r_out, *state)
+        return r_out, state

@@ -11,6 +11,7 @@ import os.path
 import struct
 import tempfile
 import typing as ta
+import warnings
 
 import numpy as np
 import pytest
@@ -32,11 +33,13 @@ from .....ops.reference import NumpyOps
 from .....prefix.cache import PrefixCache
 from .....prefix.inject import PrefixConfig
 from .....serve.inject import ServeConfig
+from .....serve.serving import Request
 from .....spec.inject import SpecConfig
 from .....spec.oracle import OracleDraftSource
 from .....tests.test_parity import rel_err
 from ...core.config import Mistral5Config
 from ...core.config import mistral5_config_from_params
+from ...core.mtp import Mistral5MtpHead
 from ...load.sources import Mistral5Source
 from ...ops.backends import mistral_ops
 from ...ops.base import MistralOps
@@ -130,6 +133,7 @@ def write_mistral5_checkpoint(
         dsa_topk: int = 8,
         mxfp4: bool = True,
         include_vision_stub: bool = True,
+        include_mtp: bool = False,
         seed: int = 7,
 ) -> dict[str, ta.Any]:
     """Write a tiny valid Mistral 5 checkpoint directory (`params.json`, `tekken.json`, `consolidated.safetensors`)."""
@@ -203,6 +207,14 @@ def write_mistral5_checkpoint(
             },
         },
     }
+    if include_mtp:
+        params['mtp'] = {
+            'n_layers': 1,
+            'depth': 3,
+            'is_moe': True,
+            'shortcut_moe': True,
+            'dsa': {'topk': dsa_topk, 'n_heads': dsa_h, 'head_dim': dsa_d, 'rope_head_dim': 0, 'norm_eps': 1e-6},
+        }
 
     def f32(shape: tuple[int, ...], scale: float = 0.05) -> tuple[str, np.ndarray]:
         return ('F32', (rng.standard_normal(shape) * scale).astype(np.float32))
@@ -291,6 +303,46 @@ def write_mistral5_checkpoint(
             tensors[q + 'ffn.ffn.w1.qscale_weight'] = f32((I_dense, H // 32), 0.001)
             tensors[q + 'ffn.ffn.w2.weight'] = f32((H, I_dense))
 
+    if include_mtp:
+        mq = 'mtp_layers.0.'
+        tensors['mtp_linear.weight'] = f32((H, 2 * H))
+        tensors['mtp_norm.weight'] = ones((H,))
+        tensors['mtp_norm_e.weight'] = ones((H,))
+        tensors['mtp_norm_h.weight'] = ones((H,))
+        tensors[mq + 'attention_norm.weight'] = ones((H,))
+        tensors[mq + 'attention.wq.weight'] = f32((n_heads * head_dim, H))
+        tensors[mq + 'attention.wk.weight'] = f32((n_kv * head_dim, H))
+        tensors[mq + 'attention.wv.weight'] = f32((n_kv * head_dim, H))
+        tensors[mq + 'attention.wo.weight'] = f32((H, n_heads * head_dim))
+        ip = mq + 'attention.indexer.'
+        tensors[ip + 'q_input_norm.weight'] = ones((H,))
+        tensors[ip + 'q_input_norm.bias'] = f32((H,), 0.02)
+        tensors[ip + 'wq_b.weight'] = f32((dsa_h * dsa_d, H))
+        tensors[ip + 'wk.weight'] = f32((dsa_d, H))
+        tensors[ip + 'k_norm.weight'] = ones((dsa_d,))
+        tensors[ip + 'k_norm.bias'] = f32((dsa_d,), 0.02)
+        tensors[ip + 'weights_proj.weight'] = f32((dsa_h, H), 0.2)
+        tensors[mq + 'shortcut_moe_pre_norm.weight'] = ones((H,))
+        tensors[mq + 'ffn_norm.weight'] = ones((H,))
+        tensors[mq + 'gate.weight'] = f32((n_exp, H), 0.2)
+        tensors[mq + 'router_biases'] = f32((n_exp,), 0.05)
+        tensors[mq + 'routed_expert_down_proj.weight'] = f32((lat_d, H))
+        tensors[mq + 'routed_expert_norm.weight'] = ones((lat_d,))
+        tensors[mq + 'routed_expert_up_proj.weight'] = f32((H, lat_d))
+        tensors[mq + 'shared_experts.w1.weight'] = f32((exp_h, H))
+        tensors[mq + 'shared_experts.w2.weight'] = f32((H, exp_h))
+        for e in range(n_exp):
+            if mxfp4:
+                c1, s1 = _pack_mxfp4(rng, exp_h, lat_d)
+                c2, s2 = _pack_mxfp4(rng, lat_d, exp_h)
+                tensors[f'{mq}experts.{e}.w1.weight'] = ('U8', c1)
+                tensors[f'{mq}experts.{e}.w1.weight_scale'] = ('U8', s1)
+                tensors[f'{mq}experts.{e}.w2.weight'] = ('U8', c2)
+                tensors[f'{mq}experts.{e}.w2.weight_scale'] = ('U8', s2)
+            else:
+                tensors[f'{mq}experts.{e}.w1.weight'] = f32((exp_h, lat_d))
+                tensors[f'{mq}experts.{e}.w2.weight'] = f32((lat_d, exp_h))
+
     with open(os.path.join(root, 'params.json'), 'w') as f:
         json.dump(params, f)
     with open(os.path.join(root, 'tekken.json'), 'w') as f:
@@ -299,8 +351,8 @@ def write_mistral5_checkpoint(
     return params
 
 
-def _load(path: str, ops: Ops, *, dtype: str = 'f32') -> Qwen35:
-    return load_qwen35(open_source(path), ops, dtype=dtype, verbose=False)
+def _load(path: str, ops: Ops, *, dtype: str = 'f32', mtp: bool = False) -> Qwen35:
+    return load_qwen35(open_source(path), ops, dtype=dtype, mtp=mtp, verbose=False)
 
 
 def test_config_from_params():
@@ -424,14 +476,129 @@ def test_torch_parity_sparse_dsa_verify_and_prefix_cache():
 
 def test_injector_engine_wiring():
     with tempfile.TemporaryDirectory() as tmp:
-        write_mistral5_checkpoint(tmp, pattern='M-*E', dsa_topk=8, mxfp4=True)
+        write_mistral5_checkpoint(tmp, pattern='M-*E', dsa_topk=8, mxfp4=True, include_mtp=True)
         engine = create_engine(
             backend=BackendConfig(backend='numpy'),
-            load=LoadConfig(model=tmp, dtype='f32'),
+            load=LoadConfig(model=tmp, dtype='f32', mtp=True),
             decode=DecodeConfig(capacity=64),
-            spec=SpecConfig(),
+            spec=SpecConfig(k=3, draft_vocab=128),
             prefix=PrefixConfig(device_mib=16, host_mib=0),
             serve=ServeConfig(),
         )
         assert engine.protocol.name == 'mistral'
         assert engine.describe_format()['chat_format'] == 'mistral'
+        engine.start()
+        res = engine.run_sync(Request.from_json(
+            {'messages': [{'role': 'user', 'content': 'hello'}], 'max_tokens': 4, 'temperature': 0.0},
+            engine.defaults,
+            True,
+        ))
+        assert res.spec_rounds > 0 and res.finish_reason in ('length', 'stop')
+
+
+def test_mtp_speculative_decoding_parity_prefix_and_cuda():
+    torch = pytest.importorskip('torch')
+    from .....backends.torch import TorchOps
+
+    with tempfile.TemporaryDirectory() as tmp:
+        write_mistral5_checkpoint(tmp, pattern='M-*EM-', dsa_topk=6, mxfp4=True, include_mtp=True)
+        src = open_source(tmp)
+        arch = architecture_for(src.config)
+        assert isinstance(arch, Mistral5Architecture) and isinstance(src.config, Mistral5Config)
+        assert set(arch.param_names(src.config)) | set(arch.draft_param_names(src.config)) == set(src.names())
+
+        p_list = [1, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75]
+        ids = np.asarray([p_list], dtype=np.int32)
+
+        # 1. NumpyOps vs TorchOps CPU MTP prefill parity
+        np_ops = NumpyOps()
+        m_np = _load(tmp, np_ops, dtype='f32', mtp=True)
+        assert isinstance(m_np.mtp, Mistral5MtpHead)
+        _, h_np = m_np.forward(ids, return_hidden=True)
+        ml_np, d_np, _ = m_np.mtp.prefill(ids[:, 1:], h_np[:, :-1])
+
+        cpu_ops = TorchOps(device='cpu', triton=False, fused=False)
+        m_cpu = _load(tmp, cpu_ops, dtype='f32', mtp=True)
+        assert isinstance(m_cpu.mtp, Mistral5MtpHead)
+        _, h_cpu = m_cpu.forward(ids, return_hidden=True)
+        ml_cpu, d_cpu, _ = m_cpu.mtp.prefill(ids[:, 1:], h_cpu[:, :-1])
+        assert rel_err(cpu_ops.numpy(ml_cpu), ml_np) < 1e-4
+        assert rel_err(cpu_ops.numpy(d_cpu), d_np) < 1e-4
+
+        # 2. CPU speculative decoding (fixed k=3, dynamic k=(2, 4), draft_vocab=128, PrefixCache resume)
+        want_cpu = generate(m_cpu, p_list, max_new_tokens=10, static=False).tokens
+        r_k3 = generate(m_cpu, p_list, max_new_tokens=10, capacity=64, spec=3, draft_vocab=128)
+        r_dyn = generate(m_cpu, p_list, max_new_tokens=10, capacity=64, spec=(2, 4), draft_vocab=128)
+        assert r_k3.tokens == want_cpu and r_k3.drafted > 0
+        assert r_dyn.tokens == want_cpu and r_dyn.drafted > 0
+
+        pc = PrefixCache(cpu_ops, 1 << 30, 0)
+        r1 = generate(m_cpu, p_list, max_new_tokens=6, capacity=64, spec=3, prefix_cache=pc)
+        p2 = [*p_list, *r1.tokens, 76, 77]
+        r2 = generate(m_cpu, p2, max_new_tokens=6, capacity=64, spec=3, prefix_cache=pc)
+        cold2 = generate(m_cpu, p2, max_new_tokens=6, static=False)
+        assert r2.reused == len(p_list) + len(r1.tokens)
+        assert r2.tokens == cold2.tokens
+
+        if not torch.cuda.is_available():
+            return
+
+        # 3. 1-GPU CUDA offloaded MXFP4 + FP8 KV + torch.compile (0 graph breaks) + MTP spec=3 & (2, 4)
+        ops_1g = TorchOps(
+            device='cuda:0',
+            triton=True,
+            fused=True,
+            compile=True,
+            kv_dtype='fp8',
+            expert_cache_gib=0.00001,
+        )
+        m_1g = _load(tmp, ops_1g, dtype='f32', mtp=True)
+        assert isinstance(m_1g.mtp, Mistral5MtpHead)
+        ops_1g._init_expert_caches()  # noqa: SLF001
+        for w in ops_1g._offloaded_experts:  # noqa: SLF001
+            w.alloc_cache(3)
+
+        want_1g = generate(m_1g, p_list, max_new_tokens=10, static=False).tokens
+        torch._dynamo.reset()  # noqa: SLF001
+        with torch._dynamo.error_on_graph_break(True):  # noqa: SLF001
+            g_k3 = generate(m_1g, p_list, max_new_tokens=10, capacity=64, spec=3, draft_vocab=128)
+            g_dyn = generate(m_1g, p_list, max_new_tokens=10, capacity=64, spec=(2, 4), draft_vocab=128)
+        assert g_k3.tokens == want_1g and g_k3.drafted > 0
+        assert g_dyn.tokens == want_1g and g_dyn.drafted > 0
+
+        # PrefixCache resume on CUDA with FP8 KV + DSA ik state
+        pc_gpu = PrefixCache(ops_1g, 1 << 30, 0)
+        gr1 = generate(m_1g, p_list, max_new_tokens=6, capacity=64, spec=3, prefix_cache=pc_gpu)
+        gp2 = [*p_list, *gr1.tokens, 76, 77]
+        gr2 = generate(m_1g, gp2, max_new_tokens=6, capacity=64, spec=3, prefix_cache=pc_gpu)
+        gcold2 = generate(m_1g, gp2, max_new_tokens=6, static=False)
+        assert gr2.reused == len(p_list) + len(gr1.tokens)
+        assert gr2.tokens == gcold2.tokens
+
+        # 4. 2-GPU CUDA offloaded MXFP4 + FP8 KV + torch.compile (0 graph breaks, 0 empty CUDA graph warnings)
+        if torch.cuda.device_count() >= 2:
+            ops_2g = TorchOps(
+                device='cuda:0',
+                peer_devices=('cuda:1',),
+                triton=True,
+                fused=True,
+                compile=True,
+                kv_dtype='fp8',
+                expert_cache_gib=0.00001,
+            )
+            m_2g = _load(tmp, ops_2g, dtype='f32', mtp=True)
+            assert isinstance(m_2g.mtp, Mistral5MtpHead)
+            ops_2g._init_expert_caches()  # noqa: SLF001
+            for o in (ops_2g, *ops_2g._peers):  # noqa: SLF001
+                for w in o._offloaded_experts:  # noqa: SLF001
+                    w.alloc_cache(3)
+
+            want_2g = generate(m_2g, p_list, max_new_tokens=10, static=False).tokens
+            torch._dynamo.reset()  # noqa: SLF001
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                with torch._dynamo.error_on_graph_break(True):  # noqa: SLF001
+                    r_2g = generate(m_2g, p_list, max_new_tokens=10, capacity=64, spec=3, draft_vocab=128)
+            empty_warns = [w for w in caught if 'CUDA Graph is empty' in str(w.message)]
+            assert not empty_warns, [str(w.message) for w in empty_warns]
+            assert r_2g.tokens == want_2g and r_2g.drafted > 0
